@@ -10,6 +10,8 @@ Runtime Grid is a local, event-sourced workflow sandbox with:
 
 The repository now treats the AI Task Bot as a real orchestration client. Instead of only picking helpers, you can start from prompts, variables, references, shared docs, and custom JSON chain steps, then branch work in parallel and push outputs back into shared workflow context.
 
+Builder execution now also reuses the intent system. `POST /api/builder/run` creates a workflow plus a `chain.run` intent, and the worker executes the chain. That keeps builder orchestration aligned with the rest of the runtime instead of splitting execution between the API process and the worker.
+
 ## Local Start
 
 ```powershell
@@ -72,4 +74,7 @@ node scripts/api-smoke-test.js
 - Extended chain creation to accept initial `variables`, `references`, `docs`, and `metadata`
 - Added `parallel.group` and structured `context.merge` support in the builder runtime
 - Reduced worker cold-start noise by waiting for the database before polling
+- Moved builder execution behind the reusable intent/worker path
+- Added worker tick overlap protection and safer schedule materialization
+- Replaced random intent keys in several paths with stable idempotency defaults
 - Added smoke coverage for parallel chain execution and shared context updates

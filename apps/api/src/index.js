@@ -4,9 +4,8 @@ import cors from 'cors';
 import { v4 as uuid } from 'uuid';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { RuntimeStore, getPool, withTransaction } from '@runtime-grid/core';
+import { RuntimeStore, getPool, hashJson } from '@runtime-grid/core';
 import { GridEngine } from '@runtime-grid/grid-engine';
 import { EVENT_TYPES, INTENT_TYPES, SUBSCRIPTION_DESCRIPTIONS, SUBSCRIPTION_TYPES, WORKFLOW_STATUS } from '@runtime-grid/contracts';
 import { runTransactionBenchmark } from '@runtime-grid/benchmark-kit';
@@ -17,7 +16,6 @@ const grid = new GridEngine();
 const port = Number(process.env.PORT || 3000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const benchmarkRuns = new Map();
-const builderRuns = new Map();
 const outputsDir = path.resolve(__dirname, '../../../runtime-data/outputs');
 await fs.mkdir(outputsDir, { recursive: true });
 
@@ -30,13 +28,6 @@ const validateUuid = (str) => {
 
 app.use(cors({ origin: true }));
 app.use(express.json({ limit: '1mb' }));
-
-// Error handling middleware
-app.use((err, req, res, next) => {
-  console.error('Error:', err.message);
-  const statusCode = err.statusCode || 500;
-  res.status(statusCode).json({ error: err.message || 'Internal server error' });
-});
 
 // Async error wrapper
 const asyncHandler = (fn) => (req, res, next) => {
@@ -66,286 +57,8 @@ function projectForView(view, payload) {
   return payload;
 }
 
-function renderTemplate(template, variables) {
-  return String(template || '').replace(/{{\s*([\w.]+)\s*}}/g, (_, key) => {
-    const value = key.split('.').reduce((acc, part) => acc?.[part], variables);
-    return value == null ? '' : String(value);
-  });
-}
-
-async function appendBuilderStep(workflowId, summary, context, changes, eventType = EVENT_TYPES.CHAIN_STEP, eventPayload = {}) {
-  const current = await runtime.getWorkflow(workflowId);
-  await runtime.commitWorkflowUpdate({ workflowId, parentHeadId: current.current_head_id, committedBy: 'workflow-builder', status: WORKFLOW_STATUS.PROCESSING, summary, context, changes, eventType, eventPayload });
-}
-
-function cloneValue(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
-
-function renderStructuredValue(value, variables) {
-  if (typeof value === 'string') return renderTemplate(value, variables);
-  if (Array.isArray(value)) return value.map((item) => renderStructuredValue(item, variables));
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, renderStructuredValue(nested, variables)]));
-  }
-  return value;
-}
-
-function normalizeWorkflowContext(context = {}) {
-  return {
-    ...context,
-    variables: { ...(context.variables || {}) },
-    timeline: Array.isArray(context.timeline) ? context.timeline.slice() : [],
-    files: Array.isArray(context.files) ? context.files.slice() : [],
-    dbQueries: Array.isArray(context.dbQueries) ? context.dbQueries.slice() : [],
-    references: Array.isArray(context.references) ? context.references.slice() : [],
-    sharedDocs: Array.isArray(context.sharedDocs) ? context.sharedDocs.slice() : [],
-    metadata: context.metadata && typeof context.metadata === 'object' ? { ...context.metadata } : {}
-  };
-}
-
-function branchLabel(stepIndex, branchIndex, nestedIndex) {
-  return `${stepIndex + 1}.${branchIndex + 1}.${nestedIndex + 1}`;
-}
-
-async function executeBuilderAtomicStep(step, workflowId, context) {
-  const vars = context.variables || {};
-  let output = null;
-
-  switch (step.type) {
-    case 'ai.mock':
-      output = `[AI:${step.model || 'demo'}] ${renderTemplate(step.prompt || '{{input}}', vars)}`;
-      break;
-    case 'transform.uppercase':
-      output = String(vars[step.sourceKey || 'input'] || '').toUpperCase();
-      break;
-    case 'transform.template':
-      output = renderTemplate(step.template || '', vars);
-      break;
-    case 'transform.concat':
-      output = (step.parts || []).map((part) => renderTemplate(part, vars)).join(step.joinWith || '');
-      break;
-    case 'json.extract': {
-      const source = vars[step.sourceKey || 'json'];
-      try {
-        const parsed = typeof source === 'string' ? JSON.parse(source) : source;
-        output = String(step.path || '').split('.').reduce((acc, key) => acc?.[key], parsed);
-      } catch {
-        output = null;
-      }
-      break;
-    }
-    case 'file.write_text': {
-      const content = String(vars[step.sourceKey || 'input'] || '');
-      const fileName = step.fileName || `${workflowId}-${Date.now()}.txt`;
-      const filePath = path.join(outputsDir, path.basename(fileName));
-      await fs.writeFile(filePath, content, 'utf8');
-      output = { fileName: path.basename(fileName), bytes: Buffer.byteLength(content, 'utf8') };
-      context.files = [...(context.files || []), output];
-      break;
-    }
-    case 'db.read': {
-      try {
-        const pool = getPool();
-        const query = renderTemplate(step.query || 'SELECT * FROM accounts LIMIT 1', vars);
-        const result = await pool.query(query);
-        output = result.rows.length === 1 ? result.rows[0] : result.rows;
-        context.dbQueries = [...(context.dbQueries || []), { query, timestamp: new Date().toISOString() }];
-      } catch (err) {
-        output = { error: err.message };
-      }
-      break;
-    }
-    case 'transform.regex': {
-      const source = String(vars[step.sourceKey || 'input'] || '');
-      const pattern = step.pattern || '(\\w+)';
-      const flags = step.flags || 'g';
-      try {
-        const regex = new RegExp(pattern, flags);
-        if (step.extract) {
-          const matches = [];
-          let match;
-          while ((match = regex.exec(source))) {
-            matches.push(step.captureGroup ? match[step.captureGroup] : match[0]);
-          }
-          output = matches;
-        } else {
-          output = source.replace(regex, step.replacement || '');
-        }
-      } catch (err) {
-        output = { error: `Regex error: ${err.message}` };
-      }
-      break;
-    }
-    case 'transform.math': {
-      try {
-        const expression = renderTemplate(step.expression || '0', vars);
-        const varNames = Object.keys(vars);
-        const varValues = varNames.map((key) => vars[key]);
-        const func = new Function(...varNames, `"use strict"; return (${expression})`);
-        output = func(...varValues);
-      } catch (err) {
-        output = { error: `Math error: ${err.message}` };
-      }
-      break;
-    }
-    case 'transform.conditional': {
-      try {
-        const condition = renderTemplate(step.condition || 'true', vars);
-        const varNames = Object.keys(vars);
-        const varValues = varNames.map((key) => vars[key]);
-        const func = new Function(...varNames, `"use strict"; return (${condition})`);
-        output = func(...varValues)
-          ? renderTemplate(step.ifTrue || '', vars)
-          : renderTemplate(step.ifFalse || '', vars);
-      } catch (err) {
-        output = { error: `Conditional error: ${err.message}` };
-      }
-      break;
-    }
-    case 'context.merge': {
-      let payload = step.value != null ? renderStructuredValue(step.value, vars) : step.value;
-      if (payload == null && step.template) payload = renderTemplate(step.template, vars);
-      if (payload == null && step.sourceKey) payload = vars[step.sourceKey];
-      const target = step.target || 'metadata';
-      if (target === 'variables' && payload && typeof payload === 'object' && !Array.isArray(payload)) {
-        context.variables = { ...context.variables, ...cloneValue(payload) };
-      } else if (target === 'references') {
-        const nextRefs = Array.isArray(payload) ? payload : [payload];
-        context.references = [...(context.references || []), ...cloneValue(nextRefs).filter(Boolean)];
-      } else if (target === 'sharedDocs') {
-        const nextDocs = Array.isArray(payload) ? payload : [payload];
-        context.sharedDocs = [...(context.sharedDocs || []), ...cloneValue(nextDocs).filter(Boolean)];
-      } else if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
-        context.metadata = { ...(context.metadata || {}), ...cloneValue(payload) };
-      } else {
-        context.metadata = { ...(context.metadata || {}), [step.metadataKey || step.outputKey || 'value']: payload };
-      }
-      output = payload;
-      break;
-    }
-    case 'artifact.emit':
-      output = vars[step.sourceKey || 'input'];
-      context.output = output;
-      break;
-    default:
-      output = vars[step.sourceKey || 'input'];
-  }
-
-  return output;
-}
-
-async function executeParallelGroup({ workflowId, context, step, stepIndex }) {
-  const baseContext = normalizeWorkflowContext(context);
-  const branches = Array.isArray(step.branches) ? step.branches : [];
-  const branchRuns = branches.map(async (branch, branchIndex) => {
-    const branchContext = normalizeWorkflowContext(baseContext);
-    const branchSteps = Array.isArray(branch?.steps) ? branch.steps : Array.isArray(branch) ? branch : [];
-    const branchName = branch?.name || `branch_${branchIndex + 1}`;
-    const branchTimeline = [];
-
-    for (let nestedIndex = 0; nestedIndex < branchSteps.length; nestedIndex += 1) {
-      const nestedStep = branchSteps[nestedIndex];
-      const startedAt = new Date().toISOString();
-      const output = await executeBuilderAtomicStep(nestedStep, workflowId, branchContext);
-      const outputKey = nestedStep.outputKey || `${branchName}_step_${nestedIndex + 1}`;
-      branchContext.variables = { ...branchContext.variables, [outputKey]: output };
-      const timelineEntry = {
-        index: branchLabel(stepIndex, branchIndex, nestedIndex),
-        branch: branchName,
-        type: nestedStep.type,
-        status: 'completed',
-        startedAt,
-        finishedAt: new Date().toISOString(),
-        outputKey,
-        preview: typeof output === 'string' ? output.slice(0, 160) : output
-      };
-      branchTimeline.push(timelineEntry);
-      branchContext.timeline = [...branchContext.timeline, timelineEntry];
-    }
-
-    return {
-      branchName,
-      variables: branchContext.variables,
-      files: branchContext.files || [],
-      dbQueries: branchContext.dbQueries || [],
-      sharedDocs: branchContext.sharedDocs || [],
-      references: branchContext.references || [],
-      metadata: branchContext.metadata || {},
-      timeline: branchTimeline
-    };
-  });
-
-  const branchResults = await Promise.all(branchRuns);
-  const mergedVariables = { ...context.variables };
-
-  for (const result of branchResults) {
-    Object.entries(result.variables || {}).forEach(([key, value]) => {
-      if (key !== 'input') mergedVariables[key] = value;
-    });
-  }
-
-  context.variables = mergedVariables;
-  context.files = [...(context.files || []), ...branchResults.flatMap((result) => result.files || [])];
-  context.dbQueries = [...(context.dbQueries || []), ...branchResults.flatMap((result) => result.dbQueries || [])];
-  context.sharedDocs = [...(context.sharedDocs || []), ...branchResults.flatMap((result) => result.sharedDocs || [])];
-  context.references = [...(context.references || []), ...branchResults.flatMap((result) => result.references || [])];
-  context.metadata = branchResults.reduce((acc, result) => ({ ...acc, ...(result.metadata || {}) }), { ...(context.metadata || {}) });
-
-  return {
-    branches: branchResults.map((result) => ({
-      name: result.branchName,
-      timeline: result.timeline,
-      outputs: Object.fromEntries(Object.entries(result.variables || {}).filter(([key]) => key !== 'input'))
-    }))
-  };
-}
-
-async function runBuilderChain(workflowId) {
-  builderRuns.set(workflowId, { status: 'running', startedAt: new Date().toISOString() });
-  let workflow = await runtime.getWorkflow(workflowId);
-  let context = normalizeWorkflowContext(workflow.context_json);
-  let timeline = context.timeline;
-  for (let index = 0; index < context.steps.length; index += 1) {
-    const step = context.steps[index];
-    const startedAt = new Date().toISOString();
-    let output = null;
-
-    if (step.type === 'delay.wait') {
-      const ms = Number(step.ms || 500);
-      await new Promise((resolve) => setTimeout(resolve, Math.min(ms, 2500)));
-      timeline.push({ index, type: step.type, status: 'completed', startedAt, finishedAt: new Date().toISOString(), ms });
-      context.timeline = timeline;
-      await appendBuilderStep(workflowId, `Completed wait step ${index + 1}`, context, [{ path: 'context.timeline', op: 'set', value: timeline }], EVENT_TYPES.CHAIN_STEP, { step, index });
-      workflow = await runtime.getWorkflow(workflowId);
-      context = normalizeWorkflowContext(workflow.context_json);
-      timeline = context.timeline;
-      continue;
-    }
-
-    if (step.type === 'parallel.group') {
-      output = await executeParallelGroup({ workflowId, context, step, stepIndex: index });
-    } else {
-      output = await executeBuilderAtomicStep(step, workflowId, context);
-    }
-
-    const outputKey = step.outputKey || `step_${index + 1}`;
-    context.variables = { ...(context.variables || {}), [outputKey]: output };
-    timeline.push({ index, type: step.type, status: 'completed', startedAt, finishedAt: new Date().toISOString(), outputKey, preview: typeof output === 'string' ? output.slice(0, 160) : output });
-    context.timeline = timeline;
-    await appendBuilderStep(workflowId, `Completed ${step.type}`, context, [{ path: `context.variables.${outputKey}`, op: 'set', value: output }], EVENT_TYPES.CHAIN_STEP, { step, index, outputKey });
-    workflow = await runtime.getWorkflow(workflowId);
-    context = normalizeWorkflowContext(workflow.context_json);
-    timeline = context.timeline;
-  }
-  await withTransaction(async (client) => {
-    const version = (await client.query(`SELECT COALESCE(MAX(version),0)+1 AS next FROM artifacts WHERE workflow_id=$1 AND type='builder.summary'`, [workflowId])).rows[0].next;
-    await client.query(`INSERT INTO artifacts (id, workflow_id, type, version, payload_json) VALUES ($1,$2,'builder.summary',$3,$4)`, [uuid(), workflowId, version, JSON.stringify({ workflowId, name: context.name, timeline: context.timeline, output: context.output, files: context.files || [] })]);
-    await client.query(`INSERT INTO events (workflow_id, type, payload_json) VALUES ($1,$2,$3)`, [workflowId, EVENT_TYPES.CHAIN_COMPLETED, JSON.stringify({ workflowId, output: context.output, files: context.files || [] })]);
-  });
-  const current = await runtime.getWorkflow(workflowId);
-  await runtime.commitWorkflowUpdate({ workflowId, parentHeadId: current.current_head_id, committedBy: 'workflow-builder', status: WORKFLOW_STATUS.COMPLETED, summary: 'Workflow chain completed', context, changes: [{ path: 'context.output', op: 'set', value: context.output }], eventType: EVENT_TYPES.CHAIN_COMPLETED, eventPayload: { workflowId, output: context.output, files: context.files || [] } });
-  builderRuns.set(workflowId, { status: 'completed', completedAt: new Date().toISOString() });
+function deriveIdempotencyKey(prefix, req) {
+  return req.body.idempotencyKey || `${prefix}:${hashJson(req.body || {})}`;
 }
 
 app.get('/health', asyncHandler(async (_req, res) => {
@@ -424,7 +137,7 @@ app.post('/api/workflows/:id/notes', asyncHandler(async (req, res) => {
     type: INTENT_TYPES.REVIEW_ADD_NOTE,
     payload: { message: req.body.message },
     parentHeadId: workflow.current_head_id,
-    idempotencyKey: `note:${id}:${uuid()}`
+    idempotencyKey: deriveIdempotencyKey(`note:${id}`, req)
   });
   res.status(202).json({ intentId });
 }));
@@ -445,7 +158,7 @@ app.post('/api/workflows/:id/manual-approve', asyncHandler(async (req, res) => {
     type: INTENT_TYPES.REVIEW_OVERRIDE_APPROVE,
     payload: { reason: req.body.reason || '' },
     parentHeadId: workflow.current_head_id,
-    idempotencyKey: `approve:${id}:${uuid()}`
+    idempotencyKey: deriveIdempotencyKey(`approve:${id}`, req)
   });
   res.status(202).json({ intentId });
 }));
@@ -466,7 +179,7 @@ app.post('/api/workflows/:id/manual-reject', asyncHandler(async (req, res) => {
     type: INTENT_TYPES.REVIEW_OVERRIDE_REJECT,
     payload: { reason: req.body.reason || '' },
     parentHeadId: workflow.current_head_id,
-    idempotencyKey: `reject:${id}:${uuid()}`
+    idempotencyKey: deriveIdempotencyKey(`reject:${id}`, req)
   });
   res.status(202).json({ intentId });
 }));
@@ -653,8 +366,7 @@ app.post('/api/builder/run', asyncHandler(async (req, res) => {
     docs: Array.isArray(docs) ? docs : [],
     metadata: metadata && typeof metadata === 'object' ? metadata : {}
   });
-  runBuilderChain(workflow.workflowId).catch((error) => { console.error('builder chain failed', error); builderRuns.set(workflow.workflowId, { status: 'failed', error: error.message }); });
-  res.status(202).json({ ...workflow, status: 'running' });
+  res.status(202).json({ ...workflow, status: 'pending' });
 }));
 
 app.get('/api/builder/workflows/:id', asyncHandler(async (req, res) => {
@@ -667,7 +379,12 @@ app.get('/api/builder/workflows/:id', asyncHandler(async (req, res) => {
 
   const workflow = await runtime.getWorkflow(id);
   if (!workflow) return res.status(404).json({ error: 'Not found' });
-  res.json({ workflow, run: builderRuns.get(id) || null });
+  const runStatus = workflow.status === WORKFLOW_STATUS.COMPLETED
+    ? 'completed'
+    : workflow.status === WORKFLOW_STATUS.FAILED
+      ? 'failed'
+      : 'running';
+  res.json({ workflow, run: { status: runStatus } });
 }));
 
 app.get('/api/builder/files/:workflowId/:fileName', asyncHandler(async (req, res) => {
@@ -815,6 +532,12 @@ app.get('/api/events/stream', asyncHandler(async (req, res) => {
 
   await sendEvents();
 }));
+
+app.use((err, req, res, next) => {
+  console.error('Error:', err.message);
+  const statusCode = err.statusCode || 500;
+  res.status(statusCode).json({ error: err.message || 'Internal server error' });
+});
 
 app.listen(port, () => {
   console.log(`API listening on http://localhost:${port}`);

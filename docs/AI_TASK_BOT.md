@@ -26,6 +26,8 @@ The UI submits runs to:
 POST /api/builder/run
 ```
 
+That call creates the workflow and queues a `chain.run` intent. The background worker performs the actual chain execution.
+
 ## Main inputs
 
 ### Workflow Name

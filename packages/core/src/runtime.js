@@ -1,5 +1,5 @@
 import { v4 as uuid } from 'uuid';
-import { EVENT_TYPES, INTENT_STATUS, WORKFLOW_STATUS, WORKFLOW_TYPES } from '@runtime-grid/contracts';
+import { EVENT_TYPES, INTENT_STATUS, INTENT_TYPES, WORKFLOW_STATUS, WORKFLOW_TYPES } from '@runtime-grid/contracts';
 import { getPool, withTransaction } from './db.js';
 import { hashJson } from './utils.js';
 
@@ -150,7 +150,13 @@ export class RuntimeStore {
   }
 
   async markIntent(intentId, status) {
-    await getPool().query(`UPDATE intents SET status = $2, updated_at = NOW() WHERE id = $1`, [intentId, status]);
+    await withTransaction(async (client) => {
+      const { rows } = await client.query(`UPDATE intents SET status = $2, updated_at = NOW() WHERE id = $1 RETURNING workflow_id, type`, [intentId, status]);
+      const intent = rows[0];
+      if (intent) {
+        await this._insertEvent(client, intent.workflow_id, EVENT_TYPES.INTENT_STATUS, { intentId, status, intentType: intent.type, workflowId: intent.workflow_id });
+      }
+    });
   }
 
   async releaseClaim(claimId, status = 'released') {
@@ -197,29 +203,38 @@ export class RuntimeStore {
 
   async materializeSchedule(schedule) {
     return withTransaction(async (client) => {
+      const { rows: scheduleRows } = await client.query(
+        `SELECT * FROM schedules WHERE id = $1 FOR UPDATE`,
+        [schedule.id]
+      );
+      const currentSchedule = scheduleRows[0];
+      if (!currentSchedule || currentSchedule.status !== 'active' || (currentSchedule.run_at && new Date(currentSchedule.run_at) > new Date())) {
+        return null;
+      }
+
       const runId = uuid();
       const intentId = uuid();
 
       // Create the intent FIRST so the foreign key exists
-      const { rows: wfRows } = await client.query(`SELECT current_head_id FROM workflows WHERE id = $1`, [schedule.workflow_id]);
+      const { rows: wfRows } = await client.query(`SELECT current_head_id FROM workflows WHERE id = $1`, [currentSchedule.workflow_id]);
       const parentHeadId = wfRows[0]?.current_head_id || null;
       await client.query(
         `INSERT INTO intents (id, workflow_id, sender_id, type, payload_json, parent_head_id, status, idempotency_key)
          VALUES ($1, $2, 'scheduler-worker', $3, $4, $5, 'pending', $6)`,
-        [intentId, schedule.workflow_id, schedule.target_intent_type, schedule.payload_json, parentHeadId, `schedule:${schedule.id}:${schedule.attempts_made + 1}`]
+        [intentId, currentSchedule.workflow_id, currentSchedule.target_intent_type, currentSchedule.payload_json, parentHeadId, `schedule:${currentSchedule.id}:${currentSchedule.attempts_made + 1}`]
       );
 
       // Then create the schedule_run with the valid foreign key reference
       await client.query(
         `INSERT INTO schedule_runs (id, schedule_id, attempt_number, eligible_at, started_at, finished_at, status, generated_intent_id)
          VALUES ($1, $2, $3, NOW(), NOW(), NOW(), 'succeeded', $4)`,
-        [runId, schedule.id, schedule.attempts_made + 1, intentId]
+        [runId, currentSchedule.id, currentSchedule.attempts_made + 1, intentId]
       );
       await client.query(
         `UPDATE schedules SET status='completed', attempts_made = attempts_made + 1, updated_at=NOW() WHERE id = $1`,
-        [schedule.id]
+        [currentSchedule.id]
       );
-      await this._insertEvent(client, schedule.workflow_id, EVENT_TYPES.SCHEDULE_STATUS, { workflowId: schedule.workflow_id, scheduleId: schedule.id, status: 'completed' });
+      await this._insertEvent(client, currentSchedule.workflow_id, EVENT_TYPES.SCHEDULE_STATUS, { workflowId: currentSchedule.workflow_id, scheduleId: currentSchedule.id, status: 'completed' });
       return intentId;
     });
   }
@@ -413,6 +428,11 @@ export class RuntimeStore {
         [patchId, workflowId, senderId, JSON.stringify([{ path: 'workflow', op: 'set', value: context }]), hashJson(context)]);
       await client.query(`INSERT INTO heads (id, workflow_id, parent_id, committed_by, status, summary, state_hash) VALUES ($1,$2,NULL,$3,$4,$5,$6)`,
         [headId, workflowId, senderId, WORKFLOW_STATUS.PENDING, 'Workflow builder chain created', hashJson(context)]);
+      await client.query(
+        `INSERT INTO intents (id, workflow_id, sender_id, type, payload_json, parent_head_id, status, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7)`,
+        [uuid(), workflowId, senderId, INTENT_TYPES.CHAIN_RUN, JSON.stringify({ workflowId }), headId, `chain.run:${workflowId}`]
+      );
       await this._insertArtifact(client, workflowId, 'builder.summary', 1, { workflowId, name, timeline: [], output: null, files: [] });
       await this._insertEvent(client, workflowId, EVENT_TYPES.HEAD_UPDATED, { workflowId, headId, summary: 'Workflow builder chain created' });
       return { workflowId, headId };

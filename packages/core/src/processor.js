@@ -1,5 +1,6 @@
-import { EVENT_TYPES, INTENT_TYPES, INTENT_STATUS, WORKFLOW_STATUS } from '@runtime-grid/contracts';
-import { cents, nowPlusMs } from './utils.js';
+import { INTENT_TYPES, WORKFLOW_STATUS } from '@runtime-grid/contracts';
+import { nowPlusMs } from './utils.js';
+import { runBuilderChain } from './builder.js';
 
 export class IntentProcessor {
   constructor(runtime) {
@@ -20,6 +21,8 @@ export class IntentProcessor {
         return this._processManualDecision(intent, WORKFLOW_STATUS.APPROVED, 'Manual approval');
       case INTENT_TYPES.REVIEW_OVERRIDE_REJECT:
         return this._processManualDecision(intent, WORKFLOW_STATUS.REJECTED, 'Manual rejection');
+      case INTENT_TYPES.CHAIN_RUN:
+        return runBuilderChain(this.runtime, intent.workflow_id);
       default:
         throw new Error(`Unhandled intent type: ${intent.type}`);
     }
@@ -51,7 +54,7 @@ export class IntentProcessor {
         type: INTENT_TYPES.CREDIT_CHECK_REQUESTED,
         payload: { workflowId: workflow.id },
         parentHeadId: workflow.current_head_id,
-        idempotencyKey: `credit:${workflow.id}:${Date.now()}`
+        idempotencyKey: `credit:${workflow.id}`
       });
     }
 
@@ -61,7 +64,7 @@ export class IntentProcessor {
       type: INTENT_TYPES.BALANCE_CHECK_REQUESTED,
       payload: { workflowId: workflow.id },
       parentHeadId: workflow.current_head_id,
-      idempotencyKey: `balance:${workflow.id}:${Date.now()}`
+      idempotencyKey: `balance:${workflow.id}`
     });
 
     context.customerMessage = customerMessage;
@@ -144,9 +147,7 @@ export class IntentProcessor {
       status: workflow.status,
       summary: 'Note added',
       context,
-      changes: [{ path: 'notes', op: 'append', value: intent.payload_json.message }],
-      eventType: EVENT_TYPES.NOTE_ADDED,
-      eventPayload: { message: intent.payload_json.message }
+      changes: [{ path: 'notes', op: 'append', value: intent.payload_json.message }]
     });
   }
 

@@ -7,6 +7,7 @@ const observerId = 'demo-worker';
 const pollMs = Number(process.env.WORKER_POLL_MS || 1000);
 const startupRetryMs = Number(process.env.WORKER_STARTUP_RETRY_MS || 2000);
 const startupTimeoutMs = Number(process.env.WORKER_STARTUP_TIMEOUT_MS || 60000);
+let tickInFlight = false;
 
 async function waitForDatabase() {
   const startedAt = Date.now();
@@ -55,9 +56,18 @@ async function start() {
   await waitForDatabase();
   console.log('worker connected to database');
   setInterval(() => {
-    tick().catch((error) => console.error('worker tick failed', error));
+    if (tickInFlight) return;
+    tickInFlight = true;
+    tick()
+      .catch((error) => console.error('worker tick failed', error))
+      .finally(() => {
+        tickInFlight = false;
+      });
   }, pollMs);
-  await tick();
+  tickInFlight = true;
+  await tick().finally(() => {
+    tickInFlight = false;
+  });
 }
 
 start().catch((error) => {

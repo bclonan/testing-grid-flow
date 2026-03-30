@@ -147,6 +147,8 @@ The helper cards are only presets now. They do not define the workflow by themse
 POST /api/builder/run
 ```
 
+That endpoint now creates the workflow and queues a `chain.run` intent. The worker executes the chain, so builder runs follow the same durable execution path as the rest of the runtime.
+
 ## How to use the Workflow Builder
 
 Open:
@@ -205,9 +207,10 @@ For repeatable local development:
 
 1. Start the full Compose stack
 2. Verify API health before opening the UIs
-3. Run `node scripts/api-smoke-test.js` after backend or builder changes
-4. Tail `api` and `worker` logs during chain/runtime work
-5. Treat [`README.md`](../README.md) and this guide as the top-level source of truth
+3. Confirm the worker is running before testing builder chains
+4. Run `node scripts/api-smoke-test.js` after backend or builder changes
+5. Tail `api` and `worker` logs during chain/runtime work
+6. Treat [`README.md`](../README.md) and this guide as the top-level source of truth
 
 ## Common issues
 
@@ -225,6 +228,16 @@ The worker now waits for the database before polling. If you still see failures,
 cd infra
 docker compose ps
 docker compose logs worker db
+```
+
+### Builder workflow is stuck in `pending`
+
+Builder workflows are now executed by the worker through a queued `chain.run` intent. If a builder run does not advance, check:
+
+```powershell
+cd infra
+docker compose ps
+docker compose logs worker api
 ```
 
 ### AI Task Bot shows `Unexpected token '<'`
