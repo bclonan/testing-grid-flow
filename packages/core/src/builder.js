@@ -4,6 +4,9 @@ import { v4 as uuid } from 'uuid';
 import { EVENT_TYPES, WORKFLOW_STATUS } from '@runtime-grid/contracts';
 import { getPool, withTransaction } from './db.js';
 
+const unsafeEvalEnabled = process.env.BUILDER_UNSAFE_EVAL_ENABLED === 'true';
+const dbReadEnabled = process.env.BUILDER_DB_READ_ENABLED === 'true';
+
 function renderTemplate(template, variables) {
   return String(template || '').replace(/{{\s*([\w.]+)\s*}}/g, (_, key) => {
     const value = key.split('.').reduce((acc, part) => acc?.[part], variables);
@@ -94,6 +97,10 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
       break;
     }
     case 'db.read': {
+      if (!dbReadEnabled) {
+        output = { error: 'db.read is disabled. Set BUILDER_DB_READ_ENABLED=true for trusted environments.' };
+        break;
+      }
       try {
         const query = renderTemplate(step.query || 'SELECT * FROM accounts LIMIT 1', vars);
         const result = await getPool().query(query);
@@ -126,6 +133,10 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
       break;
     }
     case 'transform.math': {
+      if (!unsafeEvalEnabled) {
+        output = { error: 'transform.math is disabled. Set BUILDER_UNSAFE_EVAL_ENABLED=true for trusted environments.' };
+        break;
+      }
       try {
         const expression = renderTemplate(step.expression || '0', vars);
         const varNames = Object.keys(vars);
@@ -138,6 +149,10 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
       break;
     }
     case 'transform.conditional': {
+      if (!unsafeEvalEnabled) {
+        output = { error: 'transform.conditional is disabled. Set BUILDER_UNSAFE_EVAL_ENABLED=true for trusted environments.' };
+        break;
+      }
       try {
         const condition = renderTemplate(step.condition || 'true', vars);
         const varNames = Object.keys(vars);

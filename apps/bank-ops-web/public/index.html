@@ -22,11 +22,11 @@
 <body>
   <div style="background:#2563eb;color:white;padding:12px;border-radius:6px;margin-bottom:16px;">
     <div style="display:flex;justify-content:space-between;align-items:center;">
-      <h1 style="margin:0;">🏦 Bank Ops</h1>
+      <h1 style="margin:0;">Bank Ops</h1>
       <div style="display:flex;gap:12px;">
-        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">🏠 Home</a>
-        <a href="http://localhost:3001" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Customer">👤 Customer</a>
-        <a href="http://localhost:3004" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Builder">🔧 Builder</a>
+        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">Home</a>
+        <a href="http://localhost:3001" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Customer">Customer</a>
+        <a href="http://localhost:3004" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Builder">Builder</a>
       </div>
     </div>
   </div>
@@ -58,11 +58,11 @@
 
     function renderQueue() {
       const container = document.getElementById('queue');
-      container.innerHTML = workflows.map(w => {
+      container.innerHTML = workflows.map((w) => {
         const c = w.context_json;
         return `<div class="item" onclick="loadDetail('${w.id}')">
           <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong></div>
-          <div>${c.merchant} — ${money(c.amountCents)}</div>
+          <div>${c.merchant} | ${money(c.amountCents)}</div>
           <div>${c.customerMessage || ''}</div>
         </div>`;
       }).join('');
@@ -77,10 +77,10 @@
       const history = w.history || [];
       const schedules = w.schedules || [];
       document.getElementById('detail').innerHTML = `
-        <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong> — ${c.merchant}</div>
+        <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong> | ${c.merchant}</div>
         <p>Amount: ${money(c.amountCents)} | Balance: ${money(w.balance_cents)} | Credit: ${w.credit_score}</p>
         <p>Balance check: ${c.balanceCheck?.status || 'pending'} | Credit check: ${c.creditCheck?.status || 'pending'}</p>
-        <p>Customer message: ${c.customerMessage || '—'}</p>
+        <p>Customer message: ${c.customerMessage || '-'}</p>
         <div class="mono">Workflow ${w.id}</div>
         <h3>Add note</h3>
         <textarea id="noteMsg" rows="3" placeholder="Manual review note..."></textarea>
@@ -90,11 +90,11 @@
         <button onclick="manualApprove()">Approve</button>
         <button onclick="manualReject()">Reject</button>
         <h3>Schedules</h3>
-        <ul>${schedules.map(s => `<li>${s.type} → ${s.target_intent_type} at ${s.run_at || 'n/a'} (${s.status})</li>`).join('') || '<li>No schedules</li>'}</ul>
+        <ul>${schedules.map((s) => `<li>${s.type} -> ${s.target_intent_type} at ${s.run_at || 'n/a'} (${s.status})</li>`).join('') || '<li>No schedules</li>'}</ul>
         <h3>Notes</h3>
-        <ul>${notes.map(n => `<li><strong>${n.author_id}</strong>: ${n.message}</li>`).join('') || '<li>No notes</li>'}</ul>
+        <ul>${notes.map((n) => `<li><strong>${n.author_id}</strong>: ${n.message}</li>`).join('') || '<li>No notes</li>'}</ul>
         <h3>History</h3>
-        <ul>${history.map(h => `<li>${h.status} — ${h.summary}</li>`).join('')}</ul>
+        <ul>${history.map((h) => `<li>${h.status} | ${h.summary}</li>`).join('')}</ul>
       `;
     }
 
@@ -102,7 +102,9 @@
       const message = document.getElementById('noteMsg').value;
       if (!message || !selectedId) return;
       await fetch(`${API}/api/workflows/${selectedId}/notes`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderId: 'bank-ops-web', message })
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senderId: 'bank-ops-web', message })
       });
       document.getElementById('noteMsg').value = '';
     }
@@ -111,7 +113,9 @@
       if (!selectedId) return;
       const reason = document.getElementById('decisionReason').value;
       await fetch(`${API}/api/workflows/${selectedId}/manual-approve`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderId: 'bank-ops-web', reason })
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senderId: 'bank-ops-web', reason })
       });
     }
 
@@ -119,7 +123,9 @@
       if (!selectedId) return;
       const reason = document.getElementById('decisionReason').value;
       await fetch(`${API}/api/workflows/${selectedId}/manual-reject`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderId: 'bank-ops-web', reason })
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ senderId: 'bank-ops-web', reason })
       });
     }
 

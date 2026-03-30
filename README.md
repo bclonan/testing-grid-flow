@@ -65,6 +65,7 @@ node scripts/api-smoke-test.js
 - [Builder transforms and chain step types](docs/BUILDER_TRANSFORMS.md)
 - [API reference](docs/API_REFERENCE.md)
 - [AI task bot details](docs/AI_TASK_BOT.md)
+- [Production readiness](docs/PRODUCTION_READINESS.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 
 ## What Changed

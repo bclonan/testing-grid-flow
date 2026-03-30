@@ -18,16 +18,16 @@
 <body>
   <div style="background:#2563eb;color:white;padding:12px;border-radius:6px;margin-bottom:16px;">
     <div style="display:flex;justify-content:space-between;align-items:center;">
-      <h1 style="margin:0;">🔧 Workflow Builder</h1>
+      <h1 style="margin:0;">Workflow Builder</h1>
       <div style="display:flex;gap:12px;">
-        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">🏠 Home</a>
-        <a href="http://localhost:3001" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Customer">👤 Customer</a>
-        <a href="http://localhost:3002" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Bank Ops">🏦 Bank Ops</a>
+        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">Home</a>
+        <a href="http://localhost:3001" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Customer">Customer</a>
+        <a href="http://localhost:3002" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Bank Ops">Bank Ops</a>
       </div>
     </div>
   </div>
   <h1 style="margin-top:0;">Workflow Builder</h1>
-  <p>Build observable chains for AI-like tasks, transforms, file writes, and emitted outputs using the same runtime, heads, and timelines.</p>
+  <p>Build observable chains for AI-like tasks, transforms, file writes, and emitted outputs using the same runtime, heads, intents, and timelines.</p>
   <div class="layout">
     <div>
       <div class="card">
@@ -85,18 +85,23 @@
     let steps = [];
     let templates = [];
     let currentWorkflowId = null;
-    let esCustomer, esOps, esAudit;
+    let esCustomer;
+    let esOps;
+    let esAudit;
 
     function renderSteps() {
       document.getElementById('stepList').innerHTML = steps.map((step, i) => `<div class="step"><span class="pill">${i + 1}</span><strong>${step.type}</strong><pre class="mono">${JSON.stringify(step, null, 2)}</pre><button onclick="removeStep(${i})">Remove</button></div>`).join('') || '<p>No steps yet.</p>';
     }
 
-    window.removeStep = (idx) => { steps.splice(idx, 1); renderSteps(); };
+    window.removeStep = (idx) => {
+      steps.splice(idx, 1);
+      renderSteps();
+    };
 
-    function loadTemplateIntoEditor(t) {
-      document.getElementById('wfName').value = t.name;
-      document.getElementById('wfInput').value = t.input;
-      steps = t.steps.slice();
+    function loadTemplateIntoEditor(template) {
+      document.getElementById('wfName').value = template.name;
+      document.getElementById('wfInput').value = template.input;
+      steps = template.steps.slice();
       renderSteps();
     }
 
@@ -104,11 +109,11 @@
       const res = await fetch(`${API}/api/builder/templates`);
       const data = await res.json();
       templates = data.templates;
-      document.getElementById('templatePick').innerHTML = templates.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+      document.getElementById('templatePick').innerHTML = templates.map((template) => `<option value="${template.id}">${template.name}</option>`).join('');
     }
 
     document.getElementById('loadTemplateBtn').addEventListener('click', () => {
-      const selected = templates.find(t => t.id === document.getElementById('templatePick').value);
+      const selected = templates.find((template) => template.id === document.getElementById('templatePick').value);
       if (selected) loadTemplateIntoEditor(selected);
     });
 
@@ -116,13 +121,18 @@
       const type = document.getElementById('stepType').value;
       const outputKey = document.getElementById('stepOutputKey').value;
       let config = {};
-      try { config = JSON.parse(document.getElementById('stepConfig').value || '{}'); } catch { alert('Invalid JSON config'); return; }
+      try {
+        config = JSON.parse(document.getElementById('stepConfig').value || '{}');
+      } catch {
+        alert('Invalid JSON config');
+        return;
+      }
       steps.push({ type, outputKey, ...config });
       renderSteps();
     });
 
     function connectViews(workflowId) {
-      [esCustomer, esOps, esAudit].forEach(es => es && es.close());
+      [esCustomer, esOps, esAudit].forEach((es) => es && es.close());
       esCustomer = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=customer`);
       esOps = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
       esAudit = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=audit`);
@@ -136,15 +146,24 @@
       const data = await res.json();
       const wf = data.workflow;
       document.getElementById('statusBox').innerHTML = `<div><span class="pill">${wf.status}</span> ${wf.context_json.name}</div><div class="mono">${wf.id}</div>`;
-      document.getElementById('timeline').innerHTML = (wf.context_json.timeline || []).map(item => `<div class="step"><strong>${item.type}</strong><div>${item.startedAt} → ${item.finishedAt || 'running'}</div><pre class="mono">${JSON.stringify(item.preview ?? item, null, 2)}</pre></div>`).join('') || '<p>No steps yet.</p>';
+      document.getElementById('timeline').innerHTML = (wf.context_json.timeline || []).map((item) => `<div class="step"><strong>${item.type}</strong><div>${item.startedAt} -> ${item.finishedAt || 'running'}</div><pre class="mono">${JSON.stringify(item.preview ?? item, null, 2)}</pre></div>`).join('') || '<p>No steps yet.</p>';
       document.getElementById('outputBox').textContent = JSON.stringify({ output: wf.context_json.output, files: wf.context_json.files || [] }, null, 2);
       if ((data.run?.status || '').match(/completed|failed/)) return;
       setTimeout(() => pollWorkflow(id), 1200);
     }
 
     document.getElementById('runBtn').addEventListener('click', async () => {
-      const payload = { name: document.getElementById('wfName').value, input: document.getElementById('wfInput').value, steps, senderId: 'workflow-builder-web' };
-      const res = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const payload = {
+        name: document.getElementById('wfName').value,
+        input: document.getElementById('wfInput').value,
+        steps,
+        senderId: 'workflow-builder-web'
+      };
+      const res = await fetch(`${API}/api/builder/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
       const data = await res.json();
       currentWorkflowId = data.workflowId;
       connectViews(currentWorkflowId);

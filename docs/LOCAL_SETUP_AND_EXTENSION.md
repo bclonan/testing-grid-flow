@@ -76,6 +76,13 @@ The Compose file loads environment values from:
 
 - [`infra/.env`](../infra/.env)
 
+Local trusted development enables these builder capabilities:
+
+- `BUILDER_DB_READ_ENABLED=true`
+- `BUILDER_UNSAFE_EVAL_ENABLED=true`
+
+For production or any less-trusted environment, disable them unless you have added stronger policy and access controls.
+
 ## Basic health checks
 
 Use these after startup:
@@ -250,4 +257,5 @@ That was caused by the old UI posting to a missing endpoint and trying to parse 
 - [Builder transforms](./BUILDER_TRANSFORMS.md)
 - [API reference](./API_REFERENCE.md)
 - [Multi-server and arbitrary-source workflows](./MULTI_SERVER_AND_SOURCE_WORKFLOWS.md)
+- [Production readiness](./PRODUCTION_READINESS.md)
 - [Troubleshooting](./TROUBLESHOOTING.md)

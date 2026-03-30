@@ -21,16 +21,16 @@
 <body>
   <div style="background:#2563eb;color:white;padding:12px;border-radius:6px;margin-bottom:16px;">
     <div style="display:flex;justify-content:space-between;align-items:center;">
-      <h1 style="margin:0;">👤 Customer App</h1>
+      <h1 style="margin:0;">Customer App</h1>
       <div style="display:flex;gap:12px;">
-        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">🏠 Home</a>
-        <a href="http://localhost:3002" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Bank Ops">🏦 Bank Ops</a>
-        <a href="http://localhost:3004" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Builder">🔧 Builder</a>
+        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">Home</a>
+        <a href="http://localhost:3002" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Bank Ops">Bank Ops</a>
+        <a href="http://localhost:3004" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Builder">Builder</a>
       </div>
     </div>
   </div>
   <h1 style="margin-top:0;">Customer App</h1>
-  <p>This app runs as a separate frontend sender. It keeps a tiny local draft/queue and listens for workflow updates through SSE.</p>
+  <p>This app runs as a separate frontend sender. It keeps a tiny local draft queue and listens for workflow updates through SSE.</p>
   <div class="row">
     <div style="flex:1;">
       <div class="card">
@@ -87,21 +87,20 @@
     }
 
     async function flushQueue() {
-      const queue = getQueue().filter(item => item.accountId && String(item.accountId).trim());
+      const queue = getQueue().filter((item) => item.accountId && String(item.accountId).trim());
       if (!queue.length) return;
       const remaining = [];
       for (const item of queue) {
         try {
           const res = await fetch(`${API}/api/transactions`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item)
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item)
           });
           if (!res.ok) {
-            const error = await res.text();
-            console.warn('Transaction failed', res.status, error);
             remaining.push(item);
           }
-        } catch (err) {
-          console.warn('Transaction flush error', err);
+        } catch {
           remaining.push(item);
         }
       }
@@ -111,8 +110,8 @@
     async function loadAccounts() {
       const res = await fetch(`${API}/api/accounts`);
       accounts = await res.json();
-      document.getElementById('account').innerHTML = accounts.map(a => `<option value="${a.id}">${a.name} · ${formatMoney(a.balance_cents)} · credit ${a.credit_score}</option>`).join('');
-      document.getElementById('accounts').innerHTML = accounts.map(a => `<div><strong>${a.name}</strong> (${a.email}) — ${formatMoney(a.balance_cents)} / credit ${a.credit_score}</div>`).join('');
+      document.getElementById('account').innerHTML = accounts.map((a) => `<option value="${a.id}">${a.name} | ${formatMoney(a.balance_cents)} | credit ${a.credit_score}</option>`).join('');
+      document.getElementById('accounts').innerHTML = accounts.map((a) => `<div><strong>${a.name}</strong> (${a.email}) | ${formatMoney(a.balance_cents)} / credit ${a.credit_score}</div>`).join('');
     }
 
     async function loadWorkflows() {
@@ -127,13 +126,13 @@
         container.innerHTML = '<p>No transactions yet.</p>';
         return;
       }
-      container.innerHTML = workflows.map(w => {
+      container.innerHTML = workflows.map((w) => {
         const c = w.context_json;
         return `
           <div class="card">
-            <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong> — ${c.merchant}</div>
+            <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong> | ${c.merchant}</div>
             <div>Amount: ${formatMoney(c.amountCents)} | Scenario: ${c.scenario}</div>
-            <div>Customer message: ${c.customerMessage || '—'}</div>
+            <div>Customer message: ${c.customerMessage || '-'}</div>
             <div>Balance check: ${c.balanceCheck?.status || 'pending'} | Credit check: ${c.creditCheck?.status || 'pending'}</div>
             <div class="mono">Workflow: ${w.id}</div>
           </div>`;
