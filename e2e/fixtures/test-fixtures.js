@@ -62,19 +62,31 @@ export const apiFixture = base.extend({
 export const workflowFixture = apiFixture.extend({
     workflow: async ({ api }, use) => {
         const workflows = [];
+        let cachedAccountId = null;
 
         const workflowHelper = {
+            async getAccountId() {
+                if (cachedAccountId) return cachedAccountId;
+                const response = await api.get('/api/accounts');
+                if (!response.ok || !Array.isArray(response.data) || !response.data.length) {
+                    throw new Error('Failed to load accounts for workflow fixture');
+                }
+                cachedAccountId = response.data[0].id;
+                return cachedAccountId;
+            },
+
             async create(options = {}) {
+                const accountId = options.accountId || await this.getAccountId();
+                const amountCents = options.amountCents || 50000;
                 const body = {
-                    type: options.type || 'transaction_approval',
-                    accountId: options.accountId || null,
-                    amountCents: options.amountCents || 50000,
+                    accountId,
+                    amount: Number((amountCents / 100).toFixed(2)),
                     merchant: options.merchant || 'Test Merchant',
                     scenario: options.scenario || 'normal',
                     senderId: options.senderId || 'test-user'
                 };
 
-                const response = await api.post('/api/workflows', body);
+                const response = await api.post('/api/transactions', body);
 
                 if (!response.ok) {
                     throw new Error(`Failed to create workflow: ${response.data?.error}`);
@@ -104,12 +116,13 @@ export const workflowFixture = apiFixture.extend({
 
             async submitIntent(workflowId, intent) {
                 const body = {
-                    workflowId,
-                    type: intent.type,
-                    payload: intent.payload || {}
+                    observerId: intent.observerId || 'ops-test',
+                    observerRole: intent.observerRole || 'ops',
+                    senderId: intent.senderId || 'ops-test',
+                    inputs: intent.inputs || {}
                 };
 
-                const response = await api.post('/api/intents', body);
+                const response = await api.post(`/api/workflows/${workflowId}/intents/${intent.type}`, body);
 
                 if (!response.ok) {
                     throw new Error(`Failed to submit intent: ${response.data?.error}`);

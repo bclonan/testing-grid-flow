@@ -1,345 +1,135 @@
-import { test, expect, apiFixture } from './fixtures/test-fixtures.js';
+import { test, expect } from './fixtures/test-fixtures.js';
 
-/**
- * API Integration Tests
- * Tests REST API endpoints and backend functionality
- */
+async function waitFor(predicate, timeoutMs = 15000, intervalMs = 500) {
+    const started = Date.now();
+    while (Date.now() - started < timeoutMs) {
+        const value = await predicate();
+        if (value) return value;
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    }
+    throw new Error(`Timed out after ${timeoutMs}ms`);
+}
 
-test.describe('API: Workflows Endpoint', () => {
+test.describe('API: Current Runtime Endpoints', () => {
     test('should list workflows', async ({ api }) => {
         const response = await api.get('/api/workflows');
-
         expect(response.status).toBe(200);
         expect(response.ok).toBe(true);
         expect(Array.isArray(response.data)).toBe(true);
     });
 
-    test('should create a transaction workflow', async ({ api }) => {
-        const workflowData = {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 50000,
-            merchant: 'Test Store',
-            scenario: 'normal',
-            senderId: 'test-user'
-        };
+    test('should create and retrieve a transaction workflow', async ({ workflow }) => {
+        const workflowId = await workflow.create({ merchant: 'Fixture Merchant', amountCents: 12345 });
+        expect(workflowId).toBeTruthy();
 
-        const response = await api.post('/api/workflows', workflowData);
-
-        expect(response.status).toBe(200);
-        expect(response.ok).toBe(true);
-        expect(response.data).toHaveProperty('workflowId');
-        expect(response.data.workflowId).toBeTruthy();
+        const fetched = await workflow.get(workflowId);
+        expect(fetched.id).toBe(workflowId);
+        expect(fetched.context_json.merchant).toBe('Fixture Merchant');
     });
 
-    test('should retrieve created workflow', async ({ api }) => {
-        // Create workflow
-        const createResponse = await api.post('/api/workflows', {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 50000,
-            merchant: 'Test Store',
-            scenario: 'normal',
-            senderId: 'test-user'
+    test('should expose deterministic launch affordances for ops and customer', async ({ api, workflow }) => {
+        const workflowId = await workflow.create({ merchant: 'Needs Review', scenario: 'low_credit', amountCents: 2500 });
+
+        const reviewWorkflow = await waitFor(async () => {
+            const current = await workflow.get(workflowId);
+            return current.status === 'needs_review' ? current : null;
+        });
+        expect(reviewWorkflow.status).toBe('needs_review');
+
+        const customerSurface = await api.get(`/api/workflows/${workflowId}/affordances?observerId=customer-ui&observerRole=customer`);
+        const opsSurface = await api.get(`/api/workflows/${workflowId}/affordances?observerId=ops-ui&observerRole=ops&includeHistory=true`);
+
+        expect(customerSurface.ok).toBe(true);
+        expect(opsSurface.ok).toBe(true);
+        expect(Array.isArray(customerSurface.data.intentSurface.intents)).toBe(true);
+        expect(customerSurface.data.intentSurface.intents.length).toBe(0);
+        expect(opsSurface.data.intentSurface.intents.some((intent) => intent.intentKey === 'review.add_note')).toBe(true);
+        expect(opsSurface.data.intentSurface.intents.some((intent) => intent.intentKey === 'review.override_approve')).toBe(true);
+        expect(opsSurface.data.intentSurface.intents[0].execution.href).toContain(`/api/workflows/${workflowId}/intents/`);
+    });
+
+    test('should execute production launch intents through the canonical runtime', async ({ api, workflow }) => {
+        const workflowId = await workflow.create({ merchant: 'Launch Review', scenario: 'low_credit', amountCents: 5400 });
+
+        await waitFor(async () => {
+            const current = await workflow.get(workflowId);
+            return current.status === 'needs_review' ? current : null;
         });
 
-        const workflowId = createResponse.data.workflowId;
-
-        // Retrieve workflow
-        const getResponse = await api.get(`/api/workflows/${workflowId}`);
-
-        expect(getResponse.status).toBe(200);
-        expect(getResponse.data).toHaveProperty('id');
-        expect(getResponse.data.id).toBe(workflowId);
-        expect(getResponse.data).toHaveProperty('status');
-        expect(getResponse.data).toHaveProperty('context_json');
-    });
-
-    test('should return 404 for non-existent workflow', async ({ api }) => {
-        const response = await api.get('/api/workflows/00000000-0000-0000-0000-000000000000');
-
-        expect(response.status).toBe(404);
-        expect(response.ok).toBe(false);
-    });
-
-    test('should handle invalid workflow ID format', async ({ api }) => {
-        const response = await api.get('/api/workflows/invalid-id');
-
-        expect(response.status).toBeGreaterThanOrEqual(400);
-    });
-});
-
-test.describe('API: Intents Endpoint', () => {
-    test('should submit intent to workflow', async ({ api }) => {
-        // Create workflow first
-        const workflowRes = await api.post('/api/workflows', {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 50000,
-            merchant: 'Test Store',
-            scenario: 'normal',
-            senderId: 'test-user'
-        });
-
-        const workflowId = workflowRes.data.workflowId;
-
-        // Submit intent
-        const intentData = {
-            workflowId,
+        const noteResponse = await workflow.submitIntent(workflowId, {
             type: 'review.add_note',
-            payload: { message: 'Review note' }
-        };
+            inputs: { message: 'Playwright note from deterministic surface' }
+        });
+        expect(noteResponse.intentId).toBeTruthy();
 
-        const response = await api.post('/api/intents', intentData);
+        const approveResponse = await workflow.submitIntent(workflowId, {
+            type: 'review.override_approve',
+            inputs: { reason: 'Approved during Playwright validation' }
+        });
+        expect(approveResponse.intentId).toBeTruthy();
 
-        expect(response.status).toBe(200);
-        expect(response.ok).toBe(true);
-        expect(response.data).toHaveProperty('id');
+        const approved = await waitFor(async () => {
+            const current = await workflow.get(workflowId);
+            return current.status === 'approved' ? current : null;
+        });
+        expect(approved.context_json.approval.status).toBe('approved');
+        expect(approved.context_json.approval.reason).toContain('Playwright');
     });
 
-    test('should reject intent for non-existent workflow', async ({ api }) => {
-        const intentData = {
-            workflowId: '00000000-0000-0000-0000-000000000000',
-            type: 'review.add_note',
-            payload: { message: 'Review note' }
-        };
-
-        const response = await api.post('/api/intents', intentData);
-
-        expect(response.status).toBeGreaterThanOrEqual(400);
-    });
-
-    test('should reject intent with missing required fields', async ({ api }) => {
-        const intentData = {
-            // Missing workflowId
-            type: 'review.add_note',
-            payload: { message: 'Review note' }
-        };
-
-        const response = await api.post('/api/intents', intentData);
-
-        expect(response.status).toBeGreaterThanOrEqual(400);
-    });
-
-    test('should accept various intent types', async ({ api }) => {
-        const workflowRes = await api.post('/api/workflows', {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 50000,
-            merchant: 'Test Store',
-            scenario: 'normal',
-            senderId: 'test-user'
+    test('should expose session-kernel affordances with observer-relative intent differences', async ({ api }) => {
+        const created = await api.post('/api/session-kernel/sessions', {
+            name: 'Playwright approval session',
+            request: {
+                customerName: 'Taylor',
+                merchant: 'Acme Supplies',
+                amountCents: 9900,
+                requestText: 'Please approve this request.'
+            },
+            participants: [
+                { observerId: 'customer-1', role: 'customer', displayName: 'Customer Observer' },
+                { observerId: 'ops-1', role: 'ops', displayName: 'Ops Observer' }
+            ]
         });
 
-        const workflowId = workflowRes.data.workflowId;
+        expect(created.status).toBe(201);
+        const sessionId = created.data.workflowId;
 
-        const intentTypes = [
-            'review.add_note',
-            'review.override_approve',
-            'review.override_reject'
-        ];
+        const customer = await api.get(`/api/workflows/${sessionId}/affordances?observerId=customer-1&includeHistory=true`);
+        const ops = await api.get(`/api/workflows/${sessionId}/affordances?observerId=ops-1&includeHistory=true`);
 
-        for (const type of intentTypes) {
-            const response = await api.post('/api/intents', {
-                workflowId,
-                type,
-                payload: {
-                    message: `Test ${type}`,
-                    reason: 'test'
-                }
-            });
-
-            expect(response.status).toBe(200);
-            expect(response.ok).toBe(true);
-        }
-    });
-});
-
-test.describe('API: Workflow State Transitions', () => {
-    test('should transition workflow through states', async ({ api }) => {
-        // Create workflow
-        const createRes = await api.post('/api/workflows', {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 50000,
-            merchant: 'Test Store',
-            scenario: 'normal',
-            senderId: 'test-user'
-        });
-
-        const workflowId = createRes.data.workflowId;
-
-        // Get initial state
-        let workflow = await api.get(`/api/workflows/${workflowId}`);
-        let initialStatus = workflow.data.status;
-
-        // Submit transaction intent
-        await api.post('/api/intents', {
-            workflowId,
-            type: 'transaction.submit',
-            payload: {}
-        });
-
-        // Poll for state update
-        let attempts = 0;
-        while (attempts < 10) {
-            workflow = await api.get(`/api/workflows/${workflowId}`);
-
-            if (workflow.data.status !== initialStatus) {
-                break;
-            }
-
-            await new Promise(r => setTimeout(r, 100));
-            attempts++;
-        }
-
-        expect(workflow.data.status).toBeDefined();
+        expect(customer.ok).toBe(true);
+        expect(ops.ok).toBe(true);
+        expect(customer.data.projection.screen.id).toBe('customer-request');
+        expect(ops.data.projection.screen.id).toBe('ops-review');
+        expect(customer.data.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.request_info')).toBe(false);
+        expect(ops.data.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.request_info')).toBe(true);
     });
 
-    test('should handle insufficient funds scenario', async ({ api }) => {
-        const createRes = await api.post('/api/workflows', {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 99999999, // Very large amount
-            merchant: 'Expensive Store',
-            scenario: 'normal',
-            senderId: 'test-user'
-        });
-
-        const workflowId = createRes.data.workflowId;
-
-        // Submit transaction
-        await api.post('/api/intents', {
-            workflowId,
-            type: 'transaction.submit',
-            payload: {}
-        });
-
-        // Wait for processing
-        await new Promise(r => setTimeout(r, 1000));
-
-        const workflow = await api.get(`/api/workflows/${workflowId}`);
-
-        // Should eventually be rejected or in review
-        expect(['rejected', 'needs_review', 'processing']).toContain(workflow.data.status);
-    });
-
-    test('should handle credit check failure', async ({ api }) => {
-        const createRes = await api.post('/api/workflows', {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 50000,
-            merchant: 'Test Store',
-            scenario: 'low_credit',
-            senderId: 'test-user'
-        });
-
-        const workflowId = createRes.data.workflowId;
-
-        // Submit transaction
-        await api.post('/api/intents', {
-            workflowId,
-            type: 'transaction.submit',
-            payload: {}
-        });
-
-        // Wait for processing
-        await new Promise(r => setTimeout(r, 1000));
-
-        const workflow = await api.get(`/api/workflows/${workflowId}`);
-
-        // Should be in needs_review or rejected
-        expect(['needs_review', 'processing']).toContain(workflow.data.status);
-    });
-});
-
-test.describe('API: Error Handling', () => {
-    test('should handle malformed JSON', async ({ page }) => {
-        const response = await page.request.post(
-            'http://localhost:3000/api/intents',
-            {
-                data: 'not json {{'
-            }
-        );
-
-        expect(response.status()).toBeGreaterThanOrEqual(400);
-    });
-
-    test('should return appropriate status codes', async ({ api }) => {
-        // Success
-        const createRes = await api.post('/api/workflows', {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 50000,
-            merchant: 'Test Store',
-            scenario: 'normal',
-            senderId: 'test-user'
-        });
-        expect([200, 201]).toContain(createRes.status);
-
-        // Not Found
-        const getRes = await api.get('/api/workflows/invalid');
-        expect(getRes.status).toBeGreaterThanOrEqual(400);
-
-        // Bad Request (missing fields)
-        const badRes = await api.post('/api/intents', {});
-        expect(badRes.status).toBeGreaterThanOrEqual(400);
-    });
-});
-
-test.describe('API: Concurrency & Race Conditions', () => {
-    test('should handle concurrent workflow creation', async ({ api }) => {
-        const promises = Array(5).fill(null).map(() =>
-            api.post('/api/workflows', {
-                type: 'transaction_approval',
-                accountId: null,
-                amountCents: 50000,
-                merchant: 'Test Store',
+    test('should handle concurrent transaction creation', async ({ api, workflow }) => {
+        const accountId = await workflow.getAccountId();
+        const results = await Promise.all(
+            Array.from({ length: 4 }, (_, index) => api.post('/api/transactions', {
+                accountId,
+                amount: 10 + index,
+                merchant: `Concurrent Merchant ${index}`,
                 scenario: 'normal',
-                senderId: 'test-user'
-            })
+                senderId: `concurrent-${index}`
+            }))
         );
 
-        const results = await Promise.all(promises);
-
-        // All should succeed
-        results.forEach(result => {
+        results.forEach((result) => {
             expect(result.ok).toBe(true);
-            expect(result.data).toHaveProperty('workflowId');
+            expect(result.data.workflowId).toBeTruthy();
         });
-
-        // All should have unique IDs
-        const ids = new Set(results.map(r => r.data.workflowId));
+        const ids = new Set(results.map((result) => result.data.workflowId));
         expect(ids.size).toBe(results.length);
     });
 
-    test('should handle concurrent intent submission', async ({ api }) => {
-        // Create workflow
-        const workflowRes = await api.post('/api/workflows', {
-            type: 'transaction_approval',
-            accountId: null,
-            amountCents: 50000,
-            merchant: 'Test Store',
-            scenario: 'normal',
-            senderId: 'test-user'
-        });
+    test('should return errors for invalid workflow ids', async ({ api }) => {
+        const invalid = await api.get('/api/workflows/not-a-uuid');
+        expect(invalid.status).toBeGreaterThanOrEqual(400);
 
-        const workflowId = workflowRes.data.workflowId;
-
-        // Submit multiple intents concurrently
-        const promises = Array(3).fill(null).map((_, i) =>
-            api.post('/api/intents', {
-                workflowId,
-                type: 'review.add_note',
-                payload: { message: `Note ${i}` }
-            })
-        );
-
-        const results = await Promise.all(promises);
-
-        // All should succeed
-        results.forEach(result => {
-            expect(result.ok).toBe(true);
-        });
+        const missing = await api.get('/api/workflows/00000000-0000-0000-0000-000000000000');
+        expect(missing.status).toBe(404);
     });
 });

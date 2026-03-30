@@ -1,33 +1,25 @@
-import { chromium } from '@playwright/test';
 import fetch from 'node-fetch';
-
-/**
- * Global Setup for Playwright Tests
- * Runs once before all tests begin
- */
 
 const apiURL = process.env.API_URL || 'http://localhost:3000';
 const maxRetries = 30;
 const retryDelay = 1000;
 
 async function waitForAPI() {
-    console.log('🔍 Waiting for API to be ready...');
+    console.log('\n========== PLAYWRIGHT GLOBAL SETUP ==========\n');
+    console.log('Waiting for API to be ready...');
 
     for (let i = 0; i < maxRetries; i++) {
         try {
-            const response = await fetch(`${apiURL}/api/workflows`, {
-                timeout: 5000
-            });
-
+            const response = await fetch(`${apiURL}/health`, { timeout: 5000 });
             if (response.ok) {
-                console.log('✅ API is ready');
-                return true;
+                console.log('API is ready');
+                return;
             }
-        } catch (error) {
-            if (i < maxRetries - 1) {
-                console.log(`⏳ API not ready yet (${i + 1}/${maxRetries}), retrying...`);
-                await new Promise(r => setTimeout(r, retryDelay));
-            }
+        } catch {
+            // retry below
+        }
+        if (i < maxRetries - 1) {
+            await new Promise((resolve) => setTimeout(resolve, retryDelay));
         }
     }
 
@@ -35,46 +27,40 @@ async function waitForAPI() {
 }
 
 async function seedTestData() {
-    console.log('🌱 Seeding test data...');
-
+    console.log('Seeding test data...');
     try {
-        // Create test workflow
-        const workflowRes = await fetch(`${apiURL}/api/workflows`, {
+        const accountsRes = await fetch(`${apiURL}/api/accounts`);
+        const accounts = await accountsRes.json();
+        const accountId = accounts?.[0]?.id;
+        if (!accountId) {
+            console.warn('No account available for seed data');
+            return;
+        }
+
+        const workflowRes = await fetch(`${apiURL}/api/transactions`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                type: 'transaction_approval',
-                accountId: null,
-                amountCents: 50000,
-                merchant: 'Test Merchant',
+                accountId,
+                amount: 500,
+                merchant: 'Playwright Seed Merchant',
                 scenario: 'normal',
                 senderId: 'test-setup'
             })
         });
 
         if (!workflowRes.ok) {
-            console.warn('⚠️ Failed to seed test workflow');
+            console.warn('Failed to seed test workflow');
         } else {
-            console.log('✅ Test data seeded');
+            console.log('Test data seeded');
         }
     } catch (error) {
-        console.warn('⚠️ Could not seed test data:', error.message);
+        console.warn('Could not seed test data:', error.message);
     }
 }
 
-export default async function globalSetup(config) {
-    console.log('\n========== PLAYWRIGHT GLOBAL SETUP ==========\n');
-
-    try {
-        // Wait for API to be ready
-        await waitForAPI();
-
-        // Seed test data
-        await seedTestData();
-
-        console.log('\n========== SETUP COMPLETE ==========\n');
-    } catch (error) {
-        console.error('❌ Global setup failed:', error);
-        process.exit(1);
-    }
+export default async function globalSetup() {
+    await waitForAPI();
+    await seedTestData();
+    console.log('\n========== SETUP COMPLETE ==========\n');
 }
