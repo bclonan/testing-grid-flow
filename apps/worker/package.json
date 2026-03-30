@@ -1,0 +1,10 @@
+{
+  "name": "@runtime-grid/worker",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/index.js",
+  "dependencies": {
+    "@runtime-grid/contracts": "0.1.0",
+    "@runtime-grid/core": "0.1.0"
+  }
+}

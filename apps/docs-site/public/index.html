@@ -1,0 +1,344 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Runtime Grid - Interactive Demo Hub</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 32px; background:#fff; color:#0f172a; max-width: 1200px; }
+    .header { background:#0f172a; color:white; padding:24px; border-radius:12px; margin-bottom:32px; }
+    .header h1 { margin:0 0 8px 0; }
+    .header p { margin:0; opacity:0.9; }
+    .nav { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:32px; }
+    .nav-item { background:#dbeafe; padding:16px; border-radius:10px; text-decoration:none; color:#0f172a; font-weight:bold; text-align:center; transition:all 0.2s; }
+    .nav-item:hover { background:#bfdbfe; transform:scale(1.05); }
+    .nav-item.primary { background:#2563eb; color:white; }
+    .nav-item.primary:hover { background:#1d4ed8; }
+    .card { border:1px solid #e2e8f0; border-radius:12px; padding:16px; margin-bottom:16px; }
+    .card h2 { margin-top:0; }
+    code, pre { background:#f8fafc; padding:2px 4px; }
+    textarea, input, button { width:100%; padding:8px; margin-top:8px; box-sizing:border-box; }
+    button { cursor:pointer; background:#2563eb; color:white; border:none; border-radius:6px; }
+    button:hover { background:#1d4ed8; }
+    a { color:#2563eb; }
+    .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+    .mono { font-family: monospace; white-space: pre-wrap; font-size:12px; }
+    .feature-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:16px; margin-bottom:32px; }
+    .feature { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; }
+    .feature h3 { margin-top:0; }
+    .feature ul { padding-left:20px; margin:8px 0; }
+    .pill { display:inline-block; padding:4px 8px; border-radius:999px; background:#e2e8f0; font-size:12px; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>⚡ Runtime Grid — Interactive Demo Hub</h1>
+    <p>A persisted workflow runtime proving: intent → claim → process → patch bundle → head → artifact → subscriber update</p>
+  </div>
+
+  <div class="nav">
+    <a href="http://localhost:3001" target="_blank" class="nav-item primary">👤 Customer App</a>
+    <a href="http://localhost:3002" target="_blank" class="nav-item primary">🏦 Bank Ops App</a>
+    <a href="http://localhost:3004" target="_blank" class="nav-item primary">🔧 Workflow Builder</a>
+    <a href="./workflows.html" class="nav-item primary">⚡ Live Workflows Dashboard</a>
+    <a href="http://localhost:3000/api/workflows" target="_blank" class="nav-item">📋 Workflows JSON</a>
+    <a href="http://localhost:3000/api/grid" target="_blank" class="nav-item">📊 Grid Data</a>
+  </div>
+
+  <div class="feature-grid">
+    <div class="feature">
+      <h3>🎯 Customer Demo</h3>
+      <p>Submit transactions from different accounts with various scenarios (normal, delayed credit, low credit for manual review).</p>
+      <ul>
+        <li>Draft queue with local storage</li>
+        <li>Real-time workflow status updates via SSE</li>
+        <li>View account balances and credit scores</li>
+      </ul>
+      <p><a href="http://localhost:3001" target="_blank">→ Open Customer App</a></p>
+    </div>
+
+    <div class="feature">
+      <h3>🏦 Bank Ops Demo</h3>
+      <p>Review, approve, reject, and take notes on pending transactions as a bank operator.</p>
+      <ul>
+        <li>Workflow queue by status</li>
+        <li>Add manual review notes</li>
+        <li>Override approve/reject with reasons</li>
+      </ul>
+      <p><a href="http://localhost:3002" target="_blank">→ Open Bank Ops App</a></p>
+    </div>
+
+    <div class="feature">
+      <h3>⛓️ Workflow Builder</h3>
+      <p>Build complex multi-step chains that carry context across transformations. Query databases, calculate values, evaluate conditions, and generate outputs - all from a single workflow.</p>
+      <ul>
+        <li>7+ pre-built templates for common patterns</li>
+        <li>Database reads with context carrying</li>
+        <li>Math expressions with variable access</li>
+        <li>Conditional branching logic (if/then/else)</li>
+        <li>Regex extraction and pattern matching</li>
+        <li>File generation and artifact management</li>
+        <li>Real-time timeline visualization</li>
+      </ul>
+      <p><a href="http://localhost:3004" target="_blank">→ Open Workflow Builder</a> • <a href="./docs" data-section="builder-docs" style="cursor:pointer;">View docs</a></p>
+    </div>
+
+    <div class="feature">
+      <h3>⚡ Live Workflows Dashboard</h3>
+      <p>Real-time dashboard to create, monitor, and manage workflows as they process. See live status updates, processing timelines, and control workflow actions.</p>
+      <ul>
+        <li>Real-time workflow list with auto-refresh</li>
+        <li>Create test transactions with custom scenarios</li>
+        <li>Live status tracking (processing/completed/failed)</li>
+        <li>Manual approve/reject actions</li>
+        <li>Detailed workflow inspection</li>
+        <li>Search and filter workflows</li>
+        <li>Statistics dashboard</li>
+      </ul>
+      <p><a href="./workflows.html">→ Open Workflows Dashboard</a></p>
+    </div>
+
+    <div class="feature">
+      <h3>📡 Multi-Subscriber Channel Demo</h3>
+      <p>One shared workflow channel, multiple subscribers with scoped projections (customer/ops/audit views).</p>
+      <ul>
+        <li>Audience-scoped messaging</li>
+        <li>Different data views per role</li>
+        <li>Real-time SSE subscriptions</li>
+      </ul>
+      <p>Try the channel demo below ↓</p>
+    </div>
+
+    <div class="feature">
+      <h3>🧮 Grid Encode/Decode</h3>
+      <p>Compress text to tokens using the grid dictionary for efficient encoding.</p>
+      <ul>
+        <li>Text to tokens encoding</li>
+        <li>Token compression</li>
+        <li>Lossless decoding</li>
+      </ul>
+      <p>Try the grid demo below ↓</p>
+    </div>
+
+    <div class="feature">
+      <h3>📊 Benchmarks</h3>
+      <p>Run performance tests on transaction workflow processing at scale.</p>
+      <ul>
+        <li>Transaction throughput testing</li>
+        <li>Real-time execution tracking</li>
+        <li>Configurable test parameters</li>
+      </ul>
+      <p>Try benchmarks below ↓</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📚 Subscription Types & Event Types</h2>
+    <div id="subs">Loading…</div>
+  </div>
+
+  <div class="card">
+    <h2>🏗️ Architecture Decisions</h2>
+    <div id="decisions">Loading…</div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>🧮 Grid Encode / Decode</h2>
+      <p>Text to tokens compression using shared dictionary.</p>
+      <textarea id="gridInput" rows="4">approve manual review</textarea>
+      <button id="encodeBtn">📤 Encode to tokens</button>
+      <button id="decodeBtn">📥 Decode result</button>
+      <pre id="gridOut" class="mono"></pre>
+    </div>
+    <div class="card">
+      <h2>📊 Run Benchmark</h2>
+      <p>Create N transaction workflows and measure runtime performance.</p>
+      <label>Count: <input id="benchCount" type="number" min="1" value="8" /></label>
+      <button id="benchBtn">🚀 Run transaction benchmark</button>
+      <pre id="benchOut" class="mono"></pre>
+    </div>
+  </div>
+  
+  <div class="card">
+    <h2>📡 Scoped Multi-Subscriber Channel Demo</h2>
+    <p>Boot a shared grid-backed channel workflow. Multiple subscribers read the same channel with different data projections (customer/ops/audit views).</p>
+    <div class="grid">
+      <div>
+        <h3>Controls</h3>
+        <button id="channelBootstrapBtn">🚀 Bootstrap channel demo</button>
+        <label>Message:
+          <input id="channelMsg" value="Transaction approved but audit should see extra metadata" />
+        </label>
+        <label>Audience:
+          <select id="channelAudience">
+            <option value="all">all</option>
+            <option value="customer">customer</option>
+            <option value="ops">ops</option>
+          </select>
+        </label>
+        <button id="channelPublishBtn">📢 Publish scoped message</button>
+        <h3>Workflow info</h3>
+        <pre id="channelMeta" class="mono"></pre>
+      </div>
+      <div>
+        <h3>📊 Raw Events</h3><div id="subRaw" class="mono" style="background:#f8fafc; padding:8px; border-radius:6px; min-height:100px; max-height:300px; overflow:auto;"></div>
+        <h3>👤 Customer View</h3><div id="subCustomer" class="mono" style="background:#f8fafc; padding:8px; border-radius:6px; min-height:100px; max-height:300px; overflow:auto;"></div>
+        <h3>🏦 Ops View</h3><div id="subOps" class="mono" style="background:#f8fafc; padding:8px; border-radius:6px; min-height:100px; max-height:300px; overflow:auto;"></div>
+        <h3>📋 Audit View</h3><div id="subAudit" class="mono" style="background:#f8fafc; padding:8px; border-radius:6px; min-height:100px; max-height:300px; overflow:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000';
+    let lastCompressed = [];
+
+    async function loadSubs() {
+      try {
+        const res = await fetch(`${API}/api/subscriptions/types`);
+        const data = await res.json();
+        document.getElementById('subs').innerHTML = `<ul>${data.types.map(t => `<li><strong>${t.type}</strong>: ${t.description}</li>`).join('')}</ul><p><strong>Event types:</strong> ${data.eventTypes.join(', ')}</p>`;
+      } catch (e) {
+        document.getElementById('subs').innerHTML = `<p style="color:red;">Error loading subscription types: ${e.message}</p>`;
+      }
+    }
+
+    async function loadDecisions() {
+      try {
+        const res = await fetch(`${API}/api/decisions`);
+        const data = await res.json();
+        document.getElementById('decisions').innerHTML = data.decisions.map(d => `<details><summary>${d.name}</summary><pre class="mono">${d.content.replace(/[<&]/g, s => s === '<' ? '&lt;' : '&amp;')}</pre></details>`).join('');
+      } catch (e) {
+        document.getElementById('decisions').innerHTML = `<p style="color:red;">Error loading decisions: ${e.message}</p>`;
+      }
+    }
+
+    document.getElementById('encodeBtn').addEventListener('click', async () => {
+      try {
+        const text = document.getElementById('gridInput').value;
+        const res = await fetch(`${API}/api/grid/encode`, {
+          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ text })
+        });
+        const data = await res.json();
+        lastCompressed = data.compressed;
+        document.getElementById('gridOut').textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        document.getElementById('gridOut').textContent = `Error: ${e.message}`;
+      }
+    });
+
+    document.getElementById('decodeBtn').addEventListener('click', async () => {
+      try {
+        const res = await fetch(`${API}/api/grid/decode`, {
+          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ compressed: lastCompressed })
+        });
+        const data = await res.json();
+        document.getElementById('gridOut').textContent += `\n\nDecoded:\n${JSON.stringify(data, null, 2)}`;
+      } catch (e) {
+        document.getElementById('gridOut').textContent += `\n\nError decoding: ${e.message}`;
+      }
+    });
+
+    async function pollBenchmark(id) {
+      let done = false;
+      while (!done) {
+        try {
+          const res = await fetch(`${API}/api/benchmarks/${id}`);
+          const data = await res.json();
+          document.getElementById('benchOut').textContent = JSON.stringify(data, null, 2);
+          if (data.status === 'completed' || data.status === 'failed') done = true;
+          else await new Promise(r => setTimeout(r, 2000));
+        } catch (e) {
+          document.getElementById('benchOut').textContent = `Error polling: ${e.message}`;
+        }
+      }
+    }
+
+    document.getElementById('benchBtn').addEventListener('click', async () => {
+      try {
+        const count = Number(document.getElementById('benchCount').value || 8);
+        const res = await fetch(`${API}/api/benchmarks/transaction`, {
+          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ count })
+        });
+        const data = await res.json();
+        document.getElementById('benchOut').textContent = JSON.stringify(data, null, 2);
+        pollBenchmark(data.benchmarkId);
+      } catch (e) {
+        document.getElementById('benchOut').textContent = `Error: ${e.message}`;
+      }
+    });
+
+    let channelWorkflowId = null;
+    let rawES, customerES, opsES, auditES;
+
+    function closeChannelSubscribers() {
+      [rawES, customerES, opsES, auditES].forEach(es => es && es.close());
+    }
+
+    function attachChannelSubscribers(workflowId) {
+      closeChannelSubscribers();
+      rawES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=raw`);
+      customerES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=customer`);
+      opsES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
+      auditES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=audit`);
+      
+      rawES.onmessage = (ev) => { 
+        const box = document.getElementById('subRaw');
+        box.textContent = ev.data;
+        box.scrollTop = box.scrollHeight;
+      };
+      customerES.onmessage = (ev) => { 
+        const box = document.getElementById('subCustomer');
+        box.textContent = ev.data;
+        box.scrollTop = box.scrollHeight;
+      };
+      opsES.onmessage = (ev) => { 
+        const box = document.getElementById('subOps');
+        box.textContent = ev.data;
+        box.scrollTop = box.scrollHeight;
+      };
+      auditES.onmessage = (ev) => { 
+        const box = document.getElementById('subAudit');
+        box.textContent = ev.data;
+        box.scrollTop = box.scrollHeight;
+      };
+
+      [rawES, customerES, opsES, auditES].forEach(es => {
+        es.onerror = () => {
+          closeChannelSubscribers();
+        };
+      });
+    }
+
+    document.getElementById('channelBootstrapBtn').addEventListener('click', async () => {
+      try {
+        const res = await fetch(`${API}/api/channel-demo/bootstrap`, { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify({ channelName: 'shared-grid-channel' }) });
+        const data = await res.json();
+        channelWorkflowId = data.workflowId;
+        document.getElementById('channelMeta').textContent = JSON.stringify(data, null, 2);
+        attachChannelSubscribers(channelWorkflowId);
+      } catch (e) {
+        document.getElementById('channelMeta').textContent = `Error: ${e.message}`;
+      }
+    });
+
+    document.getElementById('channelPublishBtn').addEventListener('click', async () => {
+      try {
+        if (!channelWorkflowId) return alert('Bootstrap the channel demo first');
+        const body = document.getElementById('channelMsg').value;
+        const audience = document.getElementById('channelAudience').value;
+        const res = await fetch(`${API}/api/channel-demo/${channelWorkflowId}/publish`, { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify({ senderId: 'docs-site', body, audience, tags: ['demo'] }) });
+        const data = await res.json();
+        document.getElementById('channelMeta').textContent = JSON.stringify(data, null, 2);
+      } catch (e) {
+        document.getElementById('channelMeta').textContent = `Error: ${e.message}`;
+      }
+    });
+
+    window.addEventListener('beforeunload', closeChannelSubscribers);
+
+    loadSubs();
+    loadDecisions();
+  </script>
+</body>
+</html>

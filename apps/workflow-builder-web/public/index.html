@@ -1,0 +1,157 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Workflow Builder</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background:#f8fafc; color:#0f172a; }
+    .layout { display:grid; grid-template-columns: 1.1fr 0.9fr; gap:20px; }
+    .card { background:white; border-radius:12px; padding:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); margin-bottom:16px; }
+    input, select, textarea, button { width:100%; padding:8px; margin-top:8px; }
+    button { cursor:pointer; }
+    .row { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
+    .step { border:1px solid #e2e8f0; border-radius:10px; padding:10px; margin-top:8px; background:#f8fafc; }
+    .mono { font-family: monospace; white-space: pre-wrap; font-size:12px; }
+    .pill { display:inline-block; padding:3px 8px; border-radius:999px; background:#dbeafe; margin-right:8px; }
+  </style>
+</head>
+<body>
+  <div style="background:#2563eb;color:white;padding:12px;border-radius:6px;margin-bottom:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h1 style="margin:0;">🔧 Workflow Builder</h1>
+      <div style="display:flex;gap:12px;">
+        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">🏠 Home</a>
+        <a href="http://localhost:3001" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Customer">👤 Customer</a>
+        <a href="http://localhost:3002" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Bank Ops">🏦 Bank Ops</a>
+      </div>
+    </div>
+  </div>
+  <h1 style="margin-top:0;">Workflow Builder</h1>
+  <p>Build observable chains for AI-like tasks, transforms, file writes, and emitted outputs using the same runtime, heads, and timelines.</p>
+  <div class="layout">
+    <div>
+      <div class="card">
+        <h2>Chain definition</h2>
+        <label>Name<input id="wfName" value="AI task chain" /></label>
+        <label>Input<textarea id="wfInput" rows="4">Please produce an ops-ready summary for transaction review.</textarea></label>
+        <div class="row">
+          <div><label>Template<select id="templatePick"></select></label></div>
+          <div style="display:flex;align-items:end;"><button id="loadTemplateBtn">Load template</button></div>
+        </div>
+        <h3>Add step</h3>
+        <div class="row">
+          <div><label>Type<select id="stepType">
+            <option value="ai.mock">ai.mock</option>
+            <option value="transform.uppercase">transform.uppercase</option>
+            <option value="transform.template">transform.template</option>
+            <option value="transform.concat">transform.concat</option>
+            <option value="json.extract">json.extract</option>
+            <option value="file.write_text">file.write_text</option>
+            <option value="delay.wait">delay.wait</option>
+            <option value="artifact.emit">artifact.emit</option>
+          </select></label></div>
+          <div><label>Output key<input id="stepOutputKey" value="result" /></label></div>
+        </div>
+        <label>Source key / config<textarea id="stepConfig" rows="4">{
+  "sourceKey": "input"
+}</textarea></label>
+        <button id="addStepBtn">Add step</button>
+        <div id="stepList"></div>
+        <button id="runBtn">Run chain</button>
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Live timeline</h2>
+        <div id="statusBox">No run yet.</div>
+        <div id="timeline"></div>
+      </div>
+      <div class="card">
+        <h2>Output & files</h2>
+        <pre id="outputBox" class="mono"></pre>
+      </div>
+      <div class="card">
+        <h2>Scoped workflow channel projections</h2>
+        <div class="row">
+          <div><strong>Customer view</strong><div id="viewCustomer" class="mono"></div></div>
+          <div><strong>Ops view</strong><div id="viewOps" class="mono"></div></div>
+        </div>
+        <div style="margin-top:12px;"><strong>Audit view</strong><div id="viewAudit" class="mono"></div></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const API = 'http://localhost:3000';
+    let steps = [];
+    let templates = [];
+    let currentWorkflowId = null;
+    let esCustomer, esOps, esAudit;
+
+    function renderSteps() {
+      document.getElementById('stepList').innerHTML = steps.map((step, i) => `<div class="step"><span class="pill">${i + 1}</span><strong>${step.type}</strong><pre class="mono">${JSON.stringify(step, null, 2)}</pre><button onclick="removeStep(${i})">Remove</button></div>`).join('') || '<p>No steps yet.</p>';
+    }
+
+    window.removeStep = (idx) => { steps.splice(idx, 1); renderSteps(); };
+
+    function loadTemplateIntoEditor(t) {
+      document.getElementById('wfName').value = t.name;
+      document.getElementById('wfInput').value = t.input;
+      steps = t.steps.slice();
+      renderSteps();
+    }
+
+    async function loadTemplates() {
+      const res = await fetch(`${API}/api/builder/templates`);
+      const data = await res.json();
+      templates = data.templates;
+      document.getElementById('templatePick').innerHTML = templates.map(t => `<option value="${t.id}">${t.name}</option>`).join('');
+    }
+
+    document.getElementById('loadTemplateBtn').addEventListener('click', () => {
+      const selected = templates.find(t => t.id === document.getElementById('templatePick').value);
+      if (selected) loadTemplateIntoEditor(selected);
+    });
+
+    document.getElementById('addStepBtn').addEventListener('click', () => {
+      const type = document.getElementById('stepType').value;
+      const outputKey = document.getElementById('stepOutputKey').value;
+      let config = {};
+      try { config = JSON.parse(document.getElementById('stepConfig').value || '{}'); } catch { alert('Invalid JSON config'); return; }
+      steps.push({ type, outputKey, ...config });
+      renderSteps();
+    });
+
+    function connectViews(workflowId) {
+      [esCustomer, esOps, esAudit].forEach(es => es && es.close());
+      esCustomer = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=customer`);
+      esOps = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
+      esAudit = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=audit`);
+      esCustomer.onmessage = (ev) => { document.getElementById('viewCustomer').textContent = ev.data; };
+      esOps.onmessage = (ev) => { document.getElementById('viewOps').textContent = ev.data; };
+      esAudit.onmessage = (ev) => { document.getElementById('viewAudit').textContent = ev.data; };
+    }
+
+    async function pollWorkflow(id) {
+      const res = await fetch(`${API}/api/builder/workflows/${id}`);
+      const data = await res.json();
+      const wf = data.workflow;
+      document.getElementById('statusBox').innerHTML = `<div><span class="pill">${wf.status}</span> ${wf.context_json.name}</div><div class="mono">${wf.id}</div>`;
+      document.getElementById('timeline').innerHTML = (wf.context_json.timeline || []).map(item => `<div class="step"><strong>${item.type}</strong><div>${item.startedAt} → ${item.finishedAt || 'running'}</div><pre class="mono">${JSON.stringify(item.preview ?? item, null, 2)}</pre></div>`).join('') || '<p>No steps yet.</p>';
+      document.getElementById('outputBox').textContent = JSON.stringify({ output: wf.context_json.output, files: wf.context_json.files || [] }, null, 2);
+      if ((data.run?.status || '').match(/completed|failed/)) return;
+      setTimeout(() => pollWorkflow(id), 1200);
+    }
+
+    document.getElementById('runBtn').addEventListener('click', async () => {
+      const payload = { name: document.getElementById('wfName').value, input: document.getElementById('wfInput').value, steps, senderId: 'workflow-builder-web' };
+      const res = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      currentWorkflowId = data.workflowId;
+      connectViews(currentWorkflowId);
+      pollWorkflow(currentWorkflowId);
+    });
+
+    loadTemplates().then(() => templates[0] && loadTemplateIntoEditor(templates[0]));
+  </script>
+</body>
+</html>

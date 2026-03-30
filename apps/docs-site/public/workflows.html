@@ -1,0 +1,675 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Live Workflows — Runtime Grid</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { 
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
+      margin: 0; 
+      padding: 24px; 
+      background: #0f172a; 
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .container { max-width: 1400px; margin: 0 auto; }
+    .header { margin-bottom: 32px; }
+    .header h1 { margin: 0 0 8px 0; font-size: 32px; }
+    .header p { margin: 0; opacity: 0.8; }
+    .controls { 
+      display: grid; 
+      grid-template-columns: 1fr auto auto; 
+      gap: 12px; 
+      margin: 24px 0;
+      align-items: center;
+    }
+    .controls input { 
+      padding: 8px 12px; 
+      border: 1px solid #334155; 
+      border-radius: 6px; 
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 14px;
+    }
+    button {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    .btn-primary { background: #2563eb; color: white; }
+    .btn-primary:hover { background: #1d4ed8; transform: translateY(-1px); }
+    .btn-secondary { background: #334155; color: #e2e8f0; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-success { background: #16a34a; color: white; }
+    .btn-success:hover { background: #15803d; }
+    .btn-danger { background: #dc2626; color: white; }
+    .btn-danger:hover { background: #b91c1c; }
+    .btn-small { padding: 4px 8px; font-size: 12px; }
+    .status-badge {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .status-processing { background: #3b82f6; color: white; }
+    .status-completed { background: #10b981; color: white; }
+    .status-failed { background: #ef4444; color: white; }
+    .status-pending { background: #f59e0b; color: white; }
+    .workflow-list { display: grid; gap: 16px; }
+    .workflow-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 16px;
+      transition: all 0.2s;
+    }
+    .workflow-card:hover { 
+      border-color: #475569;
+      box-shadow: 0 0 20px rgba(37, 99, 235, 0.1);
+    }
+    .workflow-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .workflow-title {
+      flex: 1;
+    }
+    .workflow-title h2 {
+      margin: 0 0 4px 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .workflow-id {
+      font-family: monospace;
+      font-size: 12px;
+      color: #94a3b8;
+    }
+    .workflow-meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin: 12px 0;
+      padding: 12px 0;
+      border-top: 1px solid #334155;
+      border-bottom: 1px solid #334155;
+    }
+    .meta-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .meta-label {
+      font-size: 12px;
+      color: #94a3b8;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+    .meta-value {
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .workflow-timeline {
+      margin: 12px 0;
+      padding: 12px;
+      background: #0f172a;
+      border-radius: 6px;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .timeline-item {
+      display: flex;
+      gap: 8px;
+      padding: 8px 0;
+      border-left: 2px solid #475569;
+      padding-left: 12px;
+      margin-left: 0;
+    }
+    .timeline-time {
+      font-family: monospace;
+      font-size: 12px;
+      color: #94a3b8;
+      min-width: 80px;
+    }
+    .timeline-event {
+      flex: 1;
+      font-size: 14px;
+    }
+    .timeline-event strong { color: #2563eb; }
+    .workflow-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    .workflow-actions button { flex-shrink: 0; }
+    .summary-box {
+      background: #0f172a;
+      padding: 12px;
+      border-radius: 6px;
+      font-size: 14px;
+      color: #cbd5e1;
+      max-height: 100px;
+      overflow-y: auto;
+    }
+    .summary-box p { margin: 4px 0; }
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+    .stat-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 16px;
+      text-align: center;
+    }
+    .stat-card h3 {
+      margin: 0;
+      font-size: 24px;
+      color: #2563eb;
+    }
+    .stat-card p {
+      margin: 4px 0 0 0;
+      font-size: 12px;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+    .loading {
+      text-align: center;
+      padding: 40px;
+      color: #94a3b8;
+    }
+    .spinner {
+      display: inline-block;
+      width: 40px;
+      height: 40px;
+      border: 4px solid #334155;
+      border-top-color: #2563eb;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .error {
+      background: #7f1d1d;
+      border: 1px solid #dc2626;
+      color: #fca5a5;
+      padding: 12px;
+      border-radius: 6px;
+      margin: 12px 0;
+    }
+    .empty-state {
+      text-align: center;
+      padding: 60px 20px;
+      color: #94a3b8;
+    }
+    .empty-state h2 {
+      margin: 0 0 12px 0;
+      font-size: 20px;
+    }
+    .empty-state p {
+      margin: 0 0 20px 0;
+    }
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0, 0, 0, 0.7);
+      z-index: 1000;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    .modal.active { display: flex; align-items: center; justify-content: center; }
+    .modal-dialog {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      max-width: 600px;
+      width: 100%;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 24px;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #334155;
+    }
+    .modal-header h2 { margin: 0; }
+    .modal-close {
+      background: none;
+      border: none;
+      color: #e2e8f0;
+      font-size: 24px;
+      cursor: pointer;
+      padding: 0;
+      width: 32px;
+      height: 32px;
+    }
+    .form-group {
+      margin-bottom: 16px;
+    }
+    .form-group label {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .form-group input,
+    .form-group textarea {
+      width: 100%;
+      padding: 8px 12px;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: inherit;
+    }
+    .form-group textarea {
+      resize: vertical;
+      min-height: 100px;
+    }
+    .nav-back {
+      margin-bottom: 16px;
+    }
+    .nav-back a {
+      color: #2563eb;
+      text-decoration: none;
+    }
+    .nav-back a:hover {
+      text-decoration: underline;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="nav-back">
+      <a href="/">← Back to Hub</a>
+    </div>
+
+    <div class="header">
+      <h1>⚡ Live Workflows Dashboard</h1>
+      <p>Real-time workflow processing, status tracking, and management</p>
+    </div>
+
+    <div class="controls">
+      <input type="text" id="searchBox" placeholder="Search by ID or summary..." />
+      <button class="btn-secondary" onclick="refreshWorkflows()">🔄 Refresh</button>
+      <button class="btn-primary" onclick="openCreateModal()">+ Create Test Task</button>
+    </div>
+
+    <div class="stats-grid" id="statsGrid">
+      <div class="stat-card">
+        <h3 id="totalCount">0</h3>
+        <p>Total Workflows</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="processingCount">0</h3>
+        <p>Processing</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="completedCount">0</h3>
+        <p>Completed</p>
+      </div>
+      <div class="stat-card">
+        <h3 id="failedCount">0</h3>
+        <p>Failed</p>
+      </div>
+    </div>
+
+    <div id="errorBox"></div>
+    <div id="workflowList" class="workflow-list"></div>
+  </div>
+
+  <!-- Create Task Modal -->
+  <div id="createModal" class="modal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2>Create Test Task</h2>
+        <button class="modal-close" onclick="closeCreateModal()">×</button>
+      </div>
+      <div class="form-group">
+        <label>Account ID</label>
+        <input type="text" id="accountId" placeholder="11111111-1111-1111-1111-111111111111" value="11111111-1111-1111-1111-111111111111" />
+      </div>
+      <div class="form-group">
+        <label>Amount ($)</label>
+        <input type="number" id="amount" placeholder="150.50" value="150.50" min="0" step="0.01" />
+      </div>
+      <div class="form-group">
+        <label>Merchant</label>
+        <input type="text" id="merchant" placeholder="e.g., Amazon.com" value="Test Merchant" />
+      </div>
+      <div class="form-group">
+        <label>Scenario</label>
+        <select id="scenario" style="width:100%; padding:8px 12px; border:1px solid #334155; border-radius:6px; background:#0f172a; color:#e2e8f0;">
+          <option value="standard">Standard</option>
+          <option value="delayed_credit">Delayed Credit</option>
+          <option value="low_credit">Low Credit (Manual Review)</option>
+        </select>
+      </div>
+      <div style="display: flex; gap: 8px; margin-top: 24px;">
+        <button class="btn-primary" onclick="submitTask()" style="flex: 1;">Create Task</button>
+        <button class="btn-secondary" onclick="closeCreateModal()" style="flex: 1;">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Workflow Details Modal -->
+  <div id="detailsModal" class="modal">
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h2 id="detailsTitle">Workflow Details</h2>
+        <button class="modal-close" onclick="closeDetailsModal()">×</button>
+      </div>
+      <div id="detailsContent"></div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://localhost:3000';
+    let allWorkflows = [];
+    let autoRefreshInterval;
+
+    async function loadWorkflows() {
+      try {
+        const response = await fetch(`${API_BASE}/api/workflows`);
+        if (!response.ok) throw new Error('Failed to fetch workflows');
+        allWorkflows = await response.json();
+        renderWorkflows(allWorkflows);
+        updateStats();
+        showError('');
+      } catch (error) {
+        showError(`Error loading workflows: ${error.message}`);
+        console.error(error);
+      }
+    }
+
+    function updateStats() {
+      const total = allWorkflows.length;
+      const processing = allWorkflows.filter(w => w.status === 'processing').length;
+      const completed = allWorkflows.filter(w => w.status === 'completed').length;
+      const failed = allWorkflows.filter(w => w.status === 'failed').length;
+
+      document.getElementById('totalCount').textContent = total;
+      document.getElementById('processingCount').textContent = processing;
+      document.getElementById('completedCount').textContent = completed;
+      document.getElementById('failedCount').textContent = failed;
+    }
+
+    function renderWorkflows(workflows) {
+      const list = document.getElementById('workflowList');
+      
+      if (workflows.length === 0) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <h2>No workflows yet</h2>
+            <p>Create a test task to see workflows in action</p>
+            <button class="btn-primary" onclick="openCreateModal()">Create Test Task</button>
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = workflows.map(w => `
+        <div class="workflow-card">
+          <div class="workflow-header">
+            <div class="workflow-title">
+              <h2>${escapeHtml(w.summary || 'Untitled Workflow')}</h2>
+              <div class="workflow-id">${w.id}</div>
+            </div>
+            <span class="status-badge status-${w.status}">${w.status.toUpperCase()}</span>
+          </div>
+
+          <div class="workflow-meta">
+            <div class="meta-item">
+              <span class="meta-label">Created</span>
+              <span class="meta-value">${formatTime(w.created_at)}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Updated</span>
+              <span class="meta-value">${formatTime(w.updated_at)}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Head Commits</span>
+              <span class="meta-value">${w.head_commits || 0}</span>
+            </div>
+            <div class="meta-item">
+              <span class="meta-label">Context</span>
+              <span class="meta-value">${JSON.stringify(w.context || {}).substring(0, 50)}...</span>
+            </div>
+          </div>
+
+          <div class="summary-box">
+            ${w.context ? `<p><strong>Account:</strong> ${w.context.accountId}</p>` : ''}
+            ${w.context ? `<p><strong>Amount:</strong> $${(w.context.amountCents / 100).toFixed(2)}</p>` : ''}
+            ${w.context ? `<p><strong>Merchant:</strong> ${w.context.merchant}</p>` : ''}
+          </div>
+
+          <div class="workflow-actions">
+            <button class="btn-secondary btn-small" onclick="viewDetails('${w.id}')">📋 Details</button>
+            <button class="btn-secondary btn-small" onclick="viewTimeline('${w.id}')">📊 Timeline</button>
+            ${w.status !== 'completed' && w.status !== 'failed' ? `
+              <button class="btn-success btn-small" onclick="approveWorkflow('${w.id}')">✓ Approve</button>
+              <button class="btn-danger btn-small" onclick="rejectWorkflow('${w.id}')">✗ Reject</button>
+            ` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function filterWorkflows() {
+      const search = document.getElementById('searchBox').value.toLowerCase();
+      const filtered = allWorkflows.filter(w => 
+        w.id.toLowerCase().includes(search) ||
+        (w.summary || '').toLowerCase().includes(search)
+      );
+      renderWorkflows(filtered);
+    }
+
+    function refreshWorkflows() {
+      const btn = event.target;
+      btn.disabled = true;
+      btn.textContent = '⏳ Refreshing...';
+      loadWorkflows().finally(() => {
+        btn.disabled = false;
+        btn.textContent = '🔄 Refresh';
+      });
+    }
+
+    async function submitTask() {
+      const accountId = document.getElementById('accountId').value;
+      const amount = parseFloat(document.getElementById('amount').value);
+      const merchant = document.getElementById('merchant').value;
+      const scenario = document.getElementById('scenario').value;
+
+      if (!accountId || !amount || amount <= 0) {
+        showError('Please fill in all fields correctly');
+        return;
+      }
+
+      try {
+        const btn = event.target;
+        btn.disabled = true;
+        btn.textContent = '⏳ Creating...';
+
+        const response = await fetch(`${API_BASE}/api/transactions`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ accountId, amount, merchant, scenario })
+        });
+
+        if (!response.ok) throw new Error('Failed to create task');
+        
+        const task = await response.json();
+        closeCreateModal();
+        showError(`✓ Task created: ${task.id}`);
+        
+        setTimeout(loadWorkflows, 1000);
+      } catch (error) {
+        showError(`Error: ${error.message}`);
+      }
+    }
+
+    async function approveWorkflow(workflowId) {
+      try {
+        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}/manual-approve`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: 'Approved via dashboard' })
+        });
+
+        if (!response.ok) throw new Error('Failed to approve');
+        showError('✓ Workflow approved');
+        setTimeout(loadWorkflows, 500);
+      } catch (error) {
+        showError(`Error: ${error.message}`);
+      }
+    }
+
+    async function rejectWorkflow(workflowId) {
+      try {
+        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}/manual-reject`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: 'Rejected via dashboard' })
+        });
+
+        if (!response.ok) throw new Error('Failed to reject');
+        showError('✓ Workflow rejected');
+        setTimeout(loadWorkflows, 500);
+      } catch (error) {
+        showError(`Error: ${error.message}`);
+      }
+    }
+
+    async function viewDetails(workflowId) {
+      try {
+        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}`);
+        if (!response.ok) throw new Error('Failed to fetch details');
+        const workflow = await response.json();
+
+        document.getElementById('detailsTitle').textContent = `Details: ${workflow.summary || 'Untitled'}`;
+        document.getElementById('detailsContent').innerHTML = `
+          <div>
+            <div class="form-group">
+              <label>Workflow ID</label>
+              <input type="text" value="${workflow.id}" readonly />
+            </div>
+            <div class="form-group">
+              <label>Status</label>
+              <input type="text" value="${workflow.status}" readonly />
+            </div>
+            <div class="form-group">
+              <label>Summary</label>
+              <textarea readonly>${JSON.stringify(workflow, null, 2)}</textarea>
+            </div>
+          </div>
+        `;
+        document.getElementById('detailsModal').classList.add('active');
+      } catch (error) {
+        showError(`Error: ${error.message}`);
+      }
+    }
+
+    async function viewTimeline(workflowId) {
+      try {
+        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}`);
+        if (!response.ok) throw new Error('Failed to fetch timeline');
+        const workflow = await response.json();
+
+        document.getElementById('detailsTitle').textContent = `Timeline: ${workflow.summary || 'Untitled'}`;
+        document.getElementById('detailsContent').innerHTML = `
+          <div class="workflow-timeline">
+            <div style="margin-bottom: 12px;">
+              <strong>Status: ${workflow.status}</strong><br>
+              <strong>Created:</strong> ${formatTime(workflow.created_at)}<br>
+              <strong>Head Commits:</strong> ${workflow.head_commits || 0}<br>
+              <strong>Current Head:</strong> ${workflow.current_head_id || 'none'}
+            </div>
+            <div style="border-top: 1px solid #334155; padding-top: 12px; font-size: 12px; color: #94a3b8;">
+              <p>Timeline data showing workflow progression through intents and state changes.</p>
+              <p>Integration with event tracking will show:</p>
+              <ul style="margin: 4px 0; padding-left: 20px;">
+                <li>Intent processing order</li>
+                <li>State transitions</li>
+                <li>Event subscriptions</li>
+                <li>Artifact generation</li>
+                <li>User interactions</li>
+              </ul>
+            </div>
+          </div>
+        `;
+        document.getElementById('detailsModal').classList.add('active');
+      } catch (error) {
+        showError(`Error: ${error.message}`);
+      }
+    }
+
+    function openCreateModal() {
+      document.getElementById('createModal').classList.add('active');
+    }
+
+    function closeCreateModal() {
+      document.getElementById('createModal').classList.remove('active');
+    }
+
+    function closeDetailsModal() {
+      document.getElementById('detailsModal').classList.remove('active');
+    }
+
+    function showError(message) {
+      const box = document.getElementById('errorBox');
+      if (message && !message.startsWith('✓')) {
+        box.innerHTML = `<div class="error">${escapeHtml(message)}</div>`;
+      } else if (message) {
+        box.innerHTML = `<div style="background:#064e3b; border:1px solid #10b981; color:#86efac; padding:12px; border-radius:6px;">${escapeHtml(message)}</div>`;
+      } else {
+        box.innerHTML = '';
+      }
+    }
+
+    function escapeHtml(text) {
+      const map = { '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;', '&': '&amp;' };
+      return String(text).replace(/[&<>"']/g, m => map[m]);
+    }
+
+    function formatTime(timestamp) {
+      if (!timestamp) return 'N/A';
+      const date = new Date(timestamp);
+      return date.toLocaleString();
+    }
+
+    // Search box event
+    document.getElementById('searchBox').addEventListener('keyup', filterWorkflows);
+
+    // Auto-refresh every 5 seconds
+    autoRefreshInterval = setInterval(loadWorkflows, 5000);
+
+    // Initial load
+    loadWorkflows();
+
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', () => {
+      clearInterval(autoRefreshInterval);
+    });
+  </script>
+</body>
+</html>

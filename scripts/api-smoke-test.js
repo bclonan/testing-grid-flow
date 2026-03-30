@@ -1,0 +1,174 @@
+const API = 'http://localhost:3000';
+
+async function main() {
+    console.log('1. health');
+    const health = await fetch(`${API}/health`).then((r) => r.json());
+    console.log('health', health);
+
+    console.log('2. accounts');
+    const accounts = await fetch(`${API}/api/accounts`).then((r) => r.json());
+    console.log('accounts', accounts.length);
+    if (!accounts.length) throw new Error('No accounts');
+
+    console.log('3. grid encode/decode');
+    const text = 'hello workflow';
+    const enc = await fetch(`${API}/api/grid/encode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }).then(r => r.json());
+    if (!enc.compressed) throw new Error('encode failed');
+    const dec = await fetch(`${API}/api/grid/decode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ compressed: enc.compressed }) }).then(r => r.json());
+    console.log('decode', dec.text);
+    if (dec.text !== text) throw new Error('grid decode mismatch');
+
+    console.log('4. benchmarks');
+    const benchStart = await fetch(`${API}/api/benchmarks/transaction`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 1, scenarios: ['normal'], timeoutMs: 60000, pollMs: 250 }) }).then(r => r.json());
+    const bid = benchStart.benchmarkId;
+    let bench;
+    for (let i = 0; i < 40; i++) {
+        bench = await fetch(`${API}/api/benchmarks/${bid}`).then(r => r.json());
+        console.log(' bench', i, bench.status);
+        if (bench.status === 'completed' || bench.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    if (bench.status !== 'completed') throw new Error('benchmark did not finish in time - ' + bench.status);
+
+    console.log('5. trx workflow');
+    const tx = await fetch(`${API}/api/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: accounts[0].id, amount: 5, merchant: 'test', scenario: 'normal' }) }).then(r => r.json());
+    console.log(' tx', tx.workflowId);
+    const w = await fetch(`${API}/api/workflows/${tx.workflowId}`).then(r => r.json());
+    if (!w) throw new Error('workflow missing');
+
+    console.log('6. builder templates');
+    const templates = await fetch(`${API}/api/builder/templates`).then(r => r.json());
+    console.log(' templates count', templates.templates.length);
+    if (templates.templates.length < 3) throw new Error('Not enough templates');
+
+    console.log('7. builder workflow - simple uppercase');
+    const chain1 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'smoke', input: 'hello', steps: [{ type: 'transform.uppercase', sourceKey: 'input', outputKey: 'out' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain1.workflowId}`).then(r => r.json());
+        console.log(' builder simple status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    console.log('ok');
+
+    console.log('8. builder workflow - db.read with context');
+    const chain2 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'db-test', input: 'account check', steps: [{ type: 'db.read', query: 'SELECT COUNT(*) as total FROM accounts', outputKey: 'stats' }, { type: 'transform.template', template: 'Found {{stats.total}} accounts', outputKey: 'msg' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain2.workflowId}`).then(r => r.json());
+        console.log(' builder db status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain2Final = await fetch(`${API}/api/builder/workflows/${chain2.workflowId}`).then(r => r.json());
+    const stats = chain2Final.workflow.context_json.variables?.stats;
+    console.log(' db.read result:', stats);
+    if (!stats || !stats.total) throw new Error('db.read failed');
+
+    console.log('9. builder workflow - conditional transform with context');
+    const chain3 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'cond-test', input: 'threshold check', steps: [{ type: 'db.read', query: 'SELECT COUNT(*) as count FROM workflows', outputKey: 'wfStats' }, { type: 'transform.conditional', condition: 'parseInt(wfStats.count) > 0', ifTrue: 'workflows exist', ifFalse: 'no workflows', outputKey: 'verdict' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain3.workflowId}`).then(r => r.json());
+        console.log(' builder cond status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain3Final = await fetch(`${API}/api/builder/workflows/${chain3.workflowId}`).then(r => r.json());
+    const verdict = chain3Final.workflow.context_json.variables?.verdict;
+    console.log(' conditional result:', verdict);
+    if (!verdict) throw new Error('conditional transform failed');
+
+    console.log('10. builder workflow - math transform with context carry');
+    const chain4 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'math-test', input: '100', steps: [{ type: 'transform.math', expression: 'parseInt(input) * 1.5', outputKey: 'withMultiplier' }, { type: 'transform.math', expression: 'parseInt(withMultiplier) + 25', outputKey: 'final' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain4.workflowId}`).then(r => r.json());
+        console.log(' builder math status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain4Final = await fetch(`${API}/api/builder/workflows/${chain4.workflowId}`).then(r => r.json());
+    const mathResult = chain4Final.workflow.context_json.variables?.final;
+    console.log(' math result:', mathResult);
+    if (mathResult !== 175) throw new Error(`math result wrong: expected 175, got ${mathResult}`);
+
+    console.log('11. builder workflow - regex extraction');
+    const chain5 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'regex-test', input: 'emails: alice@example.com and bob@test.org', steps: [{ type: 'transform.regex', pattern: '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-z]{2,}', extract: true, outputKey: 'emailList' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain5.workflowId}`).then(r => r.json());
+        console.log(' builder regex status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain5Final = await fetch(`${API}/api/builder/workflows/${chain5.workflowId}`).then(r => r.json());
+    const emails = chain5Final.workflow.context_json.variables?.emailList;
+    console.log(' regex extraction result:', emails);
+    if (!Array.isArray(emails) || emails.length !== 2) throw new Error('regex extraction failed');
+
+    console.log('12. builder workflow - file write with context');
+    const chain6 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'file-test', input: 'test content from workflow', steps: [{ type: 'transform.template', template: 'Written by builder: {{input}}', outputKey: 'fileContent' }, { type: 'file.write_text', sourceKey: 'fileContent', fileName: 'builder-output.txt', outputKey: 'fileRef' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain6.workflowId}`).then(r => r.json());
+        console.log(' builder file status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain6Final = await fetch(`${API}/api/builder/workflows/${chain6.workflowId}`).then(r => r.json());
+    const fileRef = chain6Final.workflow.context_json.variables?.step_2 || chain6Final.workflow.context_json.variables?.fileRef;
+    console.log(' file write result:', fileRef);
+    if (!fileRef) throw new Error('file write failed');
+
+    console.log('13. channel demo');
+    const channel = await fetch(`${API}/api/channel-demo/bootstrap`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelName: 'smoke-channel' }) }).then(r => r.json());
+    console.log('channel', channel.workflowId);
+    const pub = await fetch(`${API}/api/channel-demo/${channel.workflowId}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audience: 'all', body: 'hello' }) }).then(r => r.json());
+    console.log('pub', pub.message?.body || pub);
+
+    console.log('14. AI scenario - store code reviewer');
+    const reviewerScenario = await fetch(`${API}/api/scenarios/store`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scenarioKey: 'test-reviewer', type: 'ai_assistant', context: { expertise: 'JavaScript' }, instructions: 'Review code' }) }).then(r => r.json());
+    console.log(' scenario stored', reviewerScenario.scenarioKey);
+    if (!reviewerScenario.workflowId) throw new Error('Scenario storage failed');
+
+    console.log('15. query stored scenario by key');
+    const queriedScenario = await fetch(`${API}/api/scenarios/test-reviewer`).then(r => r.json());
+    console.log(' scenario retrieved', queriedScenario.context_json?.scenarioKey);
+    if (queriedScenario.context_json?.scenarioKey !== 'test-reviewer') throw new Error('Scenario query failed');
+
+    console.log('16. code analysis workflow');
+    const codeAnalysis = await fetch(`${API}/api/code-analysis/create`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ filePath: 'test.js', code: 'const x = 5; console.log(x);' }) }).then(r => r.json());
+    console.log(' code workflow created', codeAnalysis.codeId);
+    if (!codeAnalysis.workflowId) throw new Error('Code analysis creation failed');
+
+    console.log('17. github repo ingestion');
+    const githubRepo = await fetch(`${API}/api/github-repo/ingest`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ owner: 'testuser', repo: 'testrepo', description: 'Test repo' }) }).then(r => r.json());
+    console.log(' github repo ingested', githubRepo.repoId);
+    if (!githubRepo.workflowId) throw new Error('GitHub ingestion failed');
+
+    console.log('18. codebase analysis - multi-file project');
+    const codebaseResult = await fetch(`${API}/api/codebase/analyze`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+            projectId: 'test-project',
+            projectName: 'Test Project',
+            metadata: { language: 'JavaScript', framework: 'Node.js' },
+            files: [
+                { path: 'src/index.js', content: 'const express = require("express");\nconst app = express();\napp.listen(3000);' },
+                { path: 'src/db.js', content: 'async function connect() { return null; }\nmodule.exports = { connect };' },
+                { path: 'README.md', content: '# Test Project\nThis is a test project for codebase analysis.' }
+            ]
+        })
+    }).then(r => r.json());
+    console.log(' codebase analyzed', codebaseResult.projectId, `${codebaseResult.fileCount} files`);
+    if (!codebaseResult.workflowId) throw new Error('Codebase analysis failed');
+
+    console.log('19. query codebase by projectId');
+    const codebaseQuery = await fetch(`${API}/api/codebase/test-project`).then(r => r.json());
+    console.log(' codebase retrieved', codebaseQuery.context_json?.projectName, `${codebaseQuery.context_json?.fileCount} files`);
+    if (codebaseQuery.context_json?.projectId !== 'test-project') throw new Error('Codebase query failed');
+
+    console.log('20. query codebase file by projectId/fileId');
+    const fileQuery = await fetch(`${API}/api/codebase/test-project/file-0`).then(r => r.json());
+    console.log(' file retrieved', fileQuery.path || 'unknown', `${fileQuery.size} bytes`);
+    if (!fileQuery.fileId) throw new Error('File query failed');
+
+    console.log('all tests passed');
+}
+
+main().catch((err) => { console.error(err); process.exit(1); });

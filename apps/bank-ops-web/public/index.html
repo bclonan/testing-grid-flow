@@ -1,0 +1,142 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Bank Ops</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background:#f1f5f9; color:#0f172a; }
+    .layout { display:grid; grid-template-columns: 1fr 1.2fr; gap:24px; }
+    .card { background:white; border-radius:12px; padding:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); }
+    .item { padding:12px; border-bottom:1px solid #e2e8f0; cursor:pointer; }
+    .item:hover { background:#f8fafc; }
+    textarea, input, button { width:100%; padding:8px; margin-top:8px; }
+    .pill { display:inline-block; padding:4px 8px; border-radius:999px; background:#e2e8f0; }
+    .needs_review { background:#dbeafe; }
+    .approved { background:#bbf7d0; }
+    .rejected { background:#fecaca; }
+    .processing, .pending { background:#fde68a; }
+    .mono { font-family: monospace; font-size:12px; }
+    ul { padding-left:20px; }
+  </style>
+</head>
+<body>
+  <div style="background:#2563eb;color:white;padding:12px;border-radius:6px;margin-bottom:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h1 style="margin:0;">🏦 Bank Ops</h1>
+      <div style="display:flex;gap:12px;">
+        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">🏠 Home</a>
+        <a href="http://localhost:3001" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Customer">👤 Customer</a>
+        <a href="http://localhost:3004" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Builder">🔧 Builder</a>
+      </div>
+    </div>
+  </div>
+  <h1 style="margin-top:0;">Bank Ops</h1>
+  <p>Separate frontend sender for review, note taking, and manual overrides.</p>
+  <div class="layout">
+    <div class="card">
+      <h2>Queue</h2>
+      <div id="queue"></div>
+    </div>
+    <div class="card">
+      <h2>Detail</h2>
+      <div id="detail"><p>Select a workflow.</p></div>
+    </div>
+  </div>
+  <script>
+    const API = 'http://localhost:3000';
+    let workflows = [];
+    let selectedId = null;
+
+    function money(cents) { return `$${(cents / 100).toFixed(2)}`; }
+
+    async function loadQueue() {
+      const res = await fetch(`${API}/api/workflows`);
+      workflows = await res.json();
+      renderQueue();
+      if (selectedId) loadDetail(selectedId);
+    }
+
+    function renderQueue() {
+      const container = document.getElementById('queue');
+      container.innerHTML = workflows.map(w => {
+        const c = w.context_json;
+        return `<div class="item" onclick="loadDetail('${w.id}')">
+          <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong></div>
+          <div>${c.merchant} — ${money(c.amountCents)}</div>
+          <div>${c.customerMessage || ''}</div>
+        </div>`;
+      }).join('');
+    }
+
+    async function loadDetail(id) {
+      selectedId = id;
+      const res = await fetch(`${API}/api/workflows/${id}`);
+      const w = await res.json();
+      const c = w.context_json;
+      const notes = w.notes || [];
+      const history = w.history || [];
+      const schedules = w.schedules || [];
+      document.getElementById('detail').innerHTML = `
+        <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong> — ${c.merchant}</div>
+        <p>Amount: ${money(c.amountCents)} | Balance: ${money(w.balance_cents)} | Credit: ${w.credit_score}</p>
+        <p>Balance check: ${c.balanceCheck?.status || 'pending'} | Credit check: ${c.creditCheck?.status || 'pending'}</p>
+        <p>Customer message: ${c.customerMessage || '—'}</p>
+        <div class="mono">Workflow ${w.id}</div>
+        <h3>Add note</h3>
+        <textarea id="noteMsg" rows="3" placeholder="Manual review note..."></textarea>
+        <button onclick="addNote()">Add Note</button>
+        <h3>Manual actions</h3>
+        <input id="decisionReason" placeholder="Reason for manual decision" />
+        <button onclick="manualApprove()">Approve</button>
+        <button onclick="manualReject()">Reject</button>
+        <h3>Schedules</h3>
+        <ul>${schedules.map(s => `<li>${s.type} → ${s.target_intent_type} at ${s.run_at || 'n/a'} (${s.status})</li>`).join('') || '<li>No schedules</li>'}</ul>
+        <h3>Notes</h3>
+        <ul>${notes.map(n => `<li><strong>${n.author_id}</strong>: ${n.message}</li>`).join('') || '<li>No notes</li>'}</ul>
+        <h3>History</h3>
+        <ul>${history.map(h => `<li>${h.status} — ${h.summary}</li>`).join('')}</ul>
+      `;
+    }
+
+    async function addNote() {
+      const message = document.getElementById('noteMsg').value;
+      if (!message || !selectedId) return;
+      await fetch(`${API}/api/workflows/${selectedId}/notes`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderId: 'bank-ops-web', message })
+      });
+      document.getElementById('noteMsg').value = '';
+    }
+
+    async function manualApprove() {
+      if (!selectedId) return;
+      const reason = document.getElementById('decisionReason').value;
+      await fetch(`${API}/api/workflows/${selectedId}/manual-approve`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderId: 'bank-ops-web', reason })
+      });
+    }
+
+    async function manualReject() {
+      if (!selectedId) return;
+      const reason = document.getElementById('decisionReason').value;
+      await fetch(`${API}/api/workflows/${selectedId}/manual-reject`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ senderId: 'bank-ops-web', reason })
+      });
+    }
+
+    function connectEvents() {
+      const es = new EventSource(`${API}/api/events/stream`);
+      es.addEventListener('head.updated', () => loadQueue());
+      es.addEventListener('note.added', () => loadQueue());
+      es.addEventListener('schedule.status', () => loadQueue());
+    }
+
+    window.loadDetail = loadDetail;
+    window.addNote = addNote;
+    window.manualApprove = manualApprove;
+    window.manualReject = manualReject;
+
+    loadQueue();
+    connectEvents();
+  </script>
+</body>
+</html>

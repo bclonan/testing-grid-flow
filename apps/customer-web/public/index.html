@@ -1,0 +1,173 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Customer App</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 24px; background:#f8fafc; color:#0f172a; }
+    .row { display:flex; gap:24px; }
+    .card { background:white; border-radius:12px; padding:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); margin-bottom:16px; }
+    label { display:block; margin-top:8px; }
+    input, select, button, textarea { width:100%; padding:8px; margin-top:4px; }
+    .list { max-height:500px; overflow:auto; }
+    .pill { display:inline-block; padding:4px 8px; border-radius:999px; background:#e2e8f0; margin-right:8px; }
+    .pending { background:#fde68a; }
+    .approved { background:#bbf7d0; }
+    .rejected { background:#fecaca; }
+    .needs_review { background:#dbeafe; }
+    .mono { font-family: monospace; font-size:12px; }
+  </style>
+</head>
+<body>
+  <div style="background:#2563eb;color:white;padding:12px;border-radius:6px;margin-bottom:16px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h1 style="margin:0;">👤 Customer App</h1>
+      <div style="display:flex;gap:12px;">
+        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">🏠 Home</a>
+        <a href="http://localhost:3002" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Bank Ops">🏦 Bank Ops</a>
+        <a href="http://localhost:3004" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Builder">🔧 Builder</a>
+      </div>
+    </div>
+  </div>
+  <h1 style="margin-top:0;">Customer App</h1>
+  <p>This app runs as a separate frontend sender. It keeps a tiny local draft/queue and listens for workflow updates through SSE.</p>
+  <div class="row">
+    <div style="flex:1;">
+      <div class="card">
+        <h2>Create Transaction</h2>
+        <label>Account
+          <select id="account"></select>
+        </label>
+        <label>Merchant
+          <input id="merchant" value="Acme Supplies" />
+        </label>
+        <label>Amount
+          <input id="amount" type="number" value="250" step="0.01" />
+        </label>
+        <label>Scenario
+          <select id="scenario">
+            <option value="normal">Normal</option>
+            <option value="delayed_credit">Delayed credit</option>
+            <option value="low_credit">Low credit / manual review</option>
+          </select>
+        </label>
+        <button id="submitBtn">Submit Transaction</button>
+        <p class="mono" id="queueState"></p>
+      </div>
+      <div class="card">
+        <h2>Accounts</h2>
+        <div id="accounts"></div>
+      </div>
+    </div>
+    <div style="flex:2;">
+      <div class="card list">
+        <h2>Transactions</h2>
+        <div id="workflows"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const API = 'http://localhost:3000';
+    const senderId = 'customer-web';
+    const queueKey = 'runtime-grid-customer-queue';
+    let workflows = [];
+    let accounts = [];
+
+    function formatMoney(cents) {
+      return `$${(cents / 100).toFixed(2)}`;
+    }
+
+    function getQueue() {
+      return JSON.parse(localStorage.getItem(queueKey) || '[]');
+    }
+
+    function setQueue(value) {
+      localStorage.setItem(queueKey, JSON.stringify(value));
+      document.getElementById('queueState').textContent = `Local queued actions: ${value.length}`;
+    }
+
+    async function flushQueue() {
+      const queue = getQueue().filter(item => item.accountId && String(item.accountId).trim());
+      if (!queue.length) return;
+      const remaining = [];
+      for (const item of queue) {
+        try {
+          const res = await fetch(`${API}/api/transactions`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(item)
+          });
+          if (!res.ok) {
+            const error = await res.text();
+            console.warn('Transaction failed', res.status, error);
+            remaining.push(item);
+          }
+        } catch (err) {
+          console.warn('Transaction flush error', err);
+          remaining.push(item);
+        }
+      }
+      setQueue(remaining);
+    }
+
+    async function loadAccounts() {
+      const res = await fetch(`${API}/api/accounts`);
+      accounts = await res.json();
+      document.getElementById('account').innerHTML = accounts.map(a => `<option value="${a.id}">${a.name} · ${formatMoney(a.balance_cents)} · credit ${a.credit_score}</option>`).join('');
+      document.getElementById('accounts').innerHTML = accounts.map(a => `<div><strong>${a.name}</strong> (${a.email}) — ${formatMoney(a.balance_cents)} / credit ${a.credit_score}</div>`).join('');
+    }
+
+    async function loadWorkflows() {
+      const res = await fetch(`${API}/api/workflows`);
+      workflows = await res.json();
+      renderWorkflows();
+    }
+
+    function renderWorkflows() {
+      const container = document.getElementById('workflows');
+      if (!workflows.length) {
+        container.innerHTML = '<p>No transactions yet.</p>';
+        return;
+      }
+      container.innerHTML = workflows.map(w => {
+        const c = w.context_json;
+        return `
+          <div class="card">
+            <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong> — ${c.merchant}</div>
+            <div>Amount: ${formatMoney(c.amountCents)} | Scenario: ${c.scenario}</div>
+            <div>Customer message: ${c.customerMessage || '—'}</div>
+            <div>Balance check: ${c.balanceCheck?.status || 'pending'} | Credit check: ${c.creditCheck?.status || 'pending'}</div>
+            <div class="mono">Workflow: ${w.id}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function connectEvents() {
+      const es = new EventSource(`${API}/api/events/stream`);
+      es.addEventListener('head.updated', () => loadWorkflows());
+      es.addEventListener('note.added', () => loadWorkflows());
+      es.onerror = () => {};
+    }
+
+    document.getElementById('submitBtn').addEventListener('click', async () => {
+      const payload = {
+        accountId: document.getElementById('account').value,
+        merchant: document.getElementById('merchant').value,
+        amount: document.getElementById('amount').value,
+        scenario: document.getElementById('scenario').value,
+        senderId
+      };
+      const queue = getQueue();
+      queue.push(payload);
+      setQueue(queue);
+      await flushQueue();
+      await loadWorkflows();
+    });
+
+    loadAccounts();
+    loadWorkflows();
+    flushQueue();
+    connectEvents();
+    setQueue(getQueue());
+    setInterval(flushQueue, 3000);
+  </script>
+</body>
+</html>
