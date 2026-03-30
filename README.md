@@ -71,6 +71,8 @@ node scripts/api-smoke-test.js
 
 ## Authoritative Docs
 
+- [Full orchestration architecture, replay, observer security, and extension model](docs/ORCHESTRATION_ARCHITECTURE.md)
+- [Prompt splitting, variable extraction, and deterministic intent composition](docs/PROMPT_INTENT_COMPOSITION.md)
 - [Local setup and operations](docs/LOCAL_SETUP_AND_EXTENSION.md)
 - [Builder transforms and chain step types](docs/BUILDER_TRANSFORMS.md)
 - [Reusable workflow templates, observer backend studio, and scoped session projections](docs/WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md)
