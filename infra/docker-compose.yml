@@ -39,9 +39,9 @@ services:
     command: node apps/worker/src/index.js
     env_file:
       - .env
-    dedb:
-        condition: service_healthys_on:
-      - db
+    depends_on:
+      db:
+        condition: service_healthy
 
   customer-web:
     build:

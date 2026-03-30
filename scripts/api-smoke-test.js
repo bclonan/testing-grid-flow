@@ -168,6 +168,59 @@ async function main() {
     console.log(' file retrieved', fileQuery.path || 'unknown', `${fileQuery.size} bytes`);
     if (!fileQuery.fileId) throw new Error('File query failed');
 
+    console.log('21. builder workflow - parallel group with shared context');
+    const chain7 = await fetch(`${API}/api/builder/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            name: 'parallel-context-test',
+            input: 'review orchestrator state',
+            variables: { priority: 'high' },
+            references: [{ type: 'db', name: 'accounts', query: 'SELECT COUNT(*) FROM accounts' }],
+            docs: [{ key: 'starter', content: 'initial shared context' }],
+            steps: [
+                { type: 'transform.template', template: '{{input}} | {{priority}}', outputKey: 'brief' },
+                {
+                    type: 'parallel.group',
+                    outputKey: 'parallel',
+                    branches: [
+                        {
+                            name: 'branch_a',
+                            steps: [
+                                { type: 'transform.template', template: 'A: {{brief}}', outputKey: 'branchAResult' }
+                            ]
+                        },
+                        {
+                            name: 'branch_b',
+                            steps: [
+                                { type: 'transform.template', template: 'B: {{brief}}', outputKey: 'branchBResult' }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    type: 'context.merge',
+                    target: 'sharedDocs',
+                    value: [{ key: 'post-run', content: 'Merged {{brief}}' }],
+                    outputKey: 'docUpdate'
+                }
+            ]
+        })
+    }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain7.workflowId}`).then(r => r.json());
+        console.log(' builder parallel status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain7Final = await fetch(`${API}/api/builder/workflows/${chain7.workflowId}`).then(r => r.json());
+    const branchAResult = chain7Final.workflow.context_json.variables?.branchAResult;
+    const branchBResult = chain7Final.workflow.context_json.variables?.branchBResult;
+    const sharedDocs = chain7Final.workflow.context_json.sharedDocs || [];
+    console.log(' parallel results:', branchAResult, branchBResult, sharedDocs.length);
+    if (!branchAResult || !branchBResult) throw new Error('parallel group failed');
+    if (sharedDocs.length < 2) throw new Error('shared docs merge failed');
+
     console.log('all tests passed');
 }
 

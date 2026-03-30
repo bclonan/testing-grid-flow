@@ -2,6 +2,22 @@
 
 Solutions for common issues and operational guidance.
 
+## First checks
+
+Before digging deeper, verify the current local stack:
+
+```powershell
+cd infra
+docker compose ps
+curl.exe http://localhost:3000/health
+```
+
+If the API is healthy, the next most useful command is:
+
+```powershell
+docker compose logs -f api worker db
+```
+
 ## Container & Docker
 
 ### Container won't start
@@ -58,6 +74,21 @@ docker compose logs db | grep "listening"
 docker compose down --volumes
 docker compose up -d
 sleep 15
+```
+
+The worker now waits for the database at startup, so transient boot-time connection noise should be much lower than before.
+
+### AI Task Bot shows `Unexpected token '<'`
+
+**Problem:** The browser tried to parse HTML as JSON when launching a task.
+
+**Fix:** The bot should now post to `POST /api/builder/run`, not `POST /api/workflows`.
+
+Verify:
+
+```powershell
+curl.exe -I http://localhost:3003/ai-task-bot.html
+curl.exe http://localhost:3000/health
 ```
 
 ---

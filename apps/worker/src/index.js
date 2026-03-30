@@ -1,10 +1,26 @@
 import 'dotenv/config';
-import { RuntimeStore, IntentProcessor } from '@runtime-grid/core';
+import { RuntimeStore, IntentProcessor, getPool } from '@runtime-grid/core';
 
 const runtime = new RuntimeStore();
 const processor = new IntentProcessor(runtime);
 const observerId = 'demo-worker';
 const pollMs = Number(process.env.WORKER_POLL_MS || 1000);
+const startupRetryMs = Number(process.env.WORKER_STARTUP_RETRY_MS || 2000);
+const startupTimeoutMs = Number(process.env.WORKER_STARTUP_TIMEOUT_MS || 60000);
+
+async function waitForDatabase() {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < startupTimeoutMs) {
+    try {
+      await getPool().query('SELECT 1');
+      return;
+    } catch (error) {
+      console.log(`worker waiting for database: ${error.code || error.message}`);
+      await new Promise((resolve) => setTimeout(resolve, startupRetryMs));
+    }
+  }
+  throw new Error(`database not ready after ${startupTimeoutMs}ms`);
+}
 
 async function tick() {
   const dueSchedules = await runtime.findDueSchedules();
@@ -34,9 +50,17 @@ async function tick() {
   }
 }
 
-setInterval(() => {
-  tick().catch((error) => console.error('worker tick failed', error));
-}, pollMs);
+async function start() {
+  console.log('worker starting');
+  await waitForDatabase();
+  console.log('worker connected to database');
+  setInterval(() => {
+    tick().catch((error) => console.error('worker tick failed', error));
+  }, pollMs);
+  await tick();
+}
 
-console.log('worker started');
-tick().catch(console.error);
+start().catch((error) => {
+  console.error('worker failed to start', error);
+  process.exitCode = 1;
+});
