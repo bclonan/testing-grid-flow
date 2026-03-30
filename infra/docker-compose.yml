@@ -10,6 +10,12 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./db:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   api:
     build:
@@ -22,7 +28,8 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
 
   worker:
     build:
@@ -32,7 +39,8 @@ services:
     command: node apps/worker/src/index.js
     env_file:
       - .env
-    depends_on:
+    dedb:
+        condition: service_healthys_on:
       - db
 
   customer-web:
