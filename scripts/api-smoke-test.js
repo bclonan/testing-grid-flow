@@ -121,6 +121,11 @@ async function main() {
     console.log('channel', channel.workflowId);
     const pub = await fetch(`${API}/api/channel-demo/${channel.workflowId}/publish`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ audience: 'all', body: 'hello' }) }).then(r => r.json());
     console.log('pub', pub.message?.body || pub);
+    const channelState = await fetch(`${API}/api/channel-demo/${channel.workflowId}`).then(r => r.json());
+    if (!Array.isArray(channelState.messages) || channelState.messages.length !== 1) throw new Error('channel state missing message');
+    if (!Array.isArray(channelState.projections?.customer) || channelState.projections.customer.length !== 1) throw new Error('channel customer projection failed');
+    if (!Array.isArray(channelState.projections?.ops) || channelState.projections.ops.length !== 1) throw new Error('channel ops projection failed');
+    if (!Array.isArray(channelState.projections?.audit) || channelState.projections.audit.length !== 1) throw new Error('channel audit projection failed');
 
     console.log('14. AI scenario - store code reviewer');
     const reviewerScenario = await fetch(`${API}/api/scenarios/store`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ scenarioKey: 'test-reviewer', type: 'ai_assistant', context: { expertise: 'JavaScript' }, instructions: 'Review code' }) }).then(r => r.json());

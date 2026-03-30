@@ -1,342 +1,1200 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title>Runtime Grid - Interactive Demo Hub</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Runtime Grid</title>
   <style>
-    body { font-family: Arial, sans-serif; margin: 32px; background:#fff; color:#0f172a; max-width: 1200px; }
-    .header { background:#0f172a; color:white; padding:24px; border-radius:12px; margin-bottom:32px; }
-    .header h1 { margin:0 0 8px 0; }
-    .header p { margin:0; opacity:0.9; }
-    .nav { display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:12px; margin-bottom:32px; }
-    .nav-item { background:#dbeafe; padding:16px; border-radius:10px; text-decoration:none; color:#0f172a; font-weight:bold; text-align:center; transition:all 0.2s; }
-    .nav-item:hover { background:#bfdbfe; transform:scale(1.05); }
-    .nav-item.primary { background:#2563eb; color:white; }
-    .nav-item.primary:hover { background:#1d4ed8; }
-    .card { border:1px solid #e2e8f0; border-radius:12px; padding:16px; margin-bottom:16px; }
-    .card h2 { margin-top:0; }
-    code, pre { background:#f8fafc; padding:2px 4px; }
-    textarea, input, button { width:100%; padding:8px; margin-top:8px; box-sizing:border-box; }
-    button { cursor:pointer; background:#2563eb; color:white; border:none; border-radius:6px; }
-    button:hover { background:#1d4ed8; }
-    a { color:#2563eb; }
-    .grid { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
-    .mono { font-family: monospace; white-space: pre-wrap; font-size:12px; }
-    .feature-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap:16px; margin-bottom:32px; }
-    .feature { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px; }
-    .feature h3 { margin-top:0; }
-    .feature ul { padding-left:20px; margin:8px 0; }
-    .pill { display:inline-block; padding:4px 8px; border-radius:999px; background:#e2e8f0; font-size:12px; }
+    :root {
+      --bg: #f5f3ea;
+      --paper: #fffdf8;
+      --paper-alt: #f0eadb;
+      --ink: #1c1a17;
+      --muted: #615b54;
+      --line: #ddd3c1;
+      --accent: #0d6b57;
+      --accent-strong: #094b3d;
+      --accent-soft: #d8efe7;
+      --warm: #b85c38;
+      --warm-soft: #f6e0d5;
+      --cool-soft: #e6f1fb;
+      --ok-soft: #dff4e6;
+      --err-soft: #fde8e3;
+      --shadow: 0 20px 45px rgba(30, 24, 18, 0.08);
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      background:
+        radial-gradient(circle at top left, rgba(184, 92, 56, 0.10), transparent 30%),
+        radial-gradient(circle at top right, rgba(13, 107, 87, 0.10), transparent 28%),
+        linear-gradient(180deg, #f8f5ee 0%, var(--bg) 100%);
+      color: var(--ink);
+    }
+
+    a { color: var(--accent-strong); }
+
+    .page {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .brand {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .brand-mark {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--warm) 100%);
+      box-shadow: var(--shadow);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+
+    .quick-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .quick-links a,
+    .hero-actions a,
+    .nav-card,
+    .doc-card {
+      text-decoration: none;
+    }
+
+    .quick-links a {
+      padding: 10px 14px;
+      border-radius: 999px;
+      background: rgba(255, 253, 248, 0.82);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      font: 600 13px/1.2 "Segoe UI", Arial, sans-serif;
+    }
+
+    .hero {
+      background:
+        linear-gradient(135deg, rgba(13, 107, 87, 0.95) 0%, rgba(9, 75, 61, 0.96) 55%, rgba(28, 26, 23, 0.95) 100%);
+      border-radius: 28px;
+      color: #fff;
+      padding: 34px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .hero::after {
+      content: "";
+      position: absolute;
+      right: -60px;
+      top: -40px;
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.16), transparent 62%);
+      pointer-events: none;
+    }
+
+    .hero-grid,
+    .stats-grid,
+    .nav-grid,
+    .content-grid,
+    .docs-grid,
+    .component-grid,
+    .workflow-grid,
+    .comparison-grid,
+    .channel-layout,
+    .tool-grid,
+    .toolbar-grid,
+    .test-grid,
+    .footer-grid {
+      display: grid;
+      gap: 18px;
+    }
+
+    .hero-grid {
+      grid-template-columns: minmax(0, 1.7fr) minmax(290px, 0.9fr);
+      align-items: end;
+    }
+
+    .hero h2 {
+      margin: 0 0 14px;
+      font-size: clamp(34px, 5vw, 62px);
+      line-height: 0.95;
+      letter-spacing: -0.03em;
+    }
+
+    .hero p {
+      margin: 0;
+      max-width: 760px;
+      color: rgba(255, 255, 255, 0.90);
+      font: 16px/1.65 "Segoe UI", Arial, sans-serif;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      margin-bottom: 12px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      font: 700 12px/1 "Segoe UI", Arial, sans-serif;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .hero-actions a {
+      padding: 12px 16px;
+      border-radius: 14px;
+      font: 700 14px/1.2 "Segoe UI", Arial, sans-serif;
+    }
+
+    .hero-actions .primary {
+      background: #fff;
+      color: var(--accent-strong);
+    }
+
+    .hero-actions .secondary {
+      background: rgba(255, 255, 255, 0.10);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+    }
+
+    .hero-side {
+      display: grid;
+      gap: 12px;
+      font-family: "Segoe UI", Arial, sans-serif;
+    }
+
+    .hero-side .fact {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 18px;
+      padding: 14px 16px;
+    }
+
+    .hero-side strong {
+      display: block;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      opacity: 0.82;
+      margin-bottom: 6px;
+    }
+
+    .hero-side span {
+      font-size: 15px;
+      line-height: 1.45;
+      color: rgba(255, 255, 255, 0.90);
+    }
+
+    .stats-grid,
+    .nav-grid,
+    .docs-grid,
+    .component-grid,
+    .workflow-grid,
+    .comparison-grid,
+    .tool-grid,
+    .test-grid,
+    .footer-grid {
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+
+    .stats-grid { margin: 20px 0 8px; }
+
+    .stat,
+    .nav-card,
+    .section,
+    .doc-card,
+    .component-card,
+    .workflow-step,
+    .compare-card,
+    .tool-card,
+    .test-card,
+    .footer-card,
+    .channel-panel {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .stat,
+    .nav-card,
+    .section,
+    .doc-card,
+    .component-card,
+    .workflow-step,
+    .compare-card,
+    .tool-card,
+    .test-card,
+    .footer-card,
+    .channel-panel {
+      padding: 20px;
+    }
+
+    .stat {
+      background: linear-gradient(180deg, rgba(255, 253, 248, 0.98), rgba(240, 234, 219, 0.88));
+    }
+
+    .stat .label {
+      color: var(--muted);
+      font: 700 12px/1 "Segoe UI", Arial, sans-serif;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .stat .value {
+      font-size: 28px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .stat p,
+    .nav-card p,
+    .section p,
+    .doc-card p,
+    .component-card p,
+    .workflow-step p,
+    .compare-card p,
+    .tool-card p,
+    .test-card p,
+    .footer-card p,
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font: 14px/1.65 "Segoe UI", Arial, sans-serif;
+    }
+
+    .nav-card {
+      background: linear-gradient(180deg, rgba(216, 239, 231, 0.8), rgba(255, 253, 248, 0.96));
+      color: inherit;
+    }
+
+    .nav-card h3,
+    .doc-card h3,
+    .component-card h3,
+    .workflow-step h3,
+    .compare-card h3,
+    .tool-card h3,
+    .test-card h3,
+    .footer-card h3,
+    .channel-panel h3 {
+      margin: 0 0 10px;
+      font-size: 21px;
+    }
+
+    .content-grid {
+      grid-template-columns: minmax(0, 1.4fr) minmax(280px, 0.9fr);
+      margin-top: 18px;
+      align-items: start;
+    }
+
+    .section h2 {
+      margin: 0 0 12px;
+      font-size: 34px;
+      line-height: 1.02;
+    }
+
+    .section ul,
+    .doc-card ul,
+    .component-card ul,
+    .tool-card ul,
+    .test-card ul,
+    .footer-card ul {
+      margin: 14px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font: 14px/1.65 "Segoe UI", Arial, sans-serif;
+    }
+
+    .section pre,
+    .channel-log,
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    code {
+      background: var(--paper-alt);
+      padding: 2px 5px;
+      border-radius: 6px;
+    }
+
+    .section pre,
+    .channel-log {
+      margin: 0;
+      background: var(--paper-alt);
+      border-radius: 18px;
+      border: 1px solid var(--line);
+      padding: 16px;
+    }
+
+    .section + .section,
+    .docs-wrap,
+    .tool-wrap,
+    .tests-wrap,
+    .channel-wrap,
+    .footer-wrap {
+      margin-top: 18px;
+    }
+
+    .process-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+      font: 700 13px/1.3 "Segoe UI", Arial, sans-serif;
+    }
+
+    .process-pill {
+      padding: 8px 12px;
+      border-radius: 999px;
+      background: var(--paper-alt);
+      border: 1px solid var(--line);
+    }
+
+    .callout {
+      border-left: 4px solid var(--warm);
+      padding: 14px 16px;
+      background: var(--warm-soft);
+      border-radius: 14px;
+      margin-top: 16px;
+      font: 14px/1.6 "Segoe UI", Arial, sans-serif;
+      color: #6b2c15;
+    }
+
+    .doc-card {
+      color: inherit;
+      background: linear-gradient(180deg, rgba(255, 253, 248, 0.98), rgba(230, 241, 251, 0.55));
+    }
+
+    .component-card,
+    .workflow-step,
+    .compare-card,
+    .tool-card,
+    .test-card,
+    .footer-card {
+      background: linear-gradient(180deg, rgba(255, 253, 248, 0.98), rgba(240, 234, 219, 0.72));
+    }
+
+    .compare-card.good {
+      background: linear-gradient(180deg, rgba(223, 244, 230, 0.92), rgba(255, 253, 248, 0.96));
+    }
+
+    .compare-card.warn {
+      background: linear-gradient(180deg, rgba(246, 224, 213, 0.95), rgba(255, 253, 248, 0.96));
+    }
+
+    .workflow-step .num {
+      display: inline-flex;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      font: 700 14px/1 "Segoe UI", Arial, sans-serif;
+      margin-bottom: 10px;
+    }
+
+    .channel-layout {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    }
+
+    textarea,
+    input,
+    select,
+    button {
+      width: 100%;
+      margin-top: 8px;
+      padding: 11px 13px;
+      border-radius: 14px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      font: 14px/1.35 "Segoe UI", Arial, sans-serif;
+    }
+
+    button {
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    button:hover { background: var(--accent-strong); }
+
+    .toolbar-grid {
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .status-pill {
+      display: inline-block;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: var(--cool-soft);
+      color: #274f67;
+      font: 700 12px/1 "Segoe UI", Arial, sans-serif;
+    }
+
+    .status-pill.ready { background: var(--ok-soft); color: #205239; }
+    .status-pill.error { background: var(--err-soft); color: #8b281f; }
+
+    .channel-panel.hidden { display: none; }
+
+    .channel-log {
+      min-height: 120px;
+      max-height: 220px;
+      overflow: auto;
+    }
+
+    .subtle {
+      color: var(--muted);
+      font: 13px/1.6 "Segoe UI", Arial, sans-serif;
+    }
+
+    @media (max-width: 980px) {
+      .hero-grid,
+      .content-grid,
+      .channel-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .page { padding: 18px; }
+      .hero { padding: 24px; }
+      .hero h2 { font-size: 36px; }
+      .section h2 { font-size: 28px; }
+    }
   </style>
 </head>
 <body>
-  <div class="header">
-    <h1>⚡ Runtime Grid — Interactive Demo Hub</h1>
-    <p>A persisted workflow runtime proving: intent → claim → process → patch bundle → head → artifact → subscriber update</p>
-  </div>
-
-  <div class="nav">
-    <a href="http://localhost:3001" target="_blank" class="nav-item primary">👤 Customer App</a>
-    <a href="http://localhost:3002" target="_blank" class="nav-item primary">🏦 Bank Ops App</a>
-    <a href="http://localhost:3004" target="_blank" class="nav-item primary">🔧 Workflow Builder</a>
-    <a href="./workflows.html" class="nav-item primary">⚡ Live Workflows Dashboard</a>
-    <a href="http://localhost:3000/api/workflows" target="_blank" class="nav-item">📋 Workflows JSON</a>
-    <a href="http://localhost:3000/api/grid" target="_blank" class="nav-item">📊 Grid Data</a>
-  </div>
-
-  <div class="feature-grid">
-    <div class="feature">
-      <h3>🎯 Customer Demo</h3>
-      <p>Submit transactions from different accounts with various scenarios (normal, delayed credit, low credit for manual review).</p>
-      <ul>
-        <li>Draft queue with local storage</li>
-        <li>Real-time workflow status updates via SSE</li>
-        <li>View account balances and credit scores</li>
-      </ul>
-      <p><a href="http://localhost:3001" target="_blank">→ Open Customer App</a></p>
-    </div>
-
-    <div class="feature">
-      <h3>🏦 Bank Ops Demo</h3>
-      <p>Review, approve, reject, and take notes on pending transactions as a bank operator.</p>
-      <ul>
-        <li>Workflow queue by status</li>
-        <li>Add manual review notes</li>
-        <li>Override approve/reject with reasons</li>
-      </ul>
-      <p><a href="http://localhost:3002" target="_blank">→ Open Bank Ops App</a></p>
-    </div>
-
-    <div class="feature">
-      <h3>⛓️ Workflow Builder</h3>
-      <p>Build complex multi-step chains that carry context across transformations. Query databases, calculate values, evaluate conditions, and generate outputs - all from a single workflow.</p>
-      <ul>
-        <li>7+ pre-built templates for common patterns</li>
-        <li>Database reads with context carrying</li>
-        <li>Math expressions with variable access</li>
-        <li>Conditional branching logic (if/then/else)</li>
-        <li>Regex extraction and pattern matching</li>
-        <li>File generation and artifact management</li>
-        <li>Real-time timeline visualization</li>
-      </ul>
-      <p><a href="http://localhost:3004" target="_blank">→ Open Workflow Builder</a> • <a href="./docs" data-section="builder-docs" style="cursor:pointer;">View docs</a></p>
-    </div>
-
-    <div class="feature">
-      <h3>⚡ Live Workflows Dashboard</h3>
-      <p>Real-time dashboard to create, monitor, and manage workflows as they process. See live status updates, processing timelines, and control workflow actions.</p>
-      <ul>
-        <li>Real-time workflow list with auto-refresh</li>
-        <li>Create test transactions with custom scenarios</li>
-        <li>Live status tracking (processing/completed/failed)</li>
-        <li>Manual approve/reject actions</li>
-        <li>Detailed workflow inspection</li>
-        <li>Search and filter workflows</li>
-        <li>Statistics dashboard</li>
-      </ul>
-      <p><a href="./workflows.html">→ Open Workflows Dashboard</a></p>
-    </div>
-
-    <div class="feature">
-      <h3>📡 Multi-Subscriber Channel Demo</h3>
-      <p>One shared workflow channel, multiple subscribers with scoped projections (customer/ops/audit views).</p>
-      <ul>
-        <li>Audience-scoped messaging</li>
-        <li>Different data views per role</li>
-        <li>Real-time SSE subscriptions</li>
-      </ul>
-      <p>Try the channel demo below ↓</p>
-    </div>
-
-    <div class="feature">
-      <h3>🧮 Grid Encode/Decode</h3>
-      <p>Compress text to tokens using the grid dictionary for efficient encoding.</p>
-      <ul>
-        <li>Text to tokens encoding</li>
-        <li>Token compression</li>
-        <li>Lossless decoding</li>
-      </ul>
-      <p>Try the grid demo below ↓</p>
-    </div>
-
-    <div class="feature">
-      <h3>📊 Benchmarks</h3>
-      <p>Run performance tests on transaction workflow processing at scale.</p>
-      <ul>
-        <li>Transaction throughput testing</li>
-        <li>Real-time execution tracking</li>
-        <li>Configurable test parameters</li>
-      </ul>
-      <p>Try benchmarks below ↓</p>
-    </div>
-  </div>
-
-  <div class="card">
-    <h2>📚 Subscription Types & Event Types</h2>
-    <div id="subs">Loading…</div>
-  </div>
-
-  <div class="card">
-    <h2>🏗️ Architecture Decisions</h2>
-    <div id="decisions">Loading…</div>
-  </div>
-
-  <div class="grid">
-    <div class="card">
-      <h2>🧮 Grid Encode / Decode</h2>
-      <p>Text to tokens compression using shared dictionary.</p>
-      <textarea id="gridInput" rows="4">approve manual review</textarea>
-      <button id="encodeBtn">📤 Encode to tokens</button>
-      <button id="decodeBtn">📥 Decode result</button>
-      <pre id="gridOut" class="mono"></pre>
-    </div>
-    <div class="card">
-      <h2>📊 Run Benchmark</h2>
-      <p>Create N transaction workflows and measure runtime performance.</p>
-      <label>Count: <input id="benchCount" type="number" min="1" value="8" /></label>
-      <button id="benchBtn">🚀 Run transaction benchmark</button>
-      <pre id="benchOut" class="mono"></pre>
-    </div>
-  </div>
-  
-  <div class="card">
-    <h2>📡 Scoped Multi-Subscriber Channel Demo</h2>
-    <p>Boot a shared grid-backed channel workflow. Multiple subscribers read the same channel with different data projections (customer/ops/audit views).</p>
-    <div class="grid">
-      <div>
-        <h3>Controls</h3>
-        <button id="channelBootstrapBtn">🚀 Bootstrap channel demo</button>
-        <label>Message:
-          <input id="channelMsg" value="Transaction approved but audit should see extra metadata" />
-        </label>
-        <label>Audience:
-          <select id="channelAudience">
-            <option value="all">all</option>
-            <option value="customer">customer</option>
-            <option value="ops">ops</option>
-          </select>
-        </label>
-        <button id="channelPublishBtn">📢 Publish scoped message</button>
-        <h3>Workflow info</h3>
-        <pre id="channelMeta" class="mono"></pre>
+  <div class="page">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-mark"></div>
+        <div>
+          <h1>Runtime Grid</h1>
+          <p>Event-sourced workflow orchestration, shared context chains, and scoped subscriber views.</p>
+        </div>
       </div>
-      <div>
-        <h3>📊 Raw Events</h3><div id="subRaw" class="mono" style="background:#f8fafc; padding:8px; border-radius:6px; min-height:100px; max-height:300px; overflow:auto;"></div>
-        <h3>👤 Customer View</h3><div id="subCustomer" class="mono" style="background:#f8fafc; padding:8px; border-radius:6px; min-height:100px; max-height:300px; overflow:auto;"></div>
-        <h3>🏦 Ops View</h3><div id="subOps" class="mono" style="background:#f8fafc; padding:8px; border-radius:6px; min-height:100px; max-height:300px; overflow:auto;"></div>
-        <h3>📋 Audit View</h3><div id="subAudit" class="mono" style="background:#f8fafc; padding:8px; border-radius:6px; min-height:100px; max-height:300px; overflow:auto;"></div>
+      <div class="quick-links">
+        <a href="#system">System</a>
+        <a href="#architecture">Architecture</a>
+        <a href="#build">Build Workflows</a>
+        <a href="#tests">Tests</a>
+        <a href="#channel-demo">Scoped Channel Demo</a>
       </div>
     </div>
-  </div>
 
+    <section class="hero">
+      <div class="hero-grid">
+        <div>
+          <span class="eyebrow">Workflow Runtime And Orchestrator</span>
+          <h2>Build almost any workflow from prompts, variables, DB state, files, or APIs, then carry context forward step by step.</h2>
+          <p>
+            Runtime Grid is not just a form that fires one helper. It is a stateful orchestration surface backed by PostgreSQL, workflow heads, artifacts, intents, streaming events, and context-aware chain execution. You can start with a prompt, attach references, pull from a database, branch in parallel, format outputs into files, and keep updating shared docs or scoped sessions while the main machine keeps control.
+          </p>
+          <div class="hero-actions">
+            <a class="primary" href="http://localhost:3003/ai-task-bot.html">Open AI Task Bot</a>
+            <a class="secondary" href="http://localhost:3004" target="_blank">Open Workflow Builder</a>
+            <a class="secondary" href="./workflows.html">Open Live Workflows</a>
+          </div>
+        </div>
+        <div class="hero-side">
+          <div class="fact">
+            <strong>Core Idea</strong>
+            <span>Workflows store evolving context in the database so every step and subscriber can reason from the same durable state.</span>
+          </div>
+          <div class="fact">
+            <strong>Why It Feels Different</strong>
+            <span>It combines orchestration, event streaming, artifacts, workflow views, and chain execution instead of treating each tool run as isolated.</span>
+          </div>
+          <div class="fact">
+            <strong>What You Can Model</strong>
+            <span>DB pulls, API fan-out, structured transforms, scoped messages, file generation, doc updates, and cross-step context carry.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats-grid">
+      <div class="stat">
+        <div class="label">Services</div>
+        <div class="value">6 + worker</div>
+        <p>PostgreSQL, API, docs site, workflow builder, customer UI, bank ops UI, plus the worker loop.</p>
+      </div>
+      <div class="stat">
+        <div class="label">Workflow Inputs</div>
+        <div class="value">Prompt + vars + refs + docs</div>
+        <p>Chains can start from freeform text, variables, database references, shared docs, and metadata.</p>
+      </div>
+      <div class="stat">
+        <div class="label">Execution Model</div>
+        <div class="value">Sequential + parallel</div>
+        <p>Steps can run in order, branch in parallel, merge results back, and emit artifacts or channel events.</p>
+      </div>
+      <div class="stat">
+        <div class="label">Visibility</div>
+        <div class="value">Raw / customer / ops / audit</div>
+        <p>The same workflow can be projected into multiple subscriber views without duplicating business logic.</p>
+      </div>
+    </section>
+
+    <section class="nav-grid">
+      <a class="nav-card" href="http://localhost:3003/ai-task-bot.html">
+        <h3>AI Task Bot</h3>
+        <p>Use the richer orchestration surface with prompts, variables, references, docs, and custom chain JSON.</p>
+      </a>
+      <a class="nav-card" href="http://localhost:3004" target="_blank">
+        <h3>Workflow Builder</h3>
+        <p>Use the lighter builder UI for fast template experiments and direct chain runs.</p>
+      </a>
+      <a class="nav-card" href="./workflows.html">
+        <h3>Live Workflows</h3>
+        <p>Inspect workflow status, watch transitions, and confirm heads, intents, and outputs are moving.</p>
+      </a>
+      <a class="nav-card" href="http://localhost:3001" target="_blank">
+        <h3>Customer App</h3>
+        <p>See a user-facing workflow surface with scoped projection and transaction-driven events.</p>
+      </a>
+      <a class="nav-card" href="http://localhost:3002" target="_blank">
+        <h3>Bank Ops App</h3>
+        <p>See the operational side of the same system with notes, approvals, and higher-fidelity workflow controls.</p>
+      </a>
+      <a class="nav-card" href="http://localhost:3000/api/workflows" target="_blank">
+        <h3>Raw API</h3>
+        <p>Inspect the underlying data directly when you need exact workflow payloads and context state.</p>
+      </a>
+    </section>
+
+    <div class="content-grid" id="system">
+      <section class="section">
+        <h2>What The System Is</h2>
+        <p>
+          Runtime Grid is a local event-sourced workflow runtime. The API owns workflow creation, context mutation, event publication, builder execution, scoped projections, and file/artifact output. PostgreSQL stores the workflow state and event history. The worker handles background intent and schedule processing. The docs site and other UIs are clients of the same orchestrator rather than separate systems.
+        </p>
+        <div class="process-line">
+          <span class="process-pill">input</span>
+          <span class="process-pill">workflow created</span>
+          <span class="process-pill">step runs</span>
+          <span class="process-pill">context updated</span>
+          <span class="process-pill">artifact emitted</span>
+          <span class="process-pill">views streamed</span>
+        </div>
+        <div class="callout">
+          The important design choice is that the workflow owns durable context. Tools and steps do not need to guess what happened before them, because the current state, references, docs, outputs, and timeline are already in the workflow record.
+        </div>
+      </section>
+
+      <aside class="section">
+        <h2>Core URLs</h2>
+        <pre>API                http://localhost:3000
+Docs / homepage    http://localhost:3003
+AI Task Bot        http://localhost:3003/ai-task-bot.html
+Workflow Builder   http://localhost:3004
+Customer UI        http://localhost:3001
+Bank Ops UI        http://localhost:3002</pre>
+        <p class="subtle">Fastest local start: <code>.\START.ps1</code></p>
+        <p class="subtle">Full validation: <code>node scripts/api-smoke-test.js</code></p>
+      </aside>
+    </div>
+
+    <section class="section docs-wrap" id="architecture">
+      <h2>Architecture</h2>
+      <p>
+        The platform is arranged around durable workflow state and append-only events. Instead of calling tools in isolation and losing reasoning state, Runtime Grid persists a workflow context that can be inspected, patched, projected, and continued.
+      </p>
+      <div class="component-grid">
+        <article class="component-card">
+          <h3>API</h3>
+          <p>Creates workflows, runs builder chains, streams events, exposes projections, writes artifacts, and mediates all main orchestration actions.</p>
+          <ul>
+            <li><code>POST /api/builder/run</code> starts chain workflows</li>
+            <li><code>GET /api/events/stream</code> streams SSE updates</li>
+            <li><code>POST /api/channel-demo/*</code> powers scoped channel projection</li>
+          </ul>
+        </article>
+        <article class="component-card">
+          <h3>PostgreSQL</h3>
+          <p>Stores workflows, heads, patch bundles, artifacts, intents, schedules, and events as the durable source of truth.</p>
+          <ul>
+            <li>Current workflow context lives in <code>context_json</code></li>
+            <li>Events provide replayable change history</li>
+            <li>Artifacts provide named outputs and snapshots</li>
+          </ul>
+        </article>
+        <article class="component-card">
+          <h3>Worker</h3>
+          <p>Claims intents, processes background work, and drives scheduled execution without blocking the request path.</p>
+          <ul>
+            <li>Waits for DB readiness on startup</li>
+            <li>Reduces cold-boot noise</li>
+            <li>Handles async workflow progression</li>
+          </ul>
+        </article>
+        <article class="component-card">
+          <h3>UIs</h3>
+          <p>The docs hub, AI Task Bot, builder, customer app, and ops app are all thin clients over the same orchestration layer.</p>
+          <ul>
+            <li>Shared workflows, different views</li>
+            <li>No duplicated orchestration logic per UI</li>
+            <li>Easy to add more surfaces later</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>How It Works</h2>
+      <div class="workflow-grid">
+        <article class="workflow-step">
+          <div class="num">1</div>
+          <h3>Seed a workflow</h3>
+          <p>Start from a prompt, manual input, DB references, shared docs, metadata, or all of them together.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">2</div>
+          <h3>Attach executable steps</h3>
+          <p>Add transforms like <code>db.read</code>, <code>transform.template</code>, <code>transform.math</code>, <code>file.write_text</code>, or <code>parallel.group</code>.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">3</div>
+          <h3>Carry context forward</h3>
+          <p>Each step writes outputs into workflow variables so later steps can reuse them without having to recompute or refetch.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">4</div>
+          <h3>Merge back into shared docs or references</h3>
+          <p>Use <code>context.merge</code> to update shared docs, references, or metadata so branches can enrich the main workflow state.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">5</div>
+          <h3>Emit artifacts and views</h3>
+          <p>Final outputs can be files, workflow artifacts, or subscriber-visible messages projected into different views.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">6</div>
+          <h3>Observe everything live</h3>
+          <p>SSE streams let raw, customer, ops, and audit subscribers watch the same workflow through different projections.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>What Makes It Different</h2>
+      <div class="comparison-grid">
+        <article class="compare-card warn">
+          <h3>Typical single-run automation</h3>
+          <p>Inputs are posted, a tool runs once, and the result is returned. Cross-step state is fragile, subscriber-specific views are bolted on later, and orchestration context is easy to lose.</p>
+        </article>
+        <article class="compare-card good">
+          <h3>Runtime Grid</h3>
+          <p>Workflows persist context, state transitions, references, docs, outputs, and events. New steps, branches, and views can all reason from the same durable workflow record.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Scoped Sessions, Scoped Views, And Databases</h2>
+      <p>
+        A scoped session in this system is really a workflow-centered state boundary. One workflow can have a customer-safe view, an ops-heavy view, and an audit-friendly view without changing the underlying source workflow. The workflow stays singular; the projections change.
+      </p>
+      <div class="component-grid">
+        <article class="component-card">
+          <h3>Shared DB-backed context</h3>
+          <p>Workflow context is stored centrally in PostgreSQL and can include variables, references, docs, files, timeline entries, and metadata.</p>
+        </article>
+        <article class="component-card">
+          <h3>Scoped subscribers</h3>
+          <p>Subscribers connect to the same workflow stream but request a projection like <code>raw</code>, <code>customer</code>, <code>ops</code>, or <code>audit</code>.</p>
+        </article>
+        <article class="component-card">
+          <h3>Scoped outputs</h3>
+          <p>A message or output can be intended for all, for customer, for ops, or for audit-specific interpretation while remaining part of the same workflow history.</p>
+        </article>
+        <article class="component-card">
+          <h3>No fake duplication</h3>
+          <p>You do not have to fork the workflow just to show different stakeholders different levels of detail.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section tool-wrap" id="build">
+      <h2>How To Build Or Support Almost Any Workflow</h2>
+      <p>
+        The builder runtime is already set up for richer orchestration. A workflow can pull rows from a DB, transform them, call helper steps, branch in parallel, merge updates into shared docs, and generate files or artifacts as final outputs.
+      </p>
+      <div class="tool-grid">
+        <article class="tool-card">
+          <h3>Database pull</h3>
+          <p>Use <code>db.read</code> to fetch counts, records, or context needed by later steps.</p>
+          <ul>
+            <li>Load supporting state before analysis</li>
+            <li>Branch differently based on live DB conditions</li>
+            <li>Store results in workflow variables</li>
+          </ul>
+        </article>
+        <article class="tool-card">
+          <h3>API call support</h3>
+          <p>Add a new step type for outbound API work in the builder executor when you want the workflow to enrich itself from external services.</p>
+          <ul>
+            <li>Implement in <code>executeBuilderAtomicStep(...)</code></li>
+            <li>Write results back into variables or docs</li>
+            <li>Smoke test it after adding the step</li>
+          </ul>
+        </article>
+        <article class="tool-card">
+          <h3>File formatting</h3>
+          <p>Generate reports, payload snapshots, or transformed outputs using templates and <code>file.write_text</code>.</p>
+          <ul>
+            <li>Create run outputs in a stable location</li>
+            <li>Store references in workflow context</li>
+            <li>Keep artifacts inspectable after execution</li>
+          </ul>
+        </article>
+        <article class="tool-card">
+          <h3>Carry context chains</h3>
+          <p>Every step can consume values from earlier steps, which means workflows can progressively accumulate context instead of overwriting it.</p>
+          <ul>
+            <li>Use <code>{{var}}</code> style templating</li>
+            <li>Reuse <code>step_n</code> outputs</li>
+            <li>Preserve docs, refs, and metadata across the chain</li>
+          </ul>
+        </article>
+        <article class="tool-card">
+          <h3>Parallel orchestration</h3>
+          <p>Use <code>parallel.group</code> when separate branches can run against the same seed context and later merge into the parent workflow.</p>
+          <ul>
+            <li>Run analysis and formatting together</li>
+            <li>Merge outputs back into shared docs</li>
+            <li>Keep branch state visible in the workflow</li>
+          </ul>
+        </article>
+        <article class="tool-card">
+          <h3>Custom steps</h3>
+          <p>New workflow capabilities are added at the step layer, not by inventing a whole new orchestration subsystem each time.</p>
+          <ul>
+            <li>Extend the API executor</li>
+            <li>Add smoke coverage</li>
+            <li>Document the step in the builder docs</li>
+          </ul>
+        </article>
+      </div>
+      <pre style="margin-top:16px;">Example pattern
+
+input + variables + references + sharedDocs
+  -> db.read
+  -> transform.template
+  -> parallel.group
+      -> branch A: analyze
+      -> branch B: format
+  -> context.merge
+  -> file.write_text or artifact.emit
+  -> stream scoped updates to subscribers</pre>
+    </section>
+
+    <section class="section docs-wrap">
+      <h2>Docs And Operating Guides</h2>
+      <div class="docs-grid">
+        <div class="doc-card">
+          <h3>README</h3>
+          <p>Top-level orientation, local URLs, quick start, and the current stack shape.</p>
+          <p class="subtle" style="margin-top:10px;"><code>README.md</code></p>
+        </div>
+        <div class="doc-card">
+          <h3>Local Setup And Extension</h3>
+          <p>Canonical local runbook covering startup, validation, worker behavior, and how to extend the builder runtime.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/LOCAL_SETUP_AND_EXTENSION.md</code></p>
+        </div>
+        <div class="doc-card">
+          <h3>AI Task Bot</h3>
+          <p>Explains the richer orchestration UI and how JSON chain steps define the real workflow.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/AI_TASK_BOT.md</code></p>
+        </div>
+        <div class="doc-card">
+          <h3>Builder Transforms</h3>
+          <p>Reference for step types, transforms, and runtime behavior.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/BUILDER_TRANSFORMS.md</code></p>
+        </div>
+        <div class="doc-card">
+          <h3>API Reference</h3>
+          <p>Endpoints, request shapes, and response surfaces.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/API_REFERENCE.md</code></p>
+        </div>
+        <div class="doc-card">
+          <h3>Multi-Server And Arbitrary Sources</h3>
+          <p>Instructions for wiring multiple servers, databases, APIs, files, hashed file names, and subscription checkpoints into one workflow.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/MULTI_SERVER_AND_SOURCE_WORKFLOWS.md</code></p>
+        </div>
+        <div class="doc-card">
+          <h3>Troubleshooting</h3>
+          <p>Known issues, compose checks, and recovery flow when a local service drifts or stalls.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/TROUBLESHOOTING.md</code></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section tests-wrap" id="tests">
+      <h2>Tests And Guardrails</h2>
+      <p>
+        The repo includes a smoke suite that validates the main runtime paths, including builder workflows, channel demo behavior, code analysis, codebase storage, and parallel context merges.
+      </p>
+      <div class="test-grid">
+        <article class="test-card">
+          <h3>Health and seeded data</h3>
+          <p>Confirms the API is up, core accounts exist, and the grid engine is responsive.</p>
+        </article>
+        <article class="test-card">
+          <h3>Workflow chains</h3>
+          <p>Validates uppercase, templating, DB reads, conditionals, regex extraction, file writes, and parallel groups.</p>
+        </article>
+        <article class="test-card">
+          <h3>Scoped channel demo</h3>
+          <p>Bootstraps a channel workflow, publishes a message, and confirms customer, ops, and audit projections all update.</p>
+        </article>
+        <article class="test-card">
+          <h3>Knowledge workflows</h3>
+          <p>Covers scenario storage, code analysis, GitHub repo ingestion, and codebase analysis APIs.</p>
+        </article>
+      </div>
+      <pre style="margin-top:16px;">Run locally
+
+.\START.ps1
+node scripts/api-smoke-test.js</pre>
+    </section>
+
+    <section class="section docs-wrap">
+      <h2>Subscription Types</h2>
+      <div id="subs-anchor"><p class="subtle">Loading subscription types...</p></div>
+    </section>
+
+    <section class="section docs-wrap">
+      <h2>Architecture Decision Notes</h2>
+      <div id="decisions-anchor"><p class="subtle">Loading architecture decisions...</p></div>
+    </section>
+
+    <section class="section channel-wrap" id="channel-demo">
+      <h2>Scoped Multi-Subscriber Channel Demo</h2>
+      <p>
+        This is the best place to see scoped views working in practice. One workflow is created. Four subscribers attach. Messages are published once, but the customer, ops, audit, and raw panes each receive their own projection.
+      </p>
+
+      <div class="channel-layout">
+        <div>
+          <label>
+            Channel name
+            <input id="channelName" value="shared-grid-channel" />
+          </label>
+          <button id="channelBootstrapBtn" type="button">Bootstrap channel demo</button>
+
+          <label>
+            Message
+            <input id="channelMsg" value="Transaction approved but audit should see extra metadata" />
+          </label>
+
+          <div class="toolbar-grid">
+            <label>
+              Audience
+              <select id="channelAudience">
+                <option value="all">all</option>
+                <option value="customer">customer</option>
+                <option value="ops">ops</option>
+                <option value="audit">audit</option>
+              </select>
+            </label>
+            <label>
+              Visible pane
+              <select id="channelPaneMode">
+                <option value="all">show all panes</option>
+                <option value="raw">raw only</option>
+                <option value="customer">customer only</option>
+                <option value="ops">ops only</option>
+                <option value="audit">audit only</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="toolbar-grid">
+            <button id="channelPublishBtn" type="button">Publish scoped message</button>
+            <button id="channelRefreshBtn" type="button">Refresh snapshot</button>
+          </div>
+
+          <p class="hint">Bootstrap first, then publish a few audience-scoped messages. The snapshot and live panes should diverge in exactly the way the projections define.</p>
+
+          <div id="channelStatus" class="status-row">
+            <span class="status-pill">idle</span>
+          </div>
+
+          <h3 style="margin-top:18px;">Workflow Snapshot</h3>
+          <pre id="channelMeta" class="channel-log">Bootstrap the channel demo to load workflow state.</pre>
+        </div>
+
+        <div>
+          <div class="channel-panel" data-channel-pane="raw">
+            <h3>Raw Events</h3>
+            <div id="subRaw" class="channel-log"></div>
+          </div>
+          <div class="channel-panel" data-channel-pane="customer">
+            <h3>Customer View</h3>
+            <div id="subCustomer" class="channel-log"></div>
+          </div>
+          <div class="channel-panel" data-channel-pane="ops">
+            <h3>Ops View</h3>
+            <div id="subOps" class="channel-log"></div>
+          </div>
+          <div class="channel-panel" data-channel-pane="audit">
+            <h3>Audit View</h3>
+            <div id="subAudit" class="channel-log"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section footer-wrap">
+      <h2>Start Here If You Want To Extend It</h2>
+      <div class="footer-grid">
+        <article class="footer-card">
+          <h3>Add a new step type</h3>
+          <p>Extend the builder executor in <code>apps/api/src/index.js</code>, then add smoke coverage and docs.</p>
+        </article>
+        <article class="footer-card">
+          <h3>Keep state inside the workflow</h3>
+          <p>Prefer writing outputs into workflow variables, shared docs, or references rather than hiding them in UI-only state.</p>
+        </article>
+        <article class="footer-card">
+          <h3>Design projections, not copies</h3>
+          <p>When different audiences need different payloads, add a projection strategy instead of forking the workflow model.</p>
+        </article>
+        <article class="footer-card">
+          <h3>Validate after every runtime change</h3>
+          <p>Run the smoke suite and inspect the docs-site demos so runtime changes stay observable and safe.</p>
+        </article>
+      </div>
+    </section>
+  </div>
   <script>
     const API = 'http://localhost:3000';
-    let lastCompressed = [];
+    let channelWorkflowId = null;
+    let rawES;
+    let customerES;
+    let opsES;
+    let auditES;
+
+    async function fetchJson(url, options = {}) {
+      const response = await fetch(url, options);
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(text || `Request failed with ${response.status}`);
+      }
+      if (!response.ok) {
+        throw new Error(data.error || `Request failed with ${response.status}`);
+      }
+      return data;
+    }
+
+    function setChannelStatus(messages = [], tone = 'info') {
+      const host = document.getElementById('channelStatus');
+      host.innerHTML = messages.map((message) => `<span class="status-pill${tone === 'error' ? ' error' : tone === 'ready' ? ' ready' : ''}">${message}</span>`).join('');
+    }
+
+    function clearChannelLogs() {
+      ['subRaw', 'subCustomer', 'subOps', 'subAudit'].forEach((id) => {
+        document.getElementById(id).textContent = '';
+      });
+    }
+
+    function appendChannelEvent(targetId, label, payload) {
+      const host = document.getElementById(targetId);
+      const stamp = new Date().toLocaleTimeString();
+      host.textContent += `[${stamp}] ${label}\n${JSON.stringify(payload, null, 2)}\n\n`;
+      host.scrollTop = host.scrollHeight;
+    }
+
+    function applyChannelPaneMode() {
+      const mode = document.getElementById('channelPaneMode').value;
+      document.querySelectorAll('[data-channel-pane]').forEach((panel) => {
+        panel.classList.toggle('hidden', mode !== 'all' && panel.dataset.channelPane !== mode);
+      });
+    }
+
+    function closeChannelSubscribers() {
+      [rawES, customerES, opsES, auditES].forEach((stream) => stream && stream.close());
+    }
+
+    async function refreshChannelSnapshot() {
+      if (!channelWorkflowId) {
+        document.getElementById('channelMeta').textContent = 'Bootstrap the channel demo to load workflow state.';
+        return;
+      }
+
+      const snapshot = await fetchJson(`${API}/api/channel-demo/${channelWorkflowId}`);
+      const projections = snapshot.projections || {};
+      document.getElementById('channelMeta').textContent = JSON.stringify(snapshot, null, 2);
+      setChannelStatus([
+        `workflow ${channelWorkflowId.slice(0, 8)}`,
+        `messages ${(snapshot.messages || []).length}`,
+        `customer ${(projections.customer || []).length}`,
+        `ops ${(projections.ops || []).length}`,
+        `audit ${(projections.audit || []).length}`
+      ], 'ready');
+    }
+
+    function attachChannelSubscribers(workflowId) {
+      closeChannelSubscribers();
+      clearChannelLogs();
+      setChannelStatus(['connecting raw', 'connecting customer', 'connecting ops', 'connecting audit']);
+
+      rawES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=raw`);
+      customerES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=customer`);
+      opsES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
+      auditES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=audit`);
+
+      rawES.onopen = () => setChannelStatus(['raw connected', 'customer connecting', 'ops connecting', 'audit connecting']);
+      customerES.onopen = () => setChannelStatus(['raw connected', 'customer connected', 'ops connecting', 'audit connecting']);
+      opsES.onopen = () => setChannelStatus(['raw connected', 'customer connected', 'ops connected', 'audit connecting']);
+      auditES.onopen = () => setChannelStatus(['raw connected', 'customer connected', 'ops connected', 'audit connected'], 'ready');
+
+      rawES.onmessage = (event) => appendChannelEvent('subRaw', 'raw', JSON.parse(event.data));
+      customerES.onmessage = (event) => appendChannelEvent('subCustomer', 'customer', JSON.parse(event.data));
+      opsES.onmessage = (event) => appendChannelEvent('subOps', 'ops', JSON.parse(event.data));
+      auditES.onmessage = (event) => appendChannelEvent('subAudit', 'audit', JSON.parse(event.data));
+
+      [rawES, customerES, opsES, auditES].forEach((stream) => {
+        stream.onerror = () => setChannelStatus(['stream error'], 'error');
+      });
+    }
 
     async function loadSubs() {
       try {
-        const res = await fetch(`${API}/api/subscriptions/types`);
-        const data = await res.json();
-        document.getElementById('subs').innerHTML = `<ul>${data.types.map(t => `<li><strong>${t.type}</strong>: ${t.description}</li>`).join('')}</ul><p><strong>Event types:</strong> ${data.eventTypes.join(', ')}</p>`;
-      } catch (e) {
-        document.getElementById('subs').innerHTML = `<p style="color:red;">Error loading subscription types: ${e.message}</p>`;
+        const data = await fetchJson(`${API}/api/subscriptions/types`);
+        document.getElementById('subs-anchor').innerHTML = `<div class="component-grid">${data.types.map((item) => `
+          <article class="component-card">
+            <h3>${item.type}</h3>
+            <p>${item.description}</p>
+          </article>
+        `).join('')}</div><p class="subtle" style="margin-top:14px;">Event types: ${data.eventTypes.join(', ')}</p>`;
+      } catch (error) {
+        document.getElementById('subs-anchor').innerHTML = `<p class="subtle" style="color:#8b281f;">Error loading subscription types: ${error.message}</p>`;
       }
     }
 
     async function loadDecisions() {
       try {
-        const res = await fetch(`${API}/api/decisions`);
-        const data = await res.json();
-        document.getElementById('decisions').innerHTML = data.decisions.map(d => `<details><summary>${d.name}</summary><pre class="mono">${d.content.replace(/[<&]/g, s => s === '<' ? '&lt;' : '&amp;')}</pre></details>`).join('');
-      } catch (e) {
-        document.getElementById('decisions').innerHTML = `<p style="color:red;">Error loading decisions: ${e.message}</p>`;
+        const data = await fetchJson(`${API}/api/decisions`);
+        const html = data.decisions.map((decision) => {
+          const safe = decision.content.replace(/[<&]/g, (symbol) => symbol === '<' ? '&lt;' : '&amp;');
+          return `<details class="component-card"><summary style="cursor:pointer; font:700 16px/1.4 'Segoe UI', Arial, sans-serif;">${decision.name}</summary><pre style="margin-top:12px;">${safe}</pre></details>`;
+        }).join('');
+        document.getElementById('decisions-anchor').innerHTML = html || '<p class="subtle">No architecture decisions were returned.</p>';
+      } catch (error) {
+        document.getElementById('decisions-anchor').innerHTML = `<p class="subtle" style="color:#8b281f;">Error loading architecture decisions: ${error.message}</p>`;
       }
-    }
-
-    document.getElementById('encodeBtn').addEventListener('click', async () => {
-      try {
-        const text = document.getElementById('gridInput').value;
-        const res = await fetch(`${API}/api/grid/encode`, {
-          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ text })
-        });
-        const data = await res.json();
-        lastCompressed = data.compressed;
-        document.getElementById('gridOut').textContent = JSON.stringify(data, null, 2);
-      } catch (e) {
-        document.getElementById('gridOut').textContent = `Error: ${e.message}`;
-      }
-    });
-
-    document.getElementById('decodeBtn').addEventListener('click', async () => {
-      try {
-        const res = await fetch(`${API}/api/grid/decode`, {
-          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ compressed: lastCompressed })
-        });
-        const data = await res.json();
-        document.getElementById('gridOut').textContent += `\n\nDecoded:\n${JSON.stringify(data, null, 2)}`;
-      } catch (e) {
-        document.getElementById('gridOut').textContent += `\n\nError decoding: ${e.message}`;
-      }
-    });
-
-    async function pollBenchmark(id) {
-      let done = false;
-      while (!done) {
-        try {
-          const res = await fetch(`${API}/api/benchmarks/${id}`);
-          const data = await res.json();
-          document.getElementById('benchOut').textContent = JSON.stringify(data, null, 2);
-          if (data.status === 'completed' || data.status === 'failed') done = true;
-          else await new Promise(r => setTimeout(r, 2000));
-        } catch (e) {
-          document.getElementById('benchOut').textContent = `Error polling: ${e.message}`;
-        }
-      }
-    }
-
-    document.getElementById('benchBtn').addEventListener('click', async () => {
-      try {
-        const count = Number(document.getElementById('benchCount').value || 8);
-        const res = await fetch(`${API}/api/benchmarks/transaction`, {
-          method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ count })
-        });
-        const data = await res.json();
-        document.getElementById('benchOut').textContent = JSON.stringify(data, null, 2);
-        pollBenchmark(data.benchmarkId);
-      } catch (e) {
-        document.getElementById('benchOut').textContent = `Error: ${e.message}`;
-      }
-    });
-
-    let channelWorkflowId = null;
-    let rawES, customerES, opsES, auditES;
-
-    function closeChannelSubscribers() {
-      [rawES, customerES, opsES, auditES].forEach(es => es && es.close());
-    }
-
-    function attachChannelSubscribers(workflowId) {
-      closeChannelSubscribers();
-      rawES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=raw`);
-      customerES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=customer`);
-      opsES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
-      auditES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=audit`);
-      
-      rawES.onmessage = (ev) => { 
-        const box = document.getElementById('subRaw');
-        box.textContent = ev.data;
-        box.scrollTop = box.scrollHeight;
-      };
-      customerES.onmessage = (ev) => { 
-        const box = document.getElementById('subCustomer');
-        box.textContent = ev.data;
-        box.scrollTop = box.scrollHeight;
-      };
-      opsES.onmessage = (ev) => { 
-        const box = document.getElementById('subOps');
-        box.textContent = ev.data;
-        box.scrollTop = box.scrollHeight;
-      };
-      auditES.onmessage = (ev) => { 
-        const box = document.getElementById('subAudit');
-        box.textContent = ev.data;
-        box.scrollTop = box.scrollHeight;
-      };
-
-      [rawES, customerES, opsES, auditES].forEach(es => {
-        es.onerror = () => {
-          closeChannelSubscribers();
-        };
-      });
     }
 
     document.getElementById('channelBootstrapBtn').addEventListener('click', async () => {
       try {
-        const res = await fetch(`${API}/api/channel-demo/bootstrap`, { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify({ channelName: 'shared-grid-channel' }) });
-        const data = await res.json();
+        const channelName = document.getElementById('channelName').value.trim() || 'shared-grid-channel';
+        const data = await fetchJson(`${API}/api/channel-demo/bootstrap`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ channelName })
+        });
         channelWorkflowId = data.workflowId;
-        document.getElementById('channelMeta').textContent = JSON.stringify(data, null, 2);
         attachChannelSubscribers(channelWorkflowId);
-      } catch (e) {
-        document.getElementById('channelMeta').textContent = `Error: ${e.message}`;
+        await refreshChannelSnapshot();
+      } catch (error) {
+        document.getElementById('channelMeta').textContent = `Error: ${error.message}`;
+        setChannelStatus([`bootstrap failed: ${error.message}`], 'error');
       }
     });
 
     document.getElementById('channelPublishBtn').addEventListener('click', async () => {
       try {
-        if (!channelWorkflowId) return alert('Bootstrap the channel demo first');
+        if (!channelWorkflowId) {
+          alert('Bootstrap the channel demo first');
+          return;
+        }
         const body = document.getElementById('channelMsg').value;
         const audience = document.getElementById('channelAudience').value;
-        const res = await fetch(`${API}/api/channel-demo/${channelWorkflowId}/publish`, { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify({ senderId: 'docs-site', body, audience, tags: ['demo'] }) });
-        const data = await res.json();
-        document.getElementById('channelMeta').textContent = JSON.stringify(data, null, 2);
-      } catch (e) {
-        document.getElementById('channelMeta').textContent = `Error: ${e.message}`;
+        await fetchJson(`${API}/api/channel-demo/${channelWorkflowId}/publish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ senderId: 'docs-site', body, audience, tags: ['demo', audience] })
+        });
+        await refreshChannelSnapshot();
+      } catch (error) {
+        document.getElementById('channelMeta').textContent = `Error: ${error.message}`;
+        setChannelStatus([`publish failed: ${error.message}`], 'error');
       }
     });
 
+    document.getElementById('channelRefreshBtn').addEventListener('click', () => {
+      refreshChannelSnapshot().catch((error) => {
+        document.getElementById('channelMeta').textContent = `Error: ${error.message}`;
+        setChannelStatus([`refresh failed: ${error.message}`], 'error');
+      });
+    });
+
+    document.getElementById('channelPaneMode').addEventListener('change', applyChannelPaneMode);
     window.addEventListener('beforeunload', closeChannelSubscribers);
 
+    applyChannelPaneMode();
     loadSubs();
     loadDecisions();
   </script>

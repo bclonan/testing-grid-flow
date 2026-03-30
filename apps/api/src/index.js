@@ -46,8 +46,22 @@ const asyncHandler = (fn) => (req, res, next) => {
 
 function projectForView(view, payload) {
   if (!payload) return payload;
-  if (view === 'customer') return { workflowId: payload.workflowId, summary: payload.summary, status: payload.status, message: payload.message?.body || payload.customerMessage || payload.summary };
-  if (view === 'ops') return { workflowId: payload.workflowId, summary: payload.summary, status: payload.status, detail: payload.message || payload.eventPayload || payload };
+  if (view === 'customer') {
+    return {
+      workflowId: payload.workflowId,
+      summary: payload.summary || (payload.mode === 'created' ? 'Channel ready' : undefined),
+      status: payload.status || (payload.mode === 'created' ? 'ready' : undefined),
+      message: payload.message?.body || payload.customerMessage || payload.summary || (payload.mode === 'created' ? `Channel ${payload.channelName || payload.workflowId} is ready` : undefined)
+    };
+  }
+  if (view === 'ops') {
+    return {
+      workflowId: payload.workflowId,
+      summary: payload.summary || (payload.mode === 'created' ? 'Channel demo created' : undefined),
+      status: payload.status || (payload.mode === 'created' ? 'ready' : undefined),
+      detail: payload.message || payload.eventPayload || payload
+    };
+  }
   if (view === 'audit') return { workflowId: payload.workflowId, type: payload.type || payload.eventType || 'event', payload };
   return payload;
 }

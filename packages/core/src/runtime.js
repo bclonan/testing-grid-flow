@@ -344,7 +344,14 @@ export class RuntimeStore {
         [headId, workflowId, senderId, WORKFLOW_STATUS.PROCESSING, 'Channel demo created', hashJson(context)]
       );
       await this._insertArtifact(client, workflowId, 'channel.summary', 1, { workflowId, channelName, projections: context.projections });
-      await this._insertEvent(client, workflowId, EVENT_TYPES.CHANNEL_MESSAGE, { workflowId, channelName, mode: 'created' });
+      await this._insertEvent(client, workflowId, EVENT_TYPES.CHANNEL_MESSAGE, {
+        workflowId,
+        channelName,
+        mode: 'created',
+        status: 'ready',
+        summary: 'Channel demo created',
+        customerMessage: `Channel ${channelName} is ready`
+      });
       return { workflowId, headId, channelName };
     });
   }
