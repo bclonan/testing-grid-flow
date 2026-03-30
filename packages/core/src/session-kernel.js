@@ -415,25 +415,88 @@ export class SessionKernelRuntime {
 
   resolveIntentSurfaceFromContext({ workflow, context, participant, participants }) {
     const sessionType = context.kernel?.sessionType;
+    const projectionVersion = workflow.current_head_id;
+    const stateHash = hashJson(context || {});
     const intents = this.intentRegistry
       .listForSessionType(sessionType)
-      .filter((handler) => handler.isAvailable({ workflow, context, observer: participant, participants }))
-      .map((handler) => (typeof handler.describe === 'function'
-        ? handler.describe({ workflow, context, observer: participant, participants })
-        : {
-            intentKey: handler.key,
-            label: handler.label,
-            description: handler.description,
-            requiredInputs: handler.requiredInputs || [],
-            allowedActorTypes: handler.allowedRoles || [],
-            transitionTarget: handler.transitionTarget || null,
-            visibilityRules: { observerRole: participant.role }
-          }));
+      .filter((handler) => !Array.isArray(handler.allowedRoles) || handler.allowedRoles.includes(participant.role))
+      .map((handler) => {
+        const enabled = handler.isAvailable({ workflow, context, observer: participant, participants });
+        const described = typeof handler.describe === 'function'
+          ? handler.describe({ workflow, context, observer: participant, participants })
+          : {
+              intentKey: handler.key,
+              key: handler.key,
+              label: handler.label,
+              description: handler.description,
+              category: handler.category || 'session',
+              requiredInputs: handler.requiredInputs || [],
+              defaults: handler.defaults || {},
+              allowedActorTypes: handler.allowedRoles || [],
+              transitionTarget: handler.transitionTarget || null,
+              visibilityRules: { observerRole: participant.role }
+            };
+        return {
+          ...described,
+          key: described.key || described.intentKey || handler.key,
+          intentKey: described.intentKey || described.key || handler.key,
+          category: described.category || handler.category || 'session',
+          requiredInputs: described.requiredInputs || handler.requiredInputs || [],
+          defaults: described.defaults || handler.defaults || {},
+          allowedActorTypes: described.allowedActorTypes || handler.allowedRoles || [],
+          visibilityRules: described.visibilityRules || { observerRole: participant.role },
+          enabled,
+          disabled: !enabled,
+          disableReason: enabled ? null : (typeof handler.getDisableReason === 'function'
+            ? handler.getDisableReason({ workflow, context, observer: participant, participants })
+            : `Intent ${handler.key} is not valid for the current session state.`),
+          execution: {
+            method: 'POST',
+            href: `/api/workflows/${workflow.id}/intents/${encodeURIComponent(handler.key)}`,
+            handler: handler.key,
+            observerId: participant.observer_id,
+            observerRole: participant.role
+          },
+          delegatedExecution: {
+            eligible: true,
+            mode: 'background_worker',
+            queue: 'intents',
+            transport: 'intent_queue'
+          },
+          expectedResult: {
+            type: 'session.transition',
+            transitionTarget: described.transitionTarget || handler.transitionTarget || null
+          },
+          projectionVersion,
+          stateHash
+        };
+      });
     return {
       sessionId: workflow.id,
+      workflowId: workflow.id,
+      workflowType: workflow.type,
+      observer: {
+        observerId: participant.observer_id,
+        role: participant.role,
+        displayName: participant.display_name,
+        policy: participant.policy_json || {}
+      },
       observerId: participant.observer_id,
       role: participant.role,
       revision: workflow.current_head_id,
+      projectionVersion,
+      stateHash,
+      surfaceHash: hashJson({
+        workflowId: workflow.id,
+        observerId: participant.observer_id,
+        revision: workflow.current_head_id,
+        intents: intents.map((intent) => ({
+          key: intent.key,
+          enabled: intent.enabled,
+          disableReason: intent.disableReason
+        }))
+      }),
+      generatedAt: currentIso(),
       intents
     };
   }
@@ -474,8 +537,9 @@ export class SessionKernelRuntime {
     await this.ensureSchema();
     const ctx = await this.getObserverContext(sessionId, observerId);
     const surface = this.resolveIntentSurfaceFromContext(ctx);
-    const allowed = surface.intents.find((intent) => intent.intentKey === intentKey);
+    const allowed = surface.intents.find((intent) => intent.intentKey === intentKey || intent.key === intentKey);
     if (!allowed) throw new Error(`Intent ${intentKey} is not currently valid for observer ${observerId}`);
+    if (!allowed.enabled) throw new Error(allowed.disableReason || `Intent ${intentKey} is disabled`);
     const handler = this.intentRegistry.get(intentKey);
     if (!handler) throw new Error(`Unknown session intent ${intentKey}`);
     const intentId = await this.runtime.createIntent({

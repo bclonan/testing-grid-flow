@@ -67,6 +67,49 @@ async function main() {
     const w = await fetch(`${API}/api/workflows/${tx.workflowId}`).then(r => r.json());
     if (!w) throw new Error('workflow missing');
 
+    console.log('5b. deterministic launch affordances');
+    const reviewTx = await fetch(`${API}/api/transactions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountId: accounts[0].id, amount: 25, merchant: 'review-case', scenario: 'low_credit' })
+    }).then(r => r.json());
+    const reviewWorkflow = await waitFor(async () => {
+        const workflow = await fetch(`${API}/api/workflows/${reviewTx.workflowId}`).then(r => r.json());
+        return workflow.status === 'needs_review' ? workflow : null;
+    }, { label: 'needs_review workflow' });
+    const customerLaunch = await fetch(`${API}/api/workflows/${reviewWorkflow.id}/affordances?observerId=customer-ui&observerRole=customer`).then(r => r.json());
+    const opsLaunch = await fetch(`${API}/api/workflows/${reviewWorkflow.id}/affordances?observerId=ops-ui&observerRole=ops&includeHistory=true`).then(r => r.json());
+    if (!Array.isArray(customerLaunch.intentSurface.intents) || customerLaunch.intentSurface.intents.length !== 0) throw new Error('customer launch surface should not expose ops review intents');
+    if (!opsLaunch.intentSurface.intents.some((intent) => intent.intentKey === 'review.add_note')) throw new Error('ops launch add_note intent missing');
+    if (!opsLaunch.intentSurface.intents.some((intent) => intent.intentKey === 'review.override_approve')) throw new Error('ops launch approve intent missing');
+    const addNote = await fetch(`${API}/api/workflows/${reviewWorkflow.id}/intents/review.add_note`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            observerId: 'ops-ui',
+            observerRole: 'ops',
+            senderId: 'ops-ui',
+            inputs: { message: 'Review note from deterministic surface' }
+        })
+    }).then(r => r.json());
+    if (!addNote.intentId) throw new Error('launch add_note intent not queued');
+    const approveLaunch = await fetch(`${API}/api/workflows/${reviewWorkflow.id}/intents/review.override_approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            observerId: 'ops-ui',
+            observerRole: 'ops',
+            senderId: 'ops-ui',
+            inputs: { reason: 'Approved from launch affordance smoke test' }
+        })
+    }).then(r => r.json());
+    if (!approveLaunch.intentId) throw new Error('launch approve intent not queued');
+    const approvedLaunch = await waitFor(async () => {
+        const workflow = await fetch(`${API}/api/workflows/${reviewWorkflow.id}`).then(r => r.json());
+        return workflow.status === 'approved' ? workflow : null;
+    }, { label: 'approved launch workflow' });
+    if (approvedLaunch.context_json?.approval?.status !== 'approved') throw new Error('launch approval did not commit canonical approval state');
+
     console.log('6. builder templates');
     const templates = await fetch(`${API}/api/builder/templates`).then(r => r.json());
     console.log(' templates count', templates.templates.length);
@@ -337,12 +380,13 @@ async function main() {
     const participants = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/participants`).then((r) => r.json());
     if (!Array.isArray(participants.participants) || participants.participants.length < 2) throw new Error('session participants missing');
 
-    const customerSnapshot1 = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=customer-1`).then((r) => r.json());
-    const opsSnapshot1 = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=ops-1`).then((r) => r.json());
+    const customerSnapshot1 = await fetch(`${API}/api/workflows/${sessionId}/affordances?observerId=customer-1&includeHistory=true`).then((r) => r.json());
+    const opsSnapshot1 = await fetch(`${API}/api/workflows/${sessionId}/affordances?observerId=ops-1&includeHistory=true`).then((r) => r.json());
     if (customerSnapshot1.projection.screen.id !== 'customer-request') throw new Error('customer screen incorrect');
     if (opsSnapshot1.projection.screen.id !== 'ops-review') throw new Error('ops screen incorrect');
     if (customerSnapshot1.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.request_info')) throw new Error('customer should not receive ops request_info');
     if (!opsSnapshot1.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.request_info')) throw new Error('ops request_info intent missing');
+    if (!opsSnapshot1.intentSurface.intents[0]?.execution?.href) throw new Error('session affordance execution contract missing');
 
     console.log('24. session kernel - ops requests more info');
     const requestInfo = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/intents/session.approval.request_info`, {

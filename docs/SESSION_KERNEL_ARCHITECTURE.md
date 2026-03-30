@@ -263,6 +263,28 @@ Each descriptor includes:
 - `transitionTarget`
 - `visibilityRules`
 
+## Deterministic Intent Surface Plugin System
+
+The session kernel now participates in the broader deterministic intent surface layer used across the repo.
+
+The launch system should consume backend-derived intent surfaces the same way a client consumes hypermedia controls, except the controls are observer-relative, policy-shaped, and state-deterministic.
+
+For session workflows that means:
+
+- the same approval-session plugin still owns the truth for next-valid actions
+- the generic workflow affordance endpoint can project those actions without a session-specific frontend
+- the same execution contract shape is used by both the session demo and production launch views
+
+Per observer, the contract includes:
+
+- observer identity and role
+- projection version and state hash
+- deterministic intent descriptors
+- input contracts
+- visibility and enablement rules
+- execution route references
+- delegated execution metadata
+
 ## Replay And Rebuild
 
 The runtime stores enough durable data to rebuild progression reliably:

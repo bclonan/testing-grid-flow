@@ -5,7 +5,7 @@ import { v4 as uuid } from 'uuid';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RuntimeStore, SessionKernelRuntime, getPool, hashJson } from '@runtime-grid/core';
+import { DeterministicIntentSurfaceRuntime, RuntimeStore, SessionKernelRuntime, getPool, hashJson } from '@runtime-grid/core';
 import { GridEngine } from '@runtime-grid/grid-engine';
 import { EVENT_TYPES, INTENT_TYPES, SUBSCRIPTION_DESCRIPTIONS, SUBSCRIPTION_TYPES, WORKFLOW_STATUS } from '@runtime-grid/contracts';
 import { runTransactionBenchmark } from '@runtime-grid/benchmark-kit';
@@ -14,6 +14,7 @@ import { buildSessionKernelRouter } from './session-kernel-routes.js';
 const app = express();
 const runtime = new RuntimeStore();
 const sessionKernel = new SessionKernelRuntime(runtime);
+const intentSurfaces = new DeterministicIntentSurfaceRuntime(runtime, { sessionKernel });
 const grid = new GridEngine();
 const port = Number(process.env.PORT || 3000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -162,9 +163,10 @@ app.get('/', (_req, res) => {
     customerUrl: 'http://localhost:3001',
     bankOpsUrl: 'http://localhost:3002',
     healthUrl: '/health',
-    summary: 'Intent-driven workflow runtime with scoped workflow views, background orchestration, and block-based builder support.',
+    summary: 'Intent-driven workflow runtime with deterministic intent surfaces, scoped workflow views, background orchestration, and block-based builder support.',
     keyEndpoints: [
       '/api/workflows',
+      '/api/workflows/:id/affordances',
       '/api/builder/templates',
       '/api/builder/block-catalog',
       '/api/channel-demo/bootstrap',
@@ -207,6 +209,63 @@ app.get('/api/workflows/:id/observer', asyncHandler(async (req, res) => {
   const snapshot = await runtime.getWorkflowObserverSnapshot(id);
   if (!snapshot) return res.status(404).json({ error: 'Not found' });
   res.json(snapshot);
+}));
+
+app.get('/api/workflows/:id/projection', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+  const projection = await intentSurfaces.getProjection({
+    workflowId: id,
+    observerId: String(req.query.observerId || ''),
+    observerRole: String(req.query.observerRole || '')
+  });
+  res.json(projection);
+}));
+
+app.get('/api/workflows/:id/intent-surface', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+  const intentSurface = await intentSurfaces.getIntentSurface({
+    workflowId: id,
+    observerId: String(req.query.observerId || ''),
+    observerRole: String(req.query.observerRole || '')
+  });
+  res.json(intentSurface);
+}));
+
+app.get('/api/workflows/:id/affordances', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+  const payload = await intentSurfaces.getCombined({
+    workflowId: id,
+    observerId: String(req.query.observerId || ''),
+    observerRole: String(req.query.observerRole || ''),
+    includeHistory: ['1', 'true', 'yes'].includes(String(req.query.includeHistory || '').toLowerCase())
+  });
+  res.json(payload);
+}));
+
+app.post('/api/workflows/:id/intents/:intentKey', asyncHandler(async (req, res) => {
+  const { id, intentKey } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+  const result = await intentSurfaces.executeIntent({
+    workflowId: id,
+    observerId: String(req.body.observerId || ''),
+    observerRole: String(req.body.observerRole || ''),
+    intentKey,
+    inputs: req.body.inputs || {},
+    senderId: req.body.senderId || null,
+    idempotencyKey: req.body.idempotencyKey || null
+  });
+  res.status(202).json(result);
 }));
 
 app.get('/api/workflows/:id/overlays', asyncHandler(async (req, res) => {

@@ -900,6 +900,26 @@ switch (intent.type):
 7. Keep observer-relative security logic deterministic and versioned.
 8. Store enough metadata to rebuild any projection exactly.
 
+## Deterministic Intent Surface Plugin System
+
+Runtime Grid now exposes a deterministic hypermedia-style affordance layer on top of workflow and session state.
+
+It behaves like HATEOAS for orchestrated work, but the controls are:
+
+- observer-relative
+- policy-shaped
+- state-deterministic
+- produced by pluggable intent packs
+
+The core contract is delivered through:
+
+- `GET /api/workflows/:id/projection`
+- `GET /api/workflows/:id/intent-surface`
+- `GET /api/workflows/:id/affordances`
+- `POST /api/workflows/:id/intents/:intentKey`
+
+This keeps frontend launch surfaces thinner because the backend ships the next-valid controls, required inputs, disable reasons, and execution routes.
+
 ## 18. Related Implementation Files
 
 - [`packages/core/src/runtime.js`](../packages/core/src/runtime.js)

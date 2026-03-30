@@ -2,6 +2,25 @@
 
 ## 2026-03-30
 
+### Deterministic intent surface plugin system pass
+
+- Added the new deterministic hypermedia intent layer as a first-class runtime capability in:
+  - `packages/core/src/intent-surface.js`
+  - enriched session-kernel descriptors in `packages/core/src/session-kernel.js`
+  - enriched approval-session plugin descriptors in `packages/core/src/session-kernel-approval.js`
+- Added generic backend endpoints for workflow projection, workflow intent surfaces, combined affordance payloads, and generic intent execution
+- Kept the session-kernel approval plugin as the demo plugin proving observer-relative affordances from the same session
+- Added a production transaction-approval intent pack so launch and ops flows can consume the same backend-derived affordance model immediately
+- Added a shared frontend helper at `apps/docs-site/public/intent-surface-ui.js`
+- Integrated backend-derived affordances into:
+  - `apps/docs-site/public/session-kernel.html`
+  - `apps/bank-ops-web/public/index.html`
+  - `apps/docs-site/public/workflows.html`
+- Expanded smoke coverage to verify:
+  - observer-relative differences through the generic affordance endpoint
+  - production launch affordances for low-credit transaction review
+  - canonical runtime transitions still execute through queued intents
+
 ### Session kernel runtime pass
 
 - Added the new observer-relative tunnel runtime / session kernel architecture:

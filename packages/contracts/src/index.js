@@ -55,6 +55,15 @@ export const INTENT_TYPES = {
   CODEBASE_INGEST: 'codebase.ingest'
 };
 
+export const INTENT_CATEGORIES = {
+  REVIEW: 'review',
+  DECISION: 'decision',
+  COMMUNICATION: 'communication',
+  LIFECYCLE: 'lifecycle',
+  SESSION: 'session',
+  SYSTEM: 'system'
+};
+
 export const EVENT_TYPES = {
   HEAD_UPDATED: 'head.updated',
   ARTIFACT_UPDATED: 'artifact.updated',

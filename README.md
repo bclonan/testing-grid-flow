@@ -7,6 +7,7 @@ Runtime Grid is a local, event-sourced workflow sandbox with:
 - A docs/demo site with the AI Task Bot on `3003`
 - A workflow builder UI on `3004`
 - A background worker for intents and schedules
+- A deterministic intent-surface layer so frontends can render backend-derived next-valid actions instead of hardcoding workflow branching
 
 The intended mental model is:
 

@@ -50,6 +50,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 - Reusable builder blocks for prompt, provider prompt, DB test/read/execute, API calls, GitHub calls, Google Docs calls, web search, file read/write, JSON write, context merge, structured output shaping, artifact emission, delay, parallel groups, and scoped session records.
 - A worker-driven orchestrator that executes `chain.run` intents and records events, context updates, timeline entries, output artifacts, and scoped projections.
 - A session-kernel runtime for closed shared sessions with observer-relative projections, observer-relative intent surfaces, receipts, checkpoints, and replay-oriented history.
+- A deterministic intent-surface plugin system for both session-kernel flows and transaction launch flows, with shared backend-derived affordance contracts.
 - Scoped workflow views for raw, customer, ops, and audit subscribers.
 - A session-kernel demo at `http://localhost:3003/session-kernel.html`.
 - Observer snapshot support at `GET /api/workflows/:id/observer` for inspecting workflow state, intents, claims, events, context, shared docs, references, and session records.

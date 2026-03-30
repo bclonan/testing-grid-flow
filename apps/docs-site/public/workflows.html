@@ -296,6 +296,14 @@
     .nav-back a:hover {
       text-decoration: underline;
     }
+    .hint { color:#94a3b8; font-size:12px; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+    .badge { display:inline-block; padding:4px 8px; border-radius:999px; background:#334155; color:#e2e8f0; font-size:12px; }
+    .actions { display:grid; gap:12px; margin-top:12px; }
+    .action-card { border:1px solid #334155; border-radius:12px; padding:12px; background:#0f172a; }
+    .action-card button[disabled] { opacity:.6; cursor:not-allowed; }
+    .status { border-left:4px solid #16a34a; }
+    .banner { border-left:4px solid #d97706; }
   </style>
 </head>
 <body>
@@ -383,8 +391,10 @@
     </div>
   </div>
 
+  <script src="/intent-surface-ui.js"></script>
   <script>
     const API_BASE = 'http://localhost:3000';
+    const OPS_OBSERVER = { observerId: 'launch-dashboard', observerRole: 'ops' };
     let allWorkflows = [];
     let autoRefreshInterval;
 
@@ -562,31 +572,62 @@
 
     async function viewDetails(workflowId) {
       try {
-        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}`);
+        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}/affordances?observerId=${OPS_OBSERVER.observerId}&observerRole=${OPS_OBSERVER.observerRole}&includeHistory=true`);
         if (!response.ok) throw new Error('Failed to fetch details');
-        const workflow = await response.json();
+        const payload = await response.json();
 
-        document.getElementById('detailsTitle').textContent = `Details: ${workflow.summary || 'Untitled'}`;
+        document.getElementById('detailsTitle').textContent = `Details: ${payload.projection?.summary?.title || 'Untitled'}`;
         document.getElementById('detailsContent').innerHTML = `
           <div>
             <div class="form-group">
               <label>Workflow ID</label>
-              <input type="text" value="${workflow.id}" readonly />
+              <input type="text" value="${payload.workflowId}" readonly />
             </div>
             <div class="form-group">
               <label>Status</label>
-              <input type="text" value="${workflow.status}" readonly />
+              <input type="text" value="${payload.projection?.summary?.status || 'unknown'}" readonly />
             </div>
             <div class="form-group">
-              <label>Summary</label>
-              <textarea readonly>${JSON.stringify(workflow, null, 2)}</textarea>
+              <label>Deterministic Intent Surface</label>
+              <div id="detailsAffordances"></div>
             </div>
           </div>
         `;
+        RuntimeIntentSurfaceUI.renderAffordancePanel(document.getElementById('detailsAffordances'), payload, {
+          executeHandlerName: 'executeWorkflowIntent',
+          actionsTitle: 'Action Tray'
+        });
         document.getElementById('detailsModal').classList.add('active');
       } catch (error) {
         showError(`Error: ${error.message}`);
       }
+    }
+
+    async function executeWorkflowIntent(observerId, intentKey, formId) {
+      try {
+        const workflowId = document.querySelector('#detailsContent input[readonly]')?.value;
+        if (!workflowId) throw new Error('No workflow selected');
+        const inputs = RuntimeIntentSurfaceUI.collectIntentInputs(document.getElementById('detailsContent'), formId);
+        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}/intents/${intentKey}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            observerId,
+            observerRole: OPS_OBSERVER.observerRole,
+            senderId: OPS_OBSERVER.observerId,
+            inputs
+          })
+        });
+        if (!response.ok) throw new Error('Failed to execute intent');
+        showError('âœ“ Workflow intent queued');
+        setTimeout(loadWorkflows, 500);
+      } catch (error) {
+        showError(`Error: ${error.message}`);
+      }
+    }
+
+    function openLaunchControls(workflowId) {
+      return viewDetails(workflowId);
     }
 
     async function viewTimeline(workflowId) {

@@ -33,3 +33,14 @@ Implement this project as an observer-relative tunnel runtime with a session ker
 4. Implement
 5. Run tests/build
 6. Summarize files changed and decisions
+
+## Deterministic intent surface enhancement
+
+Add a deterministic hypermedia intent layer to the runtime.
+
+Rules:
+- backend ships next-valid intents per observer/session
+- frontend renders server-derived affordances where practical
+- implement one demo plugin proving the pattern
+- integrate the same pattern into the real production launch flow
+- new intent packs must be pluggable without rewriting core runtime

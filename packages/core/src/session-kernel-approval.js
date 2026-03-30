@@ -146,9 +146,12 @@ function validateRequiredText(inputs, key, label) {
 function baseDescriptor(handler, observer) {
   return {
     intentKey: handler.key,
+    key: handler.key,
     label: handler.label,
     description: handler.description,
+    category: handler.category || 'session',
     requiredInputs: handler.requiredInputs || [],
+    defaults: handler.defaults || {},
     allowedActorTypes: handler.allowedRoles || [],
     transitionTarget: handler.transitionTarget || null,
     visibilityRules: {
@@ -164,14 +167,19 @@ const approvalIntentHandlers = [
     sessionTypes: ['approval_session'],
     label: 'Request Information',
     description: 'Ask the customer for clarification or additional information.',
+    category: 'communication',
     allowedRoles: ['ops'],
     requiredInputs: [
       { key: 'question', label: 'Question', type: 'textarea', required: true },
       { key: 'internalNote', label: 'Internal note', type: 'textarea', required: false }
     ],
+    defaults: { question: '', internalNote: '' },
     transitionTarget: 'waiting_for_customer',
     isAvailable({ context, observer }) {
       return observer.role === 'ops' && ['submitted', 'info_provided'].includes(context.kernel.status);
+    },
+    getDisableReason() {
+      return 'Only available while ops is actively reviewing a submitted or updated request.';
     },
     describe(args) {
       return baseDescriptor(this, args.observer);
@@ -206,13 +214,18 @@ const approvalIntentHandlers = [
     sessionTypes: ['approval_session'],
     label: 'Provide Information',
     description: 'Reply to the current information request.',
+    category: 'communication',
     allowedRoles: ['customer'],
     requiredInputs: [
       { key: 'response', label: 'Response', type: 'textarea', required: true }
     ],
+    defaults: { response: '' },
     transitionTarget: 'info_provided',
     isAvailable({ context, observer }) {
       return observer.role === 'customer' && context.kernel.status === 'waiting_for_customer';
+    },
+    getDisableReason() {
+      return 'The customer can only respond when ops has explicitly requested more information.';
     },
     describe(args) {
       return baseDescriptor(this, args.observer);
@@ -244,13 +257,18 @@ const approvalIntentHandlers = [
     sessionTypes: ['approval_session'],
     label: 'Approve Request',
     description: 'Approve and close the request.',
+    category: 'decision',
     allowedRoles: ['ops'],
     requiredInputs: [
       { key: 'reason', label: 'Reason', type: 'textarea', required: false }
     ],
+    defaults: { reason: '' },
     transitionTarget: 'approved',
     isAvailable({ context, observer }) {
       return observer.role === 'ops' && ['submitted', 'info_provided'].includes(context.kernel.status);
+    },
+    getDisableReason() {
+      return 'Approval is only available while ops is reviewing a submitted request or a fresh customer response.';
     },
     describe(args) {
       return baseDescriptor(this, args.observer);
@@ -284,13 +302,18 @@ const approvalIntentHandlers = [
     sessionTypes: ['approval_session'],
     label: 'Reject Request',
     description: 'Reject and close the request.',
+    category: 'decision',
     allowedRoles: ['ops'],
     requiredInputs: [
       { key: 'reason', label: 'Reason', type: 'textarea', required: true }
     ],
+    defaults: { reason: '' },
     transitionTarget: 'rejected',
     isAvailable({ context, observer }) {
       return observer.role === 'ops' && ['submitted', 'info_provided'].includes(context.kernel.status);
+    },
+    getDisableReason() {
+      return 'Rejection is only available while ops is reviewing a submitted request or a fresh customer response.';
     },
     describe(args) {
       return baseDescriptor(this, args.observer);
@@ -325,11 +348,16 @@ const approvalIntentHandlers = [
     sessionTypes: ['approval_session'],
     label: 'Close Session',
     description: 'Close the session after a terminal decision.',
+    category: 'lifecycle',
     allowedRoles: ['ops'],
     requiredInputs: [],
+    defaults: {},
     transitionTarget: 'closed',
     isAvailable({ context, observer }) {
       return observer.role === 'ops' && ['approved', 'rejected'].includes(context.kernel.status) && !context.metadata?.sessionClosedByOperator;
+    },
+    getDisableReason() {
+      return 'Close is only available after a final decision and before an operator has already marked the session closed.';
     },
     describe(args) {
       return baseDescriptor(this, args.observer);

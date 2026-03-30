@@ -116,6 +116,7 @@
     </div>
   </div>
 
+  <script src="/intent-surface-ui.js"></script>
   <script>
     const API = 'http://localhost:3000';
     const observers = [
@@ -145,56 +146,11 @@
       document.getElementById('statusBox').innerHTML = `<strong>${escapeHtml(currentSessionId || 'Session')}</strong><div class="${tone}">${escapeHtml(message)}</div>`;
     }
 
-    function renderBlock(block) {
-      if (block.type === 'status') {
-        return `<div class="card status"><strong>${escapeHtml(block.label)}</strong><div>${escapeHtml(block.value)}</div></div>`;
-      }
-      if (block.type === 'banner') {
-        return `<div class="card banner"><strong>${escapeHtml(block.label)}</strong><div>${escapeHtml(block.value)}</div></div>`;
-      }
-      if (block.type === 'fields') {
-        return `<div class="card"><strong>${escapeHtml(block.label)}</strong>${(block.fields || []).map((field) => `<div style="margin-top:8px;"><span class="hint">${escapeHtml(field.label)}</span><div>${escapeHtml(field.value)}</div></div>`).join('')}</div>`;
-      }
-      if (block.type === 'timeline') {
-        return `<div class="card"><strong>${escapeHtml(block.label)}</strong>${(block.entries || []).map((entry) => `<div class="timeline-entry"><div><strong>${escapeHtml(entry.actorRole || '')}</strong></div><div>${escapeHtml(entry.message || '')}</div><div class="hint">${escapeHtml(entry.createdAt || '')}</div></div>`).join('') || '<div class="hint">No entries yet.</div>'}</div>`;
-      }
-      return `<div class="card mono">${escapeHtml(JSON.stringify(block, null, 2))}</div>`;
-    }
-
-    function renderIntentCard(intent, observerId) {
-      const formId = `${observerId}-${intent.intentKey.replace(/[^a-z0-9]+/gi, '-')}`;
-      return `
-        <div class="action-card">
-          <h4>${escapeHtml(intent.label)}</h4>
-          <div class="hint">${escapeHtml(intent.description || '')}</div>
-          ${(intent.requiredInputs || []).map((input) => `
-            <div class="field">
-              <label for="${formId}-${escapeHtml(input.key)}">${escapeHtml(input.label)}</label>
-              <textarea id="${formId}-${escapeHtml(input.key)}" placeholder="${escapeHtml(input.label)}"></textarea>
-            </div>
-          `).join('')}
-          <button onclick="executeIntent('${escapeHtml(observerId)}','${escapeHtml(intent.intentKey)}','${escapeHtml(formId)}')">${escapeHtml(intent.label)}</button>
-        </div>
-      `;
-    }
-
-    function renderProjection(targetId, snapshot) {
-      const root = document.getElementById(targetId);
-      const projection = snapshot.projection;
-      root.innerHTML = `
-        <div class="badge-row">
-          <span class="badge">${escapeHtml(projection.summary.title)}</span>
-          <span class="badge">${escapeHtml(projection.summary.status)}</span>
-          <span class="badge">${escapeHtml(projection.observer.role)}</span>
-        </div>
-        ${(projection.screen.blocks || []).map(renderBlock).join('')}
-        <div class="actions">
-          <h4>Intent Surface</h4>
-          ${(snapshot.intentSurface.intents || []).length
-            ? snapshot.intentSurface.intents.map((intent) => renderIntentCard(intent, snapshot.observerId)).join('')
-            : '<div class="card"><div class="hint">No actions are currently valid for this observer.</div></div>'}
-        </div>
-      `;
+    function renderProjection(targetId, payload) {
+      RuntimeIntentSurfaceUI.renderAffordancePanel(document.getElementById(targetId), payload, {
+        executeHandlerName: 'executeIntent',
+        actionsTitle: 'Deterministic Intent Surface'
+      });
     }
 
     function renderHistory(history) {
@@ -219,8 +175,8 @@
 
     async function refreshObserver(observer) {
       if (!currentSessionId) return;
-      const snapshot = await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/observer?observerId=${observer.id}`);
-      renderProjection(observer.target, snapshot);
+      const payload = await fetchJson(`${API}/api/workflows/${currentSessionId}/affordances?observerId=${observer.id}&includeHistory=true`);
+      renderProjection(observer.target, payload);
     }
 
     async function refreshHistory() {
@@ -231,9 +187,8 @@
     function connectStream(observer) {
       if (observer.stream) observer.stream.close();
       observer.stream = new EventSource(`${API}/api/session-kernel/sessions/${currentSessionId}/stream?observerId=${observer.id}`);
-      observer.stream.addEventListener('session.refresh', async (event) => {
-        const data = JSON.parse(event.data);
-        renderProjection(observer.target, data.snapshot);
+      observer.stream.addEventListener('session.refresh', async () => {
+        await refreshObserver(observer);
         await refreshHistory();
       });
     }
@@ -275,15 +230,11 @@
       if (!currentSessionId) return;
       const observer = observers.find((item) => item.id === observerId);
       const panel = document.getElementById(observer.target);
-      const inputs = {};
-      panel.querySelectorAll(`[id^="${formId}-"]`).forEach((el) => {
-        const key = el.id.slice(`${formId}-`.length);
-        inputs[key] = el.value;
-      });
-      await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/intents/${intentKey}`, {
+      const inputs = RuntimeIntentSurfaceUI.collectIntentInputs(panel, formId);
+      await fetchJson(`${API}/api/workflows/${currentSessionId}/intents/${intentKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ observerId, inputs, senderId: observerId })
+        body: JSON.stringify({ observerId, observerRole: observer.role, inputs, senderId: observerId })
       });
       setStatus(`Queued ${intentKey} for ${observerId}.`, 'hint');
     };

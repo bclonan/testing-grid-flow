@@ -17,6 +17,17 @@
     .processing, .pending { background:#fde68a; }
     .mono { font-family: monospace; font-size:12px; }
     ul { padding-left:20px; }
+    .hint { color:#475569; font-size:12px; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+    .badge { display:inline-block; padding:4px 8px; border-radius:999px; background:#e2e8f0; font-size:12px; }
+    .actions { display:grid; gap:12px; margin-top:12px; }
+    .action-card { border:1px solid #cbd5e1; border-radius:12px; padding:12px; background:#f8fafc; }
+    .action-card button[disabled] { opacity:.6; cursor:not-allowed; }
+    .field { display:grid; gap:6px; margin-top:10px; }
+    .status { border-left:4px solid #16a34a; }
+    .banner { border-left:4px solid #d97706; }
+    .timeline-entry { padding:8px 0; border-bottom:1px solid #e2e8f0; }
+    .timeline-entry:last-child { border-bottom:none; }
   </style>
 </head>
 <body>
@@ -42,10 +53,13 @@
       <div id="detail"><p>Select a workflow.</p></div>
     </div>
   </div>
+  <script src="http://localhost:3003/intent-surface-ui.js"></script>
   <script>
     const API = 'http://localhost:3000';
+    const OPS_OBSERVER = { observerId: 'bank-ops-web', observerRole: 'ops' };
     let workflows = [];
     let selectedId = null;
+    let selectedAffordances = null;
 
     function money(cents) { return `$${(cents / 100).toFixed(2)}`; }
 
@@ -70,63 +84,38 @@
 
     async function loadDetail(id) {
       selectedId = id;
-      const res = await fetch(`${API}/api/workflows/${id}`);
-      const w = await res.json();
-      const c = w.context_json;
-      const notes = w.notes || [];
-      const history = w.history || [];
-      const schedules = w.schedules || [];
+      const res = await fetch(`${API}/api/workflows/${id}/affordances?observerId=${OPS_OBSERVER.observerId}&observerRole=${OPS_OBSERVER.observerRole}&includeHistory=true`);
+      const payload = await res.json();
+      selectedAffordances = payload;
+      const projection = payload.projection;
+      const history = payload.history || {};
       document.getElementById('detail').innerHTML = `
-        <div><span class="pill ${w.status}">${w.status}</span> <strong>${w.account_name}</strong> | ${c.merchant}</div>
-        <p>Amount: ${money(c.amountCents)} | Balance: ${money(w.balance_cents)} | Credit: ${w.credit_score}</p>
-        <p>Balance check: ${c.balanceCheck?.status || 'pending'} | Credit check: ${c.creditCheck?.status || 'pending'}</p>
-        <p>Customer message: ${c.customerMessage || '-'}</p>
-        <div class="mono">Workflow ${w.id}</div>
-        <h3>Add note</h3>
-        <textarea id="noteMsg" rows="3" placeholder="Manual review note..."></textarea>
-        <button onclick="addNote()">Add Note</button>
-        <h3>Manual actions</h3>
-        <input id="decisionReason" placeholder="Reason for manual decision" />
-        <button onclick="manualApprove()">Approve</button>
-        <button onclick="manualReject()">Reject</button>
+        <div id="intentSurfaceRoot"></div>
         <h3>Schedules</h3>
-        <ul>${schedules.map((s) => `<li>${s.type} -> ${s.target_intent_type} at ${s.run_at || 'n/a'} (${s.status})</li>`).join('') || '<li>No schedules</li>'}</ul>
-        <h3>Notes</h3>
-        <ul>${notes.map((n) => `<li><strong>${n.author_id}</strong>: ${n.message}</li>`).join('') || '<li>No notes</li>'}</ul>
+        <ul>${(history.schedules || []).map((s) => `<li>${s.type} -> ${s.target_intent_type} at ${s.run_at || 'n/a'} (${s.status})</li>`).join('') || '<li>No schedules</li>'}</ul>
         <h3>History</h3>
-        <ul>${history.map((h) => `<li>${h.status} | ${h.summary}</li>`).join('')}</ul>
+        <ul>${(history.heads || []).map((h) => `<li>${h.status} | ${h.summary}</li>`).join('') || '<li>No history</li>'}</ul>
       `;
-    }
-
-    async function addNote() {
-      const message = document.getElementById('noteMsg').value;
-      if (!message || !selectedId) return;
-      await fetch(`${API}/api/workflows/${selectedId}/notes`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ senderId: 'bank-ops-web', message })
+      RuntimeIntentSurfaceUI.renderAffordancePanel(document.getElementById('intentSurfaceRoot'), payload, {
+        executeHandlerName: 'executeWorkflowIntent',
+        actionsTitle: 'Launch Action Tray'
       });
-      document.getElementById('noteMsg').value = '';
     }
 
-    async function manualApprove() {
+    async function executeWorkflowIntent(observerId, intentKey, formId) {
       if (!selectedId) return;
-      const reason = document.getElementById('decisionReason').value;
-      await fetch(`${API}/api/workflows/${selectedId}/manual-approve`, {
+      const inputs = RuntimeIntentSurfaceUI.collectIntentInputs(document.getElementById('detail'), formId);
+      await fetch(`${API}/api/workflows/${selectedId}/intents/${intentKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ senderId: 'bank-ops-web', reason })
+        body: JSON.stringify({
+          observerId,
+          observerRole: OPS_OBSERVER.observerRole,
+          senderId: OPS_OBSERVER.observerId,
+          inputs
+        })
       });
-    }
-
-    async function manualReject() {
-      if (!selectedId) return;
-      const reason = document.getElementById('decisionReason').value;
-      await fetch(`${API}/api/workflows/${selectedId}/manual-reject`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ senderId: 'bank-ops-web', reason })
-      });
+      await loadQueue();
     }
 
     function connectEvents() {
@@ -137,9 +126,7 @@
     }
 
     window.loadDetail = loadDetail;
-    window.addNote = addNote;
-    window.manualApprove = manualApprove;
-    window.manualReject = manualReject;
+    window.executeWorkflowIntent = executeWorkflowIntent;
 
     loadQueue();
     connectEvents();
