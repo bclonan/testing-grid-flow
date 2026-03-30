@@ -1,176 +1,518 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Workflow Builder</title>
   <style>
-    body { font-family: Arial, sans-serif; margin: 24px; background:#f8fafc; color:#0f172a; }
-    .layout { display:grid; grid-template-columns: 1.1fr 0.9fr; gap:20px; }
-    .card { background:white; border-radius:12px; padding:16px; box-shadow:0 1px 6px rgba(0,0,0,.08); margin-bottom:16px; }
-    input, select, textarea, button { width:100%; padding:8px; margin-top:8px; }
-    button { cursor:pointer; }
-    .row { display:grid; grid-template-columns: 1fr 1fr; gap:10px; }
-    .step { border:1px solid #e2e8f0; border-radius:10px; padding:10px; margin-top:8px; background:#f8fafc; }
-    .mono { font-family: monospace; white-space: pre-wrap; font-size:12px; }
-    .pill { display:inline-block; padding:3px 8px; border-radius:999px; background:#dbeafe; margin-right:8px; }
+    :root { --bg:#f5efe4; --panel:#fffdf9; --line:#dbcdb6; --ink:#1f2937; --muted:#667085; --brand:#0f766e; --warn:#b45309; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:Georgia, "Times New Roman", serif; color:var(--ink); background:linear-gradient(180deg,#f9f5ec 0%, var(--bg) 100%); }
+    .shell { max-width:1440px; margin:0 auto; padding:24px 18px 36px; }
+    .bar, .hero, .panel { background:var(--panel); border:1px solid var(--line); border-radius:22px; box-shadow:0 14px 34px rgba(15,23,42,.07); }
+    .bar { display:flex; justify-content:space-between; gap:14px; align-items:center; padding:14px 16px; margin-bottom:18px; }
+    .bar nav { display:flex; gap:10px; flex-wrap:wrap; }
+    .bar a, button, .chip { border:1px solid var(--line); border-radius:999px; background:#fbf5ea; padding:10px 14px; color:inherit; text-decoration:none; font:inherit; }
+    .hero { padding:24px; margin-bottom:18px; display:grid; grid-template-columns:1.2fr .8fr; gap:18px; }
+    .hero h1 { margin:0 0 10px; font-size:clamp(2rem,4vw,3.7rem); line-height:.95; letter-spacing:-.04em; }
+    .hero p, .hint { color:var(--muted); line-height:1.5; }
+    .hero-grid, .grid-2, .views, .context-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .hero-card, .catalog-group, .step-card, .timeline-item, .message { border:1px solid var(--line); border-radius:16px; background:#fffefb; padding:14px; }
+    .workspace { display:grid; grid-template-columns:minmax(720px,1.15fr) minmax(340px,.85fr); gap:18px; align-items:start; }
+    .panel { padding:20px; }
+    .field { display:grid; gap:8px; margin-bottom:12px; }
+    .field.full { grid-column:1 / -1; }
+    label { font-size:.9rem; font-weight:700; }
+    input, select, textarea, button { width:100%; border:1px solid var(--line); border-radius:14px; background:#fffdfa; padding:11px 13px; font:inherit; color:inherit; }
+    textarea { min-height:88px; resize:vertical; }
+    button { cursor:pointer; background:linear-gradient(180deg,#fffefb 0%, #f3e8d6 100%); }
+    button.primary { background:linear-gradient(180deg,#0f766e 0%, #0a5b55 100%); color:#fff; border-color:#0a5b55; }
+    button.secondary { background:linear-gradient(180deg,#fff2db 0%, #f7deaf 100%); border-color:#d3ad67; }
+    .catalog { display:grid; gap:10px; margin-bottom:16px; }
+    .catalog-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
+    .catalog-actions button.active { background:linear-gradient(180deg,#0f766e 0%, #0a5b55 100%); color:#fff; border-color:#0a5b55; }
+    .builder-form { border:1px solid var(--line); border-radius:18px; padding:16px; background:#fffefb; }
+    .context-card { border:1px solid var(--line); border-radius:18px; background:#fffefb; padding:14px; }
+    .context-card h4 { margin:0 0 6px; }
+    .context-list { display:grid; gap:10px; margin:12px 0; }
+    .context-row { display:grid; gap:8px; grid-template-columns:repeat(3, minmax(0, 1fr)) auto; align-items:end; }
+    .context-row.docs { grid-template-columns:1fr 1fr; }
+    .context-row.docs .full { grid-column:1 / -1; }
+    .context-row.meta { grid-template-columns:1fr 1fr auto; }
+    .context-row.refs { grid-template-columns:1fr 1fr 1.3fr auto; }
+    .context-row button { width:auto; }
+    .empty-state { padding:10px 12px; border:1px dashed var(--line); border-radius:14px; color:var(--muted); background:#fdf8f0; }
+    .topline, .badge-row { display:flex; justify-content:space-between; gap:10px; align-items:start; flex-wrap:wrap; }
+    .chip { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; font-size:.84rem; }
+    .chip.strong { background:#d9f3ee; border-color:#8cd4ca; }
+    .chip.warn { background:#fff0d8; border-color:#edc27f; }
+    .mono { font-family:"Courier New", monospace; font-size:.84rem; white-space:pre-wrap; word-break:break-word; background:#faf4ea; border:1px solid #e6d8c1; border-radius:12px; padding:12px; max-height:280px; overflow:auto; }
+    .timeline { display:grid; gap:10px; }
+    .message.error { background:#fff0ee; border-color:#efb3ad; color:#b42318; }
+    .message.success { background:#effbf7; border-color:#92d7cb; color:#0b5f59; }
+    @media (max-width:1180px) { .hero, .workspace { grid-template-columns:1fr; } }
+    @media (max-width:720px) { .hero-grid, .grid-2, .views, .context-grid { grid-template-columns:1fr; } .bar { flex-direction:column; align-items:start; } .context-row, .context-row.meta, .context-row.refs, .context-row.docs { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
-  <div style="background:#2563eb;color:white;padding:12px;border-radius:6px;margin-bottom:16px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;">
-      <h1 style="margin:0;">Workflow Builder</h1>
-      <div style="display:flex;gap:12px;">
-        <a href="http://localhost:3003" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Home">Home</a>
-        <a href="http://localhost:3001" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Customer">Customer</a>
-        <a href="http://localhost:3002" style="color:white;text-decoration:none;padding:8px 12px;background:rgba(255,255,255,0.2);border-radius:6px;" title="Bank Ops">Bank Ops</a>
+  <div class="shell">
+    <div class="bar">
+      <div>
+        <strong>Runtime Grid Workflow Builder</strong>
+        <div class="hint">Typed blocks that compile to background chain steps and run through the reusable intent system.</div>
       </div>
+      <nav>
+        <a href="http://localhost:3003">Docs</a>
+        <a href="http://localhost:3000">API Root</a>
+        <a href="http://localhost:3001">Customer</a>
+        <a href="http://localhost:3002">Bank Ops</a>
+      </nav>
     </div>
-  </div>
-  <h1 style="margin-top:0;">Workflow Builder</h1>
-  <p>Build observable chains for AI-like tasks, transforms, file writes, and emitted outputs using the same runtime, heads, intents, and timelines.</p>
-  <div class="layout">
-    <div>
-      <div class="card">
-        <h2>Chain definition</h2>
-        <label>Name<input id="wfName" value="AI task chain" /></label>
-        <label>Input<textarea id="wfInput" rows="4">Please produce an ops-ready summary for transaction review.</textarea></label>
-        <div class="row">
-          <div><label>Template<select id="templatePick"></select></label></div>
-          <div style="display:flex;align-items:end;"><button id="loadTemplateBtn">Load template</button></div>
+
+    <section class="hero">
+      <div>
+        <h1>Build workflows as blocks, not raw JSON.</h1>
+        <p>Start with a prompt and shared variables, then add blocks for prompts, transforms, APIs, file reads and writes, database reads, web search, context merges, waits, or final output emission. The page only authors the workflow. The worker executes the real orchestration in the background and keeps the workflow context, timeline, files, docs, and scoped sessions updated.</p>
+        <div class="badge-row">
+          <span class="chip strong">Intent backed</span>
+          <span class="chip strong">Scoped workflow views</span>
+          <span class="chip strong">Shared context carry</span>
+          <span class="chip warn">Advanced custom JSON supported</span>
         </div>
-        <h3>Add step</h3>
-        <div class="row">
-          <div><label>Type<select id="stepType">
-            <option value="ai.mock">ai.mock</option>
-            <option value="transform.uppercase">transform.uppercase</option>
-            <option value="transform.template">transform.template</option>
-            <option value="transform.concat">transform.concat</option>
-            <option value="json.extract">json.extract</option>
-            <option value="file.write_text">file.write_text</option>
-            <option value="delay.wait">delay.wait</option>
-            <option value="artifact.emit">artifact.emit</option>
-          </select></label></div>
-          <div><label>Output key<input id="stepOutputKey" value="result" /></label></div>
+      </div>
+      <div class="hero-grid">
+        <div class="hero-card"><strong>1. Compose blocks</strong><div class="hint">Choose a category, fill simple fields, and add the next step.</div></div>
+        <div class="hero-card"><strong>2. Queue workflow</strong><div class="hint">The API creates the workflow and a <span class="mono">chain.run</span> intent.</div></div>
+        <div class="hero-card"><strong>3. Worker orchestrates</strong><div class="hint">Execution, context updates, docs, and artifacts happen in the worker.</div></div>
+        <div class="hero-card"><strong>4. Watch projections</strong><div class="hint">Customer, ops, and audit subscribers watch the same workflow differently.</div></div>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <section class="panel">
+        <h2>Compose Workflow</h2>
+        <div id="messageBox"></div>
+
+        <div class="grid-2">
+          <div class="field">
+            <label for="wfName">Workflow name</label>
+            <input id="wfName" value="Intent-first workflow" />
+          </div>
+          <div class="field">
+            <label for="templatePick">Starter template</label>
+            <div style="display:flex; gap:10px;">
+              <select id="templatePick"></select>
+              <button id="loadTemplateBtn" class="secondary" style="width:auto;">Load</button>
+            </div>
+          </div>
+          <div class="field full">
+            <label for="wfInput">Prompt or starting input</label>
+            <textarea id="wfInput">Prepare an ops-ready workflow summary and keep the context shareable across subscribers.</textarea>
+          </div>
         </div>
-        <label>Source key / config<textarea id="stepConfig" rows="4">{
-  "sourceKey": "input"
-}</textarea></label>
-        <button id="addStepBtn">Add step</button>
+
+        <h3>Shared Context</h3>
+        <div class="context-grid">
+          <div class="context-card">
+            <h4>Variables</h4>
+            <div class="hint">Key/value pairs become workflow variables available to every block.</div>
+            <div id="variablesEditor" class="context-list"></div>
+            <button id="addVariableBtn" type="button">Add variable</button>
+          </div>
+          <div class="context-card">
+            <h4>Metadata</h4>
+            <div class="hint">Key/value pairs for orchestration metadata and runtime annotations.</div>
+            <div id="metadataEditor" class="context-list"></div>
+            <button id="addMetadataBtn" type="button">Add metadata</button>
+          </div>
+          <div class="context-card">
+            <h4>References</h4>
+            <div class="hint">Attach DB refs, API refs, file refs, or anything downstream blocks should know about.</div>
+            <div id="referencesEditor" class="context-list"></div>
+            <button id="addReferenceBtn" type="button">Add reference</button>
+          </div>
+          <div class="context-card">
+            <h4>Shared Docs</h4>
+            <div class="hint">Shared notes and documents that the orchestrator carries across the workflow.</div>
+            <div id="docsEditor" class="context-list"></div>
+            <button id="addDocBtn" type="button">Add shared doc</button>
+          </div>
+        </div>
+
+        <h3>Block Library</h3>
+        <div id="catalog" class="catalog"></div>
+
+        <div class="builder-form">
+          <div class="topline">
+            <div>
+              <strong id="selectedBlockTitle">Choose a block</strong>
+              <div id="selectedBlockDescription" class="hint">Select a block to configure the next step.</div>
+            </div>
+            <span id="selectedBlockTag" class="chip">No block selected</span>
+          </div>
+          <div id="blockForm" style="margin-top:12px;"></div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+            <button id="addBlockBtn" class="primary">Add block</button>
+            <button id="previewBlockBtn">Preview block JSON</button>
+          </div>
+        </div>
+
+        <h3 style="margin-top:20px;">Chain Steps</h3>
         <div id="stepList"></div>
-        <button id="runBtn">Run chain</button>
-      </div>
-    </div>
-    <div>
-      <div class="card">
-        <h2>Live timeline</h2>
-        <div id="statusBox">No run yet.</div>
-        <div id="timeline"></div>
-      </div>
-      <div class="card">
-        <h2>Output & files</h2>
-        <pre id="outputBox" class="mono"></pre>
-      </div>
-      <div class="card">
-        <h2>Scoped workflow channel projections</h2>
-        <div class="row">
-          <div><strong>Customer view</strong><div id="viewCustomer" class="mono"></div></div>
-          <div><strong>Ops view</strong><div id="viewOps" class="mono"></div></div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+          <button id="runBtn" class="primary">Run workflow</button>
+          <button id="clearBtn">Clear steps</button>
         </div>
-        <div style="margin-top:12px;"><strong>Audit view</strong><div id="viewAudit" class="mono"></div></div>
-      </div>
+      </section>
+
+      <section class="panel">
+        <h2>Live Run</h2>
+        <div id="statusBox" class="message">No workflow launched yet.</div>
+        <div class="grid-2">
+          <div>
+            <h3>Timeline</h3>
+            <div id="timeline" class="timeline"></div>
+          </div>
+          <div>
+            <h3>Output</h3>
+            <pre id="outputBox" class="mono">No output yet.</pre>
+          </div>
+        </div>
+        <h3 style="margin-top:18px;">Scoped Views</h3>
+        <div class="views">
+          <div><strong>Customer</strong><pre id="viewCustomer" class="mono">Waiting for events.</pre></div>
+          <div><strong>Ops</strong><pre id="viewOps" class="mono">Waiting for events.</pre></div>
+          <div style="grid-column:1 / -1;"><strong>Audit</strong><pre id="viewAudit" class="mono">Waiting for events.</pre></div>
+        </div>
+      </section>
     </div>
   </div>
+
   <script>
     const API = 'http://localhost:3000';
     let steps = [];
     let templates = [];
-    let currentWorkflowId = null;
+    let catalog = [];
+    let selectedBlockType = '';
+    let variableRows = [
+      { key:'priority', value:'high' },
+      { key:'region', value:'us-east' }
+    ];
+    let metadataRows = [
+      { key:'owner', value:'workflow-builder-web' },
+      { key:'mode', value:'interactive' }
+    ];
+    let referenceRows = [
+      { type:'db', name:'accounts', reference:'', note:'optional upstream reference' }
+    ];
+    let docRows = [
+      { key:'brief', title:'', content:'Initial shared context document.' }
+    ];
     let esCustomer;
     let esOps;
     let esAudit;
 
-    function renderSteps() {
-      document.getElementById('stepList').innerHTML = steps.map((step, i) => `<div class="step"><span class="pill">${i + 1}</span><strong>${step.type}</strong><pre class="mono">${JSON.stringify(step, null, 2)}</pre><button onclick="removeStep(${i})">Remove</button></div>`).join('') || '<p>No steps yet.</p>';
+    const blockSchemas = {
+      'prompt.generate': { label:'Prompt Generate', description:'Create an AI-style response from a prompt template.', fields:[['prompt','Prompt template','textarea','Summarize for ops: {{input}}'],['model','Model label','text','demo'],['outputKey','Output key','text','summary']] },
+      'transform.template': { label:'Template', description:'Render a template using workflow variables.', fields:[['template','Template','textarea','Decision: {{input}} | priority={{priority}}'],['outputKey','Output key','text','rendered']] },
+      'transform.uppercase': { label:'Uppercase', description:'Uppercase a source value.', fields:[['sourceKey','Source key','text','input'],['outputKey','Output key','text','uppercaseText']] },
+      'transform.concat': { label:'Concat', description:'Join templated parts with a delimiter.', fields:[['parts','Parts (one per line)','textarea','{{input}}\npriority={{priority}}\nregion={{region}}'],['joinWith','Join with','text',' | '],['outputKey','Output key','text','combined']], build:v => ({ type:'transform.concat', parts:splitLines(v.parts), joinWith:v.joinWith || '', outputKey:v.outputKey || 'combined' }) },
+      'transform.regex': { label:'Regex', description:'Extract or replace text with a regular expression.', fields:[['sourceKey','Source key','text','input'],['pattern','Pattern','text','[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}'],['flags','Flags','text','g'],['extract','Extract matches','checkbox',true],['replacement','Replacement','text',''],['captureGroup','Capture group','number',''],['outputKey','Output key','text','regexResult']] },
+      'transform.math': { label:'Math', description:'Evaluate a trusted arithmetic expression.', fields:[['expression','Expression','text','parseInt(input, 10) * 1.1'],['outputKey','Output key','text','mathResult']] },
+      'transform.conditional': { label:'Conditional', description:'Choose one output from a trusted expression.', fields:[['condition','Condition','text','priority === "high"'],['ifTrue','If true','text','Escalate to ops'],['ifFalse','If false','text','Continue normal flow'],['outputKey','Output key','text','decision']] },
+      'file.read_text': { label:'Read Text File', description:'Read a text file into workflow context.', fields:[['path','Path or file name','text','ops-summary.txt'],['baseDir','Base directory','select','outputs','outputs:Workflow outputs|workspace:Workspace (trusted)'],['parseJson','Parse JSON','checkbox',false],['includeMeta','Include file metadata','checkbox',false],['outputKey','Output key','text','fileContent']] },
+      'file.write_text': { label:'Write Text File', description:'Write a workflow value to a file.', fields:[['sourceKey','Source key','text','input'],['fileName','File name','text','workflow-output.txt'],['baseDir','Base directory','select','outputs','outputs:Workflow outputs|workspace:Workspace (trusted)'],['outputKey','Output key','text','fileRef']] },
+      'api.call': { label:'API Call', description:'Call any configured API provider.', fields:[['url','URL','text','http://api:3000/health'],['method','Method','select','GET','GET:GET|POST:POST|PUT:PUT|PATCH:PATCH'],['responseType','Response type','select','json','json:JSON|text:Text|auto:Auto detect'],['headers','Headers JSON','textarea','{\n  "Accept": "application/json"\n}'],['query','Query JSON','textarea','{}'],['body','Body JSON or text','textarea',''],['bodyType','Body type','select','json','json:JSON|text:Text'],['includeMeta','Include response metadata','checkbox',true],['outputKey','Output key','text','apiResult']], build:v => { const step = { type:'api.call', url:v.url, method:v.method || 'GET', responseType:v.responseType || 'auto', includeMeta:Boolean(v.includeMeta), outputKey:v.outputKey || 'apiResult' }; const headers = parseOptionalJson(v.headers, {}); const query = parseOptionalJson(v.query, {}); if (Object.keys(headers).length) step.headers = headers; if (Object.keys(query).length) step.query = query; if (String(v.body || '').trim()) { step.body = v.bodyType === 'json' ? parseOptionalJson(v.body, {}) : v.body; step.bodyType = v.bodyType || 'json'; } return step; } },
+      'web.search': { label:'Web Search', description:'Search the web with a default or custom provider.', fields:[['query','Search query','text','{{input}}'],['provider','Provider','select','duckduckgo','duckduckgo:DuckDuckGo|custom:Custom provider'],['endpoint','Custom endpoint','text',''],['queryParam','Custom query param','text','q'],['outputKey','Output key','text','searchResult']], build:v => { const step = { type:'web.search', query:v.query, provider:v.provider || 'duckduckgo', outputKey:v.outputKey || 'searchResult' }; if (v.endpoint) step.endpoint = v.endpoint; if (v.queryParam) step.queryParam = v.queryParam; return step; } },
+      'db.read': { label:'DB Read', description:'Run a trusted database read query.', fields:[['query','SQL query','textarea','SELECT COUNT(*) AS total_accounts FROM accounts'],['outputKey','Output key','text','dbResult']] },
+      'context.merge': { label:'Context Merge', description:'Merge metadata, variables, references, or shared docs.', fields:[['target','Target','select','sharedDocs','variables:Variables|metadata:Metadata|references:References|sharedDocs:Shared docs'],['value','Value JSON or text template','textarea','[\n  { "key": "ops-note", "content": "Merged {{input}}" }\n]'],['treatAsJson','Treat value as JSON','checkbox',true],['outputKey','Output key','text','contextUpdate']], build:v => { const step = { type:'context.merge', target:v.target || 'metadata', outputKey:v.outputKey || 'contextUpdate' }; if (v.treatAsJson) step.value = parseOptionalJson(v.value, v.value); else step.template = v.value || ''; return step; } },
+      'artifact.emit': { label:'Emit Final Output', description:'Promote a value to the workflow output artifact.', fields:[['sourceKey','Source key','text','input'],['outputKey','Output key','text','final']] },
+      'delay.wait': { label:'Wait', description:'Pause briefly before continuing the chain.', fields:[['ms','Milliseconds','number',800]], build:v => ({ type:'delay.wait', ms:Number(v.ms || 0) }) },
+      'parallel.group': { label:'Parallel Group', description:'Advanced fan-out block. Use the scaffold below for parallel branches.', fields:[['customJson','Parallel group JSON','textarea','{\n  "type": "parallel.group",\n  "outputKey": "parallel",\n  "branches": [\n    {\n      "name": "left",\n      "steps": [\n        { "type": "transform.template", "template": "Left {{input}}", "outputKey": "leftResult" }\n      ]\n    },\n    {\n      "name": "right",\n      "steps": [\n        { "type": "transform.template", "template": "Right {{input}}", "outputKey": "rightResult" }\n      ]\n    }\n  ]\n}']], build:v => parseOptionalJson(v.customJson, {}) },
+      custom: { label:'Custom JSON', description:'Supply a full step object directly.', fields:[['customJson','Step JSON','textarea','{\n  "type": "transform.template",\n  "template": "Custom {{input}}",\n  "outputKey": "customStep"\n}']], build:v => parseOptionalJson(v.customJson, {}) }
+    };
+
+    function splitLines(value) { return String(value || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean); }
+    function inferScalar(value) { if (value === 'true') return true; if (value === 'false') return false; if (value !== '' && !Number.isNaN(Number(value))) return Number(value); return value; }
+    function parseKeyValueLines(value) { return splitLines(value).reduce((acc, line) => { const idx = line.indexOf('='); if (idx === -1) { acc[line] = ''; return acc; } acc[line.slice(0, idx).trim()] = inferScalar(line.slice(idx + 1).trim()); return acc; }, {}); }
+    function parseOptionalJson(value, fallback) { const text = String(value || '').trim(); if (!text) return fallback; return JSON.parse(text); }
+    function escapeHtml(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
+    async function fetchJson(url, options) { const response = await fetch(url, options); const text = await response.text(); let data; try { data = text ? JSON.parse(text) : {}; } catch { throw new Error(`Expected JSON from ${url} but received: ${text.slice(0, 140)}`); } if (!response.ok) throw new Error(data.error || `Request failed with ${response.status}`); return data; }
+    function showMessage(message, type = '') { const box = document.getElementById('messageBox'); box.innerHTML = message ? `<div class="message ${type}">${message}</div>` : ''; }
+    function getSchema(type) { return blockSchemas[type] || blockSchemas.custom; }
+    function parseSelectOptions(raw) { return String(raw || '').split('|').filter(Boolean).map(item => { const [value, label] = item.split(':'); return { value, label }; }); }
+    function nonEmpty(value) { return String(value || '').trim(); }
+    function buildMapFromRows(rows) { return rows.reduce((acc, row) => { const key = nonEmpty(row.key); if (!key) return acc; acc[key] = inferScalar(nonEmpty(row.value)); return acc; }, {}); }
+    function buildReferences() { return referenceRows.map(row => ({ type: nonEmpty(row.type), name: nonEmpty(row.name), reference: nonEmpty(row.reference), note: nonEmpty(row.note) })).filter(row => row.type || row.name || row.reference || row.note).map(row => Object.fromEntries(Object.entries(row).filter(([, value]) => value))); }
+    function buildDocs() { return docRows.map(row => ({ key: nonEmpty(row.key), title: nonEmpty(row.title), content: nonEmpty(row.content) })).filter(row => row.key || row.title || row.content).map(row => Object.fromEntries(Object.entries(row).filter(([, value]) => value))); }
+
+    function renderContextEditors() {
+      document.getElementById('variablesEditor').innerHTML = renderContextRows(variableRows, 'variables', 'context-row meta', [
+        { key:'key', label:'Key', type:'text' },
+        { key:'value', label:'Value', type:'text' }
+      ]);
+      document.getElementById('metadataEditor').innerHTML = renderContextRows(metadataRows, 'metadata', 'context-row meta', [
+        { key:'key', label:'Key', type:'text' },
+        { key:'value', label:'Value', type:'text' }
+      ]);
+      document.getElementById('referencesEditor').innerHTML = renderContextRows(referenceRows, 'references', 'context-row refs', [
+        { key:'type', label:'Type', type:'text' },
+        { key:'name', label:'Name', type:'text' },
+        { key:'reference', label:'Reference / locator', type:'text' },
+        { key:'note', label:'Note', type:'text', full:true }
+      ]);
+      document.getElementById('docsEditor').innerHTML = renderContextRows(docRows, 'docs', 'context-row docs', [
+        { key:'key', label:'Key', type:'text' },
+        { key:'title', label:'Title', type:'text' },
+        { key:'content', label:'Content', type:'textarea', full:true }
+      ]);
     }
 
-    window.removeStep = (idx) => {
-      steps.splice(idx, 1);
-      renderSteps();
+    function renderContextRows(rows, type, className, fields) {
+      if (!rows.length) return `<div class="empty-state">No ${type} yet.</div>`;
+      return rows.map((row, index) => `
+        <div class="${className}">
+          ${fields.map(field => renderContextField(type, index, field, row[field.key] || '')).join('')}
+          <button type="button" onclick="removeContextRow('${type}', ${index})">Remove</button>
+        </div>
+      `).join('');
+    }
+
+    function renderContextField(type, index, field, value) {
+      const className = field.full ? 'field full' : 'field';
+      const id = `${type}-${index}-${field.key}`;
+      if (field.type === 'textarea') {
+        return `<div class="${className}"><label for="${id}">${field.label}</label><textarea id="${id}" oninput="updateContextRow('${type}', ${index}, '${field.key}', this.value)">${escapeHtml(value)}</textarea></div>`;
+      }
+      return `<div class="${className}"><label for="${id}">${field.label}</label><input id="${id}" type="${field.type}" value="${escapeHtml(value)}" oninput="updateContextRow('${type}', ${index}, '${field.key}', this.value)" /></div>`;
+    }
+
+    function getContextRows(type) {
+      if (type === 'variables') return variableRows;
+      if (type === 'metadata') return metadataRows;
+      if (type === 'references') return referenceRows;
+      return docRows;
+    }
+
+    function createContextRow(type) {
+      if (type === 'variables' || type === 'metadata') return { key:'', value:'' };
+      if (type === 'references') return { type:'', name:'', reference:'', note:'' };
+      return { key:'', title:'', content:'' };
+    }
+
+    window.updateContextRow = (type, index, key, value) => {
+      const rows = getContextRows(type);
+      rows[index][key] = value;
     };
+
+    window.removeContextRow = (type, index) => {
+      const rows = getContextRows(type);
+      rows.splice(index, 1);
+      renderContextEditors();
+    };
+
+    function addContextRow(type) {
+      getContextRows(type).push(createContextRow(type));
+      renderContextEditors();
+    }
+
+    function renderCatalog() {
+      document.getElementById('catalog').innerHTML = catalog.map(group => `
+        <div class="catalog-group">
+          <strong>${escapeHtml(group.label)}</strong>
+          <div class="hint">${escapeHtml(group.description || '')}</div>
+          <div class="catalog-actions">
+            ${group.blocks.map(block => `<button type="button" class="${selectedBlockType === block.type ? 'active' : ''}" onclick="selectBlock('${block.type.replace(/'/g, "\\'")}')">${escapeHtml(block.label)}</button>`).join('')}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.selectBlock = (type) => {
+      selectedBlockType = type;
+      renderCatalog();
+      renderBlockForm();
+    };
+
+    function renderField(field) {
+      const [key, label, kind, value, extra] = field;
+      const id = `field-${key}`;
+      if (kind === 'textarea') return `<div class="field"><label for="${id}">${label}</label><textarea id="${id}">${escapeHtml(String(value ?? ''))}</textarea></div>`;
+      if (kind === 'select') return `<div class="field"><label for="${id}">${label}</label><select id="${id}">${parseSelectOptions(extra).map(option => `<option value="${escapeHtml(option.value)}" ${String(value) === option.value ? 'selected' : ''}>${escapeHtml(option.label)}</option>`).join('')}</select></div>`;
+      if (kind === 'checkbox') return `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="checkbox" ${value ? 'checked' : ''} /></div>`;
+      return `<div class="field"><label for="${id}">${label}</label><input id="${id}" type="${kind === 'number' ? 'number' : 'text'}" value="${escapeHtml(String(value ?? ''))}" /></div>`;
+    }
+
+    function renderBlockForm() {
+      const schema = getSchema(selectedBlockType);
+      document.getElementById('selectedBlockTitle').textContent = schema.label;
+      document.getElementById('selectedBlockDescription').textContent = schema.description;
+      document.getElementById('selectedBlockTag').textContent = selectedBlockType || 'No block selected';
+      document.getElementById('blockForm').innerHTML = schema.fields.map(renderField).join('');
+    }
+
+    function readBlockForm() {
+      const schema = getSchema(selectedBlockType);
+      const values = {};
+      for (const field of schema.fields) {
+        const [key, _label, kind] = field;
+        const element = document.getElementById(`field-${key}`);
+        values[key] = kind === 'checkbox' ? element.checked : element.value;
+      }
+      return typeof schema.build === 'function' ? schema.build(values) : { type: selectedBlockType, ...values };
+    }
+
+    function summarizeStep(step) {
+      if (step.type === 'prompt.generate') return step.prompt || '';
+      if (step.type === 'api.call') return `${step.method || 'GET'} ${step.url}`;
+      if (step.type === 'web.search') return step.query || '';
+      if (step.type === 'file.write_text') return `${step.sourceKey || 'input'} -> ${step.fileName || step.path || ''}`;
+      if (step.type === 'file.read_text') return step.path || step.fileName || '';
+      if (step.type === 'context.merge') return `target=${step.target || 'metadata'}`;
+      if (step.type === 'db.read') return String(step.query || '').slice(0, 60);
+      if (step.type === 'delay.wait') return `${step.ms} ms`;
+      return blockSchemas[step.type]?.label || step.type;
+    }
+
+    function renderSteps() {
+      const root = document.getElementById('stepList');
+      if (!steps.length) {
+        root.innerHTML = '<div class="message">No blocks yet. Add a prompt, transform, API call, file action, or context merge.</div>';
+        return;
+      }
+      root.innerHTML = steps.map((step, index) => `
+        <div class="step-card">
+          <div class="topline">
+            <div>
+              <strong>${index + 1}. ${escapeHtml(blockSchemas[step.type]?.label || step.type)}</strong>
+              <div class="hint">${escapeHtml(summarizeStep(step))}</div>
+            </div>
+            <button type="button" onclick="removeStep(${index})" style="width:auto;">Remove</button>
+          </div>
+          <div class="badge-row">
+            <span class="chip strong">${escapeHtml(step.type)}</span>
+            ${step.outputKey ? `<span class="chip">output: ${escapeHtml(step.outputKey)}</span>` : ''}
+          </div>
+          <pre class="mono">${escapeHtml(JSON.stringify(step, null, 2))}</pre>
+        </div>
+      `).join('');
+    }
+
+    window.removeStep = (index) => { steps.splice(index, 1); renderSteps(); };
 
     function loadTemplateIntoEditor(template) {
       document.getElementById('wfName').value = template.name;
       document.getElementById('wfInput').value = template.input;
-      steps = template.steps.slice();
+      steps = Array.isArray(template.steps) ? template.steps.slice() : [];
       renderSteps();
+      showMessage(`Loaded template "${template.name}".`, 'success');
     }
 
     async function loadTemplates() {
-      const res = await fetch(`${API}/api/builder/templates`);
-      const data = await res.json();
-      templates = data.templates;
-      document.getElementById('templatePick').innerHTML = templates.map((template) => `<option value="${template.id}">${template.name}</option>`).join('');
+      const data = await fetchJson(`${API}/api/builder/templates`);
+      templates = data.templates || [];
+      document.getElementById('templatePick').innerHTML = templates.map(template => `<option value="${escapeHtml(template.id)}">${escapeHtml(template.name)}</option>`).join('');
     }
 
-    document.getElementById('loadTemplateBtn').addEventListener('click', () => {
-      const selected = templates.find((template) => template.id === document.getElementById('templatePick').value);
-      if (selected) loadTemplateIntoEditor(selected);
-    });
-
-    document.getElementById('addStepBtn').addEventListener('click', () => {
-      const type = document.getElementById('stepType').value;
-      const outputKey = document.getElementById('stepOutputKey').value;
-      let config = {};
-      try {
-        config = JSON.parse(document.getElementById('stepConfig').value || '{}');
-      } catch {
-        alert('Invalid JSON config');
-        return;
-      }
-      steps.push({ type, outputKey, ...config });
-      renderSteps();
-    });
+    async function loadCatalog() {
+      const data = await fetchJson(`${API}/api/builder/block-catalog`);
+      catalog = data.categories || [];
+      selectedBlockType = selectedBlockType || catalog[0]?.blocks?.[0]?.type || 'prompt.generate';
+      renderCatalog();
+      renderBlockForm();
+    }
 
     function connectViews(workflowId) {
-      [esCustomer, esOps, esAudit].forEach((es) => es && es.close());
+      [esCustomer, esOps, esAudit].forEach(stream => stream && stream.close());
       esCustomer = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=customer`);
       esOps = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
       esAudit = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=audit`);
-      esCustomer.onmessage = (ev) => { document.getElementById('viewCustomer').textContent = ev.data; };
-      esOps.onmessage = (ev) => { document.getElementById('viewOps').textContent = ev.data; };
-      esAudit.onmessage = (ev) => { document.getElementById('viewAudit').textContent = ev.data; };
+      esCustomer.onmessage = event => { document.getElementById('viewCustomer').textContent = event.data; };
+      esOps.onmessage = event => { document.getElementById('viewOps').textContent = event.data; };
+      esAudit.onmessage = event => { document.getElementById('viewAudit').textContent = event.data; };
     }
 
-    async function pollWorkflow(id) {
-      const res = await fetch(`${API}/api/builder/workflows/${id}`);
-      const data = await res.json();
-      const wf = data.workflow;
-      document.getElementById('statusBox').innerHTML = `<div><span class="pill">${wf.status}</span> ${wf.context_json.name}</div><div class="mono">${wf.id}</div>`;
-      document.getElementById('timeline').innerHTML = (wf.context_json.timeline || []).map((item) => `<div class="step"><strong>${item.type}</strong><div>${item.startedAt} -> ${item.finishedAt || 'running'}</div><pre class="mono">${JSON.stringify(item.preview ?? item, null, 2)}</pre></div>`).join('') || '<p>No steps yet.</p>';
-      document.getElementById('outputBox').textContent = JSON.stringify({ output: wf.context_json.output, files: wf.context_json.files || [] }, null, 2);
+    async function pollWorkflow(workflowId) {
+      const data = await fetchJson(`${API}/api/builder/workflows/${workflowId}`);
+      const workflow = data.workflow;
+      const context = workflow.context_json || {};
+      document.getElementById('statusBox').innerHTML = `<div><strong>${escapeHtml(context.name || 'Workflow')}</strong></div><div class="badge-row"><span class="chip strong">${escapeHtml(workflow.status)}</span><span class="chip">${escapeHtml(workflow.id)}</span></div>`;
+      document.getElementById('timeline').innerHTML = (context.timeline || []).map(item => `<div class="timeline-item"><strong>${escapeHtml(item.type)}</strong><div class="hint">${escapeHtml(item.startedAt || '')} -> ${escapeHtml(item.finishedAt || 'running')}</div><pre class="mono">${escapeHtml(JSON.stringify(item.preview ?? item, null, 2))}</pre></div>`).join('') || '<div class="message">No timeline events yet.</div>';
+      document.getElementById('outputBox').textContent = JSON.stringify({ output: context.output, variables: context.variables, files: context.files || [], references: context.references || [], sharedDocs: context.sharedDocs || [] }, null, 2);
       if ((data.run?.status || '').match(/completed|failed/)) return;
-      setTimeout(() => pollWorkflow(id), 1200);
+      setTimeout(() => { pollWorkflow(workflowId).catch(error => showMessage(error.message, 'error')); }, 1200);
     }
 
-    document.getElementById('runBtn').addEventListener('click', async () => {
-      const payload = {
-        name: document.getElementById('wfName').value,
-        input: document.getElementById('wfInput').value,
-        steps,
-        senderId: 'workflow-builder-web'
-      };
-      const res = await fetch(`${API}/api/builder/run`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      currentWorkflowId = data.workflowId;
-      connectViews(currentWorkflowId);
-      pollWorkflow(currentWorkflowId);
+    document.getElementById('loadTemplateBtn').addEventListener('click', () => {
+      const template = templates.find(item => item.id === document.getElementById('templatePick').value);
+      if (template) loadTemplateIntoEditor(template);
     });
 
-    loadTemplates().then(() => templates[0] && loadTemplateIntoEditor(templates[0]));
+    document.getElementById('addBlockBtn').addEventListener('click', () => {
+      try {
+        const step = readBlockForm();
+        if (!step || typeof step !== 'object' || !step.type) throw new Error('The selected block did not produce a valid step.');
+        steps.push(step);
+        renderSteps();
+        showMessage(`Added ${blockSchemas[step.type]?.label || step.type}.`, 'success');
+      } catch (error) {
+        showMessage(error.message, 'error');
+      }
+    });
+
+    document.getElementById('previewBlockBtn').addEventListener('click', () => {
+      try {
+        const step = readBlockForm();
+        showMessage(`<strong>Preview</strong><pre class="mono">${escapeHtml(JSON.stringify(step, null, 2))}</pre>`, 'success');
+      } catch (error) {
+        showMessage(error.message, 'error');
+      }
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      steps = [];
+      renderSteps();
+      showMessage('Cleared all workflow steps.');
+    });
+
+    document.getElementById('runBtn').addEventListener('click', async () => {
+      try {
+        const payload = {
+          name: document.getElementById('wfName').value.trim() || 'Intent-first workflow',
+          input: document.getElementById('wfInput').value,
+          steps,
+          senderId: 'workflow-builder-web',
+          variables: buildMapFromRows(variableRows),
+          references: buildReferences(),
+          docs: buildDocs(),
+          metadata: buildMapFromRows(metadataRows)
+        };
+        if (!payload.steps.length) throw new Error('Add at least one block before running the workflow.');
+        showMessage('Launching workflow through the background worker...');
+        const data = await fetchJson(`${API}/api/builder/run`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        connectViews(data.workflowId);
+        showMessage(`Workflow queued as ${data.workflowId}. The worker is now processing the chain.`, 'success');
+        await pollWorkflow(data.workflowId);
+      } catch (error) {
+        showMessage(error.message, 'error');
+      }
+    });
+
+    Promise.all([loadTemplates(), loadCatalog()])
+      .then(() => {
+        document.getElementById('addVariableBtn').addEventListener('click', () => addContextRow('variables'));
+        document.getElementById('addMetadataBtn').addEventListener('click', () => addContextRow('metadata'));
+        document.getElementById('addReferenceBtn').addEventListener('click', () => addContextRow('references'));
+        document.getElementById('addDocBtn').addEventListener('click', () => addContextRow('docs'));
+        renderContextEditors();
+        if (templates[0]) loadTemplateIntoEditor(templates[0]);
+        renderSteps();
+      })
+      .catch(error => showMessage(error.message, 'error'));
   </script>
 </body>
 </html>

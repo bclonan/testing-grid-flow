@@ -6,6 +6,7 @@ import { getPool, withTransaction } from './db.js';
 
 const unsafeEvalEnabled = process.env.BUILDER_UNSAFE_EVAL_ENABLED === 'true';
 const dbReadEnabled = process.env.BUILDER_DB_READ_ENABLED === 'true';
+const arbitraryFileAccessEnabled = process.env.BUILDER_ARBITRARY_FILE_IO_ENABLED === 'true';
 
 function renderTemplate(template, variables) {
   return String(template || '').replace(/{{\s*([\w.]+)\s*}}/g, (_, key) => {
@@ -40,6 +41,136 @@ function normalizeWorkflowContext(context = {}) {
   };
 }
 
+function resolveBaseDir(baseDir, outputsDir) {
+  if (baseDir === 'workspace') return process.cwd();
+  return outputsDir;
+}
+
+function ensureAllowedPath(filePath, baseDir) {
+  if (arbitraryFileAccessEnabled) return filePath;
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedPath = path.resolve(filePath);
+  if (resolvedPath === resolvedBase || resolvedPath.startsWith(`${resolvedBase}${path.sep}`)) return resolvedPath;
+  throw new Error(`Path ${resolvedPath} is outside ${resolvedBase}. Set BUILDER_ARBITRARY_FILE_IO_ENABLED=true for trusted environments.`);
+}
+
+function resolveBuilderFilePath(step, outputsDir, fallbackName) {
+  const baseDir = resolveBaseDir(step.baseDir, outputsDir);
+  const requestedPath = step.path || step.filePath || step.fileName || fallbackName;
+  const absolutePath = path.isAbsolute(requestedPath)
+    ? requestedPath
+    : path.resolve(baseDir, requestedPath);
+  return ensureAllowedPath(absolutePath, baseDir);
+}
+
+function parseJsonIfNeeded(value) {
+  if (typeof value !== 'string') return value;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return value;
+  }
+}
+
+async function parseFetchResponse(response, responseType) {
+  if (responseType === 'json') return response.json();
+  if (responseType === 'text') return response.text();
+  const contentType = response.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) return response.json();
+  return response.text();
+}
+
+async function executeApiCall(step, vars) {
+  const method = String(step.method || 'GET').toUpperCase();
+  const renderedHeaders = renderStructuredValue(step.headers || {}, vars);
+  const renderedQuery = renderStructuredValue(step.query || {}, vars);
+  const baseUrl = renderTemplate(step.url || step.endpoint || '', vars);
+  if (!baseUrl) throw new Error('api.call requires url or endpoint');
+
+  const url = new URL(baseUrl);
+  Object.entries(renderedQuery || {}).forEach(([key, value]) => {
+    if (value == null) return;
+    if (Array.isArray(value)) {
+      value.forEach((item) => url.searchParams.append(key, String(item)));
+      return;
+    }
+    url.searchParams.set(key, String(value));
+  });
+
+  const init = { method, headers: { ...renderedHeaders } };
+  const sourceValue = step.sourceKey ? vars[step.sourceKey] : undefined;
+  const payload = step.body != null ? renderStructuredValue(step.body, vars) : sourceValue;
+
+  if (!['GET', 'HEAD'].includes(method) && payload != null) {
+    const bodyType = step.bodyType || (typeof payload === 'string' ? 'text' : 'json');
+    if (bodyType === 'json') {
+      if (!init.headers['Content-Type'] && !init.headers['content-type']) {
+        init.headers['Content-Type'] = 'application/json';
+      }
+      init.body = JSON.stringify(payload);
+    } else {
+      init.body = String(payload);
+    }
+  }
+
+  const response = await fetch(url, init);
+  const body = await parseFetchResponse(response, step.responseType || 'auto');
+
+  if (!response.ok && step.failOnStatus !== false) {
+    throw new Error(`${method} ${url} failed with ${response.status}`);
+  }
+
+  if (step.includeMeta === false) return body;
+
+  return {
+    ok: response.ok,
+    status: response.status,
+    statusText: response.statusText,
+    url: response.url,
+    headers: Object.fromEntries(response.headers.entries()),
+    body
+  };
+}
+
+async function executeWebSearch(step, vars) {
+  const query = renderTemplate(step.query || `{{${step.sourceKey || 'input'}}}`, vars);
+  const provider = step.provider || 'duckduckgo';
+
+  if (provider === 'duckduckgo') {
+    const url = new URL('https://api.duckduckgo.com/');
+    url.searchParams.set('q', query);
+    url.searchParams.set('format', 'json');
+    url.searchParams.set('no_redirect', '1');
+    url.searchParams.set('no_html', '1');
+    const response = await fetch(url);
+    const data = await response.json();
+    const relatedTopics = Array.isArray(data.RelatedTopics)
+      ? data.RelatedTopics.flatMap((item) => item.Topics || item).filter(Boolean).slice(0, 5)
+      : [];
+    return {
+      provider,
+      query,
+      heading: data.Heading || '',
+      abstract: data.AbstractText || '',
+      abstractUrl: data.AbstractURL || '',
+      relatedTopics: relatedTopics.map((item) => ({
+        text: item.Text || '',
+        url: item.FirstURL || ''
+      }))
+    };
+  }
+
+  return executeApiCall({
+    ...step,
+    type: 'api.call',
+    url: step.endpoint || step.url,
+    query: {
+      ...(step.query || {}),
+      [step.queryParam || 'q']: query
+    }
+  }, vars);
+}
+
 function branchLabel(stepIndex, branchIndex, nestedIndex) {
   return `${stepIndex + 1}.${branchIndex + 1}.${nestedIndex + 1}`;
 }
@@ -65,7 +196,14 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
 
   switch (step.type) {
     case 'ai.mock':
+    case 'prompt.generate':
       output = `[AI:${step.model || 'demo'}] ${renderTemplate(step.prompt || '{{input}}', vars)}`;
+      break;
+    case 'api.call':
+      output = await executeApiCall(step, vars);
+      break;
+    case 'web.search':
+      output = await executeWebSearch(step, vars);
       break;
     case 'transform.uppercase':
       output = String(vars[step.sourceKey || 'input'] || '').toUpperCase();
@@ -87,13 +225,25 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
       break;
     }
     case 'file.write_text': {
-      await fs.mkdir(outputsDir, { recursive: true });
+      const filePath = resolveBuilderFilePath(step, outputsDir, `${workflowId}-${Date.now()}.txt`);
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
       const content = String(vars[step.sourceKey || 'input'] || '');
-      const fileName = step.fileName || `${workflowId}-${Date.now()}.txt`;
-      const filePath = path.join(outputsDir, path.basename(fileName));
       await fs.writeFile(filePath, content, 'utf8');
-      output = { fileName: path.basename(fileName), bytes: Buffer.byteLength(content, 'utf8') };
+      output = { fileName: path.basename(filePath), path: filePath, bytes: Buffer.byteLength(content, 'utf8') };
       context.files = [...(context.files || []), output];
+      break;
+    }
+    case 'file.read_text': {
+      const filePath = resolveBuilderFilePath(step, outputsDir, `${workflowId}.txt`);
+      const content = await fs.readFile(filePath, 'utf8');
+      output = step.parseJson ? parseJsonIfNeeded(content) : content;
+      if (step.includeMeta) {
+        output = {
+          fileName: path.basename(filePath),
+          path: filePath,
+          content: output
+        };
+      }
       break;
     }
     case 'db.read': {

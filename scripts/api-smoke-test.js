@@ -1,6 +1,11 @@
 const API = 'http://localhost:3000';
 
 async function main() {
+    console.log('0. api root');
+    const root = await fetch(`${API}/`).then((r) => r.json());
+    console.log('root', root.service);
+    if (root.service !== 'runtime-grid-api') throw new Error('API root failed');
+
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());
     console.log('health', health);
@@ -115,6 +120,32 @@ async function main() {
     const fileRef = chain6Final.workflow.context_json.variables?.step_2 || chain6Final.workflow.context_json.variables?.fileRef;
     console.log(' file write result:', fileRef);
     if (!fileRef) throw new Error('file write failed');
+
+    console.log('12b. builder workflow - file read');
+    const chain6b = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'file-read-test', input: 'ignored', steps: [{ type: 'file.read_text', path: 'builder-output.txt', outputKey: 'fileContent' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain6b.workflowId}`).then(r => r.json());
+        console.log(' builder file-read status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain6bFinal = await fetch(`${API}/api/builder/workflows/${chain6b.workflowId}`).then(r => r.json());
+    const fileContent = chain6bFinal.workflow.context_json.variables?.fileContent;
+    console.log(' file read result:', fileContent);
+    if (typeof fileContent !== 'string' || !fileContent.includes('Written by builder')) throw new Error('file read failed');
+
+    console.log('12c. builder workflow - api call');
+    const chain6c = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'api-call-test', input: 'ignored', steps: [{ type: 'api.call', url: 'http://api:3000/health', responseType: 'json', outputKey: 'healthCheck' }, { type: 'transform.template', template: 'health={{healthCheck.body.ok}}', outputKey: 'healthSummary' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain6c.workflowId}`).then(r => r.json());
+        console.log(' builder api-call status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain6cFinal = await fetch(`${API}/api/builder/workflows/${chain6c.workflowId}`).then(r => r.json());
+    const healthSummary = chain6cFinal.workflow.context_json.variables?.healthSummary;
+    console.log(' api call result:', healthSummary);
+    if (healthSummary !== 'health=true') throw new Error('api.call failed');
 
     console.log('13. channel demo');
     const channel = await fetch(`${API}/api/channel-demo/bootstrap`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ channelName: 'smoke-channel' }) }).then(r => r.json());

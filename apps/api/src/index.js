@@ -61,6 +61,99 @@ function deriveIdempotencyKey(prefix, req) {
   return req.body.idempotencyKey || `${prefix}:${hashJson(req.body || {})}`;
 }
 
+function getBuilderBlockCatalog() {
+  return {
+    categories: [
+      {
+        id: 'prompt',
+        label: 'Prompt',
+        description: 'Generate or reshape text from workflow context.',
+        blocks: [
+          { type: 'prompt.generate', label: 'Prompt Generate', description: 'Create an AI-style response from a prompt template.' }
+        ]
+      },
+      {
+        id: 'transform',
+        label: 'Transform',
+        description: 'Rewrite, extract, or derive new values from existing context.',
+        blocks: [
+          { type: 'transform.template', label: 'Template', description: 'Render a template using workflow variables.' },
+          { type: 'transform.uppercase', label: 'Uppercase', description: 'Uppercase a source value.' },
+          { type: 'transform.concat', label: 'Concat', description: 'Join multiple templated parts.' },
+          { type: 'transform.regex', label: 'Regex', description: 'Extract or replace text with a regular expression.' },
+          { type: 'transform.math', label: 'Math', description: 'Evaluate a trusted arithmetic expression.' },
+          { type: 'transform.conditional', label: 'Conditional', description: 'Branch to one of two outputs from a trusted expression.' }
+        ]
+      },
+      {
+        id: 'files',
+        label: 'Files',
+        description: 'Read and write text files for workflow state handoff.',
+        blocks: [
+          { type: 'file.read_text', label: 'Read Text File', description: 'Read a text file into workflow context.' },
+          { type: 'file.write_text', label: 'Write Text File', description: 'Write a workflow value to a file.' }
+        ]
+      },
+      {
+        id: 'api',
+        label: 'API',
+        description: 'Call internal or external APIs and carry responses forward.',
+        blocks: [
+          { type: 'api.call', label: 'API Call', description: 'Send an HTTP request to any configured provider.' },
+          { type: 'web.search', label: 'Web Search', description: 'Search the web with a configured search provider.' },
+          { type: 'db.read', label: 'DB Read', description: 'Run a trusted database read query.' }
+        ]
+      },
+      {
+        id: 'context',
+        label: 'Context',
+        description: 'Merge references, shared docs, and metadata into workflow state.',
+        blocks: [
+          { type: 'context.merge', label: 'Context Merge', description: 'Merge variables, docs, references, or metadata.' },
+          { type: 'artifact.emit', label: 'Emit Final Output', description: 'Promote a value to the workflow output artifact.' }
+        ]
+      },
+      {
+        id: 'control',
+        label: 'Control',
+        description: 'Control timing and fan-out within the background orchestrator.',
+        blocks: [
+          { type: 'delay.wait', label: 'Wait', description: 'Pause a chain for a short duration.' },
+          { type: 'parallel.group', label: 'Parallel Group', description: 'Run grouped steps in parallel and merge their context.' }
+        ]
+      },
+      {
+        id: 'custom',
+        label: 'Custom',
+        description: 'Drop down to raw step JSON when you need something experimental.',
+        blocks: [
+          { type: 'custom', label: 'Custom JSON', description: 'Directly supply a step object.' }
+        ]
+      }
+    ]
+  };
+}
+
+app.get('/', (_req, res) => {
+  res.json({
+    service: 'runtime-grid-api',
+    ok: true,
+    docsUrl: 'http://localhost:3003',
+    builderUrl: 'http://localhost:3004',
+    customerUrl: 'http://localhost:3001',
+    bankOpsUrl: 'http://localhost:3002',
+    healthUrl: '/health',
+    summary: 'Intent-driven workflow runtime with scoped workflow views, background orchestration, and block-based builder support.',
+    keyEndpoints: [
+      '/api/workflows',
+      '/api/builder/templates',
+      '/api/builder/block-catalog',
+      '/api/channel-demo/bootstrap',
+      '/api/events/stream'
+    ]
+  });
+});
+
 app.get('/health', asyncHandler(async (_req, res) => {
   await getPool().query('SELECT 1');
   res.json({ ok: true });
@@ -293,8 +386,8 @@ app.get('/api/builder/templates', asyncHandler(async (_req, res) => {
   res.json({
     templates: [
       {
-        id: 'ai-note-to-file', name: 'AI note to file', input: 'Review this transaction and prepare a concise note.', steps: [
-          { type: 'ai.mock', prompt: 'Summarize for ops: {{input}}', outputKey: 'summary' },
+        id: 'ai-note-to-file', name: 'Prompt to file', input: 'Review this transaction and prepare a concise note.', steps: [
+          { type: 'prompt.generate', prompt: 'Summarize for ops: {{input}}', outputKey: 'summary' },
           { type: 'transform.uppercase', sourceKey: 'summary', outputKey: 'loudSummary' },
           { type: 'file.write_text', sourceKey: 'loudSummary', fileName: 'ops-summary.txt', outputKey: 'fileRef' },
           { type: 'artifact.emit', sourceKey: 'loudSummary', outputKey: 'final' }
@@ -308,10 +401,17 @@ app.get('/api/builder/templates', asyncHandler(async (_req, res) => {
         ]
       },
       {
+        id: 'api-to-context', name: 'API health call to output', input: 'Check the API', steps: [
+          { type: 'api.call', url: 'http://api:3000/health', responseType: 'json', outputKey: 'healthCheck' },
+          { type: 'transform.template', template: 'API ok: {{healthCheck.body.ok}}', outputKey: 'healthSummary' },
+          { type: 'artifact.emit', sourceKey: 'healthSummary', outputKey: 'final' }
+        ]
+      },
+      {
         id: 'db-read-with-context', name: 'Database read with context carry', input: 'Account summary needed', steps: [
           { type: 'db.read', query: 'SELECT COUNT(*) as total_accounts FROM accounts', outputKey: 'accountStats' },
           { type: 'transform.template', template: '{{input}}: {{accountStats.total_accounts}} accounts exist', outputKey: 'dbMessage' },
-          { type: 'transform.conditional', condition: 'parseInt(step_3.total_accounts) > 0', ifTrue: 'DB has data', ifFalse: 'No accounts', outputKey: 'dbCheck' },
+          { type: 'transform.conditional', condition: 'parseInt(accountStats.total_accounts) > 0', ifTrue: 'DB has data', ifFalse: 'No accounts', outputKey: 'dbCheck' },
           { type: 'file.write_text', sourceKey: 'dbMessage', fileName: 'db-report.txt', outputKey: 'reportFile' },
           { type: 'artifact.emit', sourceKey: 'reportFile', outputKey: 'final' }
         ]
@@ -352,6 +452,10 @@ app.get('/api/builder/templates', asyncHandler(async (_req, res) => {
       }
     ]
   });
+}));
+
+app.get('/api/builder/block-catalog', asyncHandler(async (_req, res) => {
+  res.json(getBuilderBlockCatalog());
 }));
 
 app.post('/api/builder/run', asyncHandler(async (req, res) => {
