@@ -71,8 +71,8 @@
 
     <section class="hero">
       <div>
-        <h1>Build workflows as blocks, not raw JSON.</h1>
-        <p>Start with a prompt and shared variables, then add blocks for prompts, transforms, APIs, file reads and writes, database reads, web search, context merges, waits, or final output emission. The page only authors the workflow. The worker executes the real orchestration in the background and keeps the workflow context, timeline, files, docs, and scoped sessions updated.</p>
+        <h1>Submit workflow intents as blocks, not raw JSON.</h1>
+        <p>Start with a prompt and shared variables, then add blocks for prompts, transforms, APIs, file reads and writes, database reads, web search, context merges, waits, or final output emission. The page authors an intent-ready workflow request. The worker observes and executes the real orchestration in the background and keeps workflow context, timeline, files, docs, and scoped sessions updated.</p>
         <div class="badge-row">
           <span class="chip strong">Intent backed</span>
           <span class="chip strong">Scoped workflow views</span>
@@ -82,15 +82,15 @@
       </div>
       <div class="hero-grid">
         <div class="hero-card"><strong>1. Compose blocks</strong><div class="hint">Choose a category, fill simple fields, and add the next step.</div></div>
-        <div class="hero-card"><strong>2. Queue workflow</strong><div class="hint">The API creates the workflow and a <span class="mono">chain.run</span> intent.</div></div>
-        <div class="hero-card"><strong>3. Worker orchestrates</strong><div class="hint">Execution, context updates, docs, and artifacts happen in the worker.</div></div>
+        <div class="hero-card"><strong>2. Submit intent</strong><div class="hint">The API creates the workflow and a <span class="mono">chain.run</span> intent.</div></div>
+        <div class="hero-card"><strong>3. Observe orchestration</strong><div class="hint">The worker observes, executes, writes outputs, and can orchestrate follow-up intent work.</div></div>
         <div class="hero-card"><strong>4. Watch projections</strong><div class="hint">Customer, ops, and audit subscribers watch the same workflow differently.</div></div>
       </div>
     </section>
 
     <div class="workspace">
       <section class="panel">
-        <h2>Compose Workflow</h2>
+        <h2>Compose Intent Request</h2>
         <div id="messageBox"></div>
 
         <div class="grid-2">
@@ -160,14 +160,14 @@
         <h3 style="margin-top:20px;">Chain Steps</h3>
         <div id="stepList"></div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
-          <button id="runBtn" class="primary">Run workflow</button>
+          <button id="runBtn" class="primary">Submit intent</button>
           <button id="clearBtn">Clear steps</button>
         </div>
       </section>
 
       <section class="panel">
-        <h2>Live Run</h2>
-        <div id="statusBox" class="message">No workflow launched yet.</div>
+        <h2>Observe Workflow</h2>
+        <div id="statusBox" class="message">No workflow intent submitted yet.</div>
         <div class="grid-2">
           <div>
             <h3>Timeline</h3>
@@ -487,15 +487,15 @@
           docs: buildDocs(),
           metadata: buildMapFromRows(metadataRows)
         };
-        if (!payload.steps.length) throw new Error('Add at least one block before running the workflow.');
-        showMessage('Launching workflow through the background worker...');
+        if (!payload.steps.length) throw new Error('Add at least one block before submitting the workflow intent.');
+        showMessage('Submitting workflow intent to the background orchestrator...');
         const data = await fetchJson(`${API}/api/builder/run`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
         connectViews(data.workflowId);
-        showMessage(`Workflow queued as ${data.workflowId}. The worker is now processing the chain.`, 'success');
+        showMessage(`Workflow intent accepted as ${data.workflowId}. The orchestrator is now observing and processing the chain.`, 'success');
         await pollWorkflow(data.workflowId);
       } catch (error) {
         showMessage(error.message, 'error');

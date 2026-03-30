@@ -78,6 +78,7 @@ node scripts/api-smoke-test.js
 - [AI task bot details](docs/AI_TASK_BOT.md)
 - [Production readiness](docs/PRODUCTION_READINESS.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
+- [Changelog](CHANGELOG.md)
 
 ## What Changed
 

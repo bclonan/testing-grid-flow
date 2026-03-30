@@ -5,6 +5,16 @@ async function main() {
     const root = await fetch(`${API}/`).then((r) => r.json());
     console.log('root', root.service);
     if (root.service !== 'runtime-grid-api') throw new Error('API root failed');
+    if (!String(root.summary || '').toLowerCase().includes('intent')) throw new Error('API root summary should describe intent-first runtime');
+
+    console.log('0b. workflow builder copy');
+    const builderHtml = await fetch('http://localhost:3004/').then((r) => r.text());
+    if (!builderHtml.includes('Submit workflow intents as blocks')) throw new Error('workflow builder intent-first copy missing');
+    if (!builderHtml.includes('Submit intent')) throw new Error('workflow builder submit intent CTA missing');
+
+    console.log('0c. docs homepage copy');
+    const docsHtml = await fetch('http://localhost:3003/').then((r) => r.text());
+    if (!docsHtml.includes('submit intent-ready workflow chains')) throw new Error('docs homepage builder wording missing');
 
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());

@@ -600,7 +600,7 @@
       </a>
       <a class="nav-card" href="http://localhost:3004" target="_blank">
         <h3>Workflow Builder</h3>
-        <p>Use the lighter builder UI for fast template experiments and direct chain runs.</p>
+        <p>Use the lighter builder UI to submit intent-ready workflow chains, then observe the orchestrator process them.</p>
       </a>
       <a class="nav-card" href="./workflows.html">
         <h3>Live Workflows</h3>
@@ -624,7 +624,7 @@
       <section class="section">
         <h2>What The System Is</h2>
         <p>
-          Runtime Grid is a local event-sourced workflow runtime. The API owns workflow creation, context mutation, event publication, builder execution, scoped projections, and file/artifact output. PostgreSQL stores the workflow state and event history. The worker handles background intent and schedule processing. The docs site and other UIs are clients of the same orchestrator rather than separate systems.
+          Runtime Grid is a local event-sourced workflow runtime. The API owns workflow creation, context mutation, event publication, intent submission, scoped projections, and file or artifact output. PostgreSQL stores the workflow state and event history. The worker observes and executes background intents and schedules. The docs site and other UIs are clients of the same orchestrator rather than separate systems.
         </p>
         <div class="process-line">
           <span class="process-pill">input</span>
