@@ -1131,10 +1131,58 @@ npm run test:verify</pre>
       });
     }
 
+    function channelPaneTargetId(view) {
+      if (view === 'customer') return 'subCustomer';
+      if (view === 'ops') return 'subOps';
+      if (view === 'audit') return 'subAudit';
+      return 'subRaw';
+    }
+
+    function summarizeChannelItem(view, item) {
+      if (view === 'customer') {
+        return `${item.senderId || 'system'}: ${item.body || ''}`;
+      }
+      if (view === 'ops') {
+        const tags = Array.isArray(item.tags) && item.tags.length ? ` tags=${item.tags.join(',')}` : '';
+        return `${item.senderId || 'system'}: ${item.body || ''}${tags}`;
+      }
+      if (view === 'audit') {
+        return `${item.senderId || 'system'}: ${item.redactedBody || item.body || ''}`;
+      }
+      return `${item.createdAt || 'n/a'} ${item.senderId || 'system'} -> ${item.audience || 'all'}: ${item.body || ''}`;
+    }
+
+    function renderChannelPaneSnapshot(view, items, snapshot) {
+      const host = document.getElementById(channelPaneTargetId(view));
+      const safeItems = Array.isArray(items) ? items : [];
+      const header = [
+        `view=${view}`,
+        `workflow=${snapshot.workflowId ? snapshot.workflowId.slice(0, 8) : 'n/a'}`,
+        `count=${safeItems.length}`
+      ];
+      if (!safeItems.length) {
+        host.textContent = `${header.join(' | ')}\n\nNo projected messages yet.`;
+        return;
+      }
+      host.textContent = `${header.join(' | ')}\n\n${safeItems.map((item, index) => {
+        const summary = summarizeChannelItem(view, item);
+        return `#${index + 1} ${summary}\n${JSON.stringify(item, null, 2)}`;
+      }).join('\n\n')}`;
+      host.scrollTop = 0;
+    }
+
+    function renderChannelPanesFromSnapshot(snapshot) {
+      const projections = snapshot.projections || {};
+      renderChannelPaneSnapshot('raw', projections.raw || snapshot.messages || [], snapshot);
+      renderChannelPaneSnapshot('customer', projections.customer || [], snapshot);
+      renderChannelPaneSnapshot('ops', projections.ops || [], snapshot);
+      renderChannelPaneSnapshot('audit', projections.audit || [], snapshot);
+    }
+
     function appendChannelEvent(targetId, label, payload) {
       const host = document.getElementById(targetId);
       const stamp = new Date().toLocaleTimeString();
-      host.textContent += `[${stamp}] ${label}\n${JSON.stringify(payload, null, 2)}\n\n`;
+      host.textContent += `\n\n[live ${stamp}] ${label}\n${JSON.stringify(payload, null, 2)}`;
       host.scrollTop = host.scrollHeight;
     }
 
@@ -1158,6 +1206,7 @@ npm run test:verify</pre>
       const snapshot = await fetchJson(`${API}/api/channel-demo/${channelWorkflowId}`);
       const projections = snapshot.projections || {};
       document.getElementById('channelMeta').textContent = JSON.stringify(snapshot, null, 2);
+      renderChannelPanesFromSnapshot(snapshot);
       setChannelStatus([
         `workflow ${channelWorkflowId.slice(0, 8)}`,
         `messages ${(snapshot.messages || []).length}`,

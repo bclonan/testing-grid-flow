@@ -21,6 +21,12 @@
   - extended `e2e/docs-site.spec.js` and `scripts/api-smoke-test.js` to cover the storage manager page
   - cleaned the live workflows page to lean on intent surfaces instead of list-level manual approve/reject shortcuts
 
+### Scoped channel demo output fix
+
+- Repaired the docs homepage channel demo so the raw, customer, ops, and audit panes render the current snapshot projections instead of relying only on live SSE timing
+- Added clearer per-pane summaries and kept live event appends as supplemental output
+- Extended `e2e/docs-site.spec.js` so Playwright now boots the channel demo, publishes a message, and verifies the pane outputs render across the docs site
+
 ### Deterministic intent surface plugin system pass
 
 - Added the new deterministic hypermedia intent layer as a first-class runtime capability in:
