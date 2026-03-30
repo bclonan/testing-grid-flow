@@ -9,6 +9,7 @@ Complete guide to all Runtime Grid documentation and getting started resources.
 | **First time setup** | [Getting Started](#getting-started) |
 | **Run all tests** | `node scripts/api-smoke-test.js` |
 | **API endpoints** | [API Reference](#api-reference) |
+| **Frontend connector package** | [Frontend Connectors And Plugins](#frontend-connectors-and-plugins) |
 | **Builder transforms** | [Builder Transforms](#builder-transforms) |
 | **AI scenarios** | [AI Scenarios](#ai-scenarios) |
 | **Codebase analysis** | [Codebase Analysis](#codebase-analysis) |
@@ -57,6 +58,26 @@ Complete endpoint documentation organized by feature:
 - Request/response examples
 - Status codes and error handling
 - Pagination, sorting, filtering
+
+---
+
+## Frontend Connectors And Plugins
+
+**File:** [`FRONTEND_CONNECTORS_AND_PLUGIN.md`](FRONTEND_CONNECTORS_AND_PLUGIN.md)
+
+Frontend-facing integration guide for the connector package:
+- Session-scoped store for workflow IDs, nested IDs, refs, and hashes
+- Relative route helpers for `/:id/:id` paths
+- Scoped SSE subscription helpers
+- Plugin hooks for request, response, event, and store interception
+- Examples for customer, ops, and builder-style frontends
+- Guidance on what belongs in local session state versus durable workflow context
+
+**Read this for:**
+- Building frontend apps on top of Runtime Grid
+- Managing per-session scoped IDs and refs
+- Reusing a connector package instead of hand-rolled fetch/SSE code
+- Extending the client cleanly with plugins
 
 ---
 

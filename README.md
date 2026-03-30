@@ -63,6 +63,7 @@ node scripts/api-smoke-test.js
 
 - [Local setup and operations](docs/LOCAL_SETUP_AND_EXTENSION.md)
 - [Builder transforms and chain step types](docs/BUILDER_TRANSFORMS.md)
+- [Frontend connectors, scoped session store, and plugin guide](docs/FRONTEND_CONNECTORS_AND_PLUGIN.md)
 - [API reference](docs/API_REFERENCE.md)
 - [AI task bot details](docs/AI_TASK_BOT.md)
 - [Production readiness](docs/PRODUCTION_READINESS.md)
