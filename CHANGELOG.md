@@ -2,6 +2,13 @@
 
 ## 2026-03-30
 
+### Repository cleanup pass
+
+- Removed legacy root-level report, summary, quick-reference, and duplicate documentation files that no longer matched the current docs structure
+- Removed stale AI Task Bot quickstart/reference artifacts and an old phase completion report from `docs/`
+- Cleared generated Playwright report output, test-results output, and a stale runtime output file from the workspace
+- Updated `.gitignore` so generated reports and runtime output artifacts stay out of the repo by default
+
 ### Architecture and prompt composition documentation pass
 
 - Added the full engineering architecture guide in [docs/ORCHESTRATION_ARCHITECTURE.md](./docs/ORCHESTRATION_ARCHITECTURE.md)
