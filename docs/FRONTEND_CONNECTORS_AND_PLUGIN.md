@@ -8,6 +8,16 @@ This guide gives frontend teams and integration consumers one clean way to work 
 - scoped workflow subscriptions
 - reusable plugins for logging, auth, mapping, and UI state sync
 
+The architectural flow this guide assumes is:
+
+```text
+UI or integration action -> intent
+Intent -> observed by the runtime
+Background orchestrator -> observes pending intents, executes work, and emits follow-up intents when needed
+Execution -> writes to durable workflow destinations and optional scoped session stores
+Subscribers and frontends -> observe scoped projections, refs, hashes, and local session state
+```
+
 The package for this lives in:
 
 - [`packages/connectors/src/index.js`](../packages/connectors/src/index.js)
@@ -32,6 +42,8 @@ The connector package centralizes that into:
 3. a small API client
 4. an SSE subscription helper
 5. a plugin surface
+
+It does not replace the runtime model. It is a frontend-side control layer for an intent-first, observer-driven system.
 
 ## Package
 
@@ -117,6 +129,8 @@ The connector store keeps the current `view`, and the stream helper uses that au
 ```js
 subscriptionType: 'workflow_view'
 ```
+
+That means the frontend is primarily an observer of workflow state and scoped projections, not the executor of workflow logic.
 
 ## Quick Start
 
@@ -529,9 +543,24 @@ Do this when an endpoint is broadly useful across multiple frontends.
 
 - The connector does not replace the runtime architecture.
 - It is a frontend convenience layer over the existing API and SSE model.
+- Frontends should prefer creating intents or workflow requests, then observing results rather than performing orchestration locally.
 - Builder runs still create workflows and `chain.run` intents.
 - Scoped workflow projections still come from the runtime event stream.
+- The background orchestrator is the component that should observe pending intents, execute them, fan out follow-up intents, and write to durable destinations.
 - Session refs and hashes are local by default unless you explicitly persist them into workflow context.
+
+### Durable destinations
+
+The orchestrator should be the writer for:
+
+- workflow context
+- artifacts
+- runtime-managed files
+- channel messages and projections
+- durable references and docs
+- optional scoped session databases when you choose to persist session-local state
+
+The frontend session store should remain the lightweight local layer for current selection, active nested IDs, current hashes, and reconnect state.
 
 ## Recommended Next Steps
 

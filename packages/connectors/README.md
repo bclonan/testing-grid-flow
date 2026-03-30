@@ -2,6 +2,14 @@
 
 Small frontend and integration connector package for Runtime Grid.
 
+Runtime Grid works best with this split:
+
+```text
+Frontend -> create intent or workflow request
+Frontend -> observe workflow and scoped session state
+Background orchestrator -> observe, execute, orchestrate follow-up intents, and write durable outputs
+```
+
 It provides:
 
 - a session-scoped store for workflow IDs, parent/child IDs, refs, hashes, and current view

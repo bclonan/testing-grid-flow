@@ -8,6 +8,16 @@ Runtime Grid is a local, event-sourced workflow sandbox with:
 - A workflow builder UI on `3004`
 - A background worker for intents and schedules
 
+The intended mental model is:
+
+```text
+Frontend or integration action -> intent
+Intent -> observe
+Background orchestrator -> observe -> execute -> orchestrate downstream intents
+Execution -> durable writes to workflow context, artifacts, files, channels, and optional scoped session stores
+Subscribers -> observe scoped projections of the same workflow
+```
+
 The repository now treats the AI Task Bot as a real orchestration client. Instead of only picking helpers, you can start from prompts, variables, references, shared docs, and custom JSON chain steps, then branch work in parallel and push outputs back into shared workflow context.
 
 Builder execution now also reuses the intent system. `POST /api/builder/run` creates a workflow plus a `chain.run` intent, and the worker executes the chain. That keeps builder orchestration aligned with the rest of the runtime instead of splitting execution between the API process and the worker.
