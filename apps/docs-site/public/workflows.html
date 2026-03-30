@@ -309,18 +309,18 @@
 <body>
   <div class="container">
     <div class="nav-back">
-      <a href="/">← Back to Hub</a>
+      <a href="/">Back to Hub</a>
     </div>
 
     <div class="header">
-      <h1>⚡ Live Workflows Dashboard</h1>
-      <p>Real-time workflow processing, status tracking, and management</p>
+      <h1>Live Workflows Dashboard</h1>
+      <p>Observe runtime state, open deterministic intent surfaces, and inspect live workflow progression.</p>
     </div>
 
     <div class="controls">
       <input type="text" id="searchBox" placeholder="Search by ID or summary..." />
-      <button class="btn-secondary" onclick="refreshWorkflows()">🔄 Refresh</button>
-      <button class="btn-primary" onclick="openCreateModal()">+ Create Test Task</button>
+      <button class="btn-secondary" onclick="refreshWorkflows(this)">Refresh</button>
+      <button class="btn-primary" onclick="openCreateModal()">Create Test Task</button>
     </div>
 
     <div class="stats-grid" id="statsGrid">
@@ -474,12 +474,8 @@
           </div>
 
           <div class="workflow-actions">
-            <button class="btn-secondary btn-small" onclick="viewDetails('${w.id}')">📋 Details</button>
-            <button class="btn-secondary btn-small" onclick="viewTimeline('${w.id}')">📊 Timeline</button>
-            ${w.status !== 'completed' && w.status !== 'failed' ? `
-              <button class="btn-success btn-small" onclick="approveWorkflow('${w.id}')">✓ Approve</button>
-              <button class="btn-danger btn-small" onclick="rejectWorkflow('${w.id}')">✗ Reject</button>
-            ` : ''}
+            <button class="btn-secondary btn-small" onclick="viewDetails('${w.id}')">Intent Surface</button>
+            <button class="btn-secondary btn-small" onclick="viewTimeline('${w.id}')">Timeline</button>
           </div>
         </div>
       `).join('');
@@ -494,13 +490,12 @@
       renderWorkflows(filtered);
     }
 
-    function refreshWorkflows() {
-      const btn = event.target;
+    function refreshWorkflows(btn) {
       btn.disabled = true;
-      btn.textContent = '⏳ Refreshing...';
+      btn.textContent = 'Refreshing...';
       loadWorkflows().finally(() => {
         btn.disabled = false;
-        btn.textContent = '🔄 Refresh';
+        btn.textContent = 'Refresh';
       });
     }
 
@@ -518,7 +513,7 @@
       try {
         const btn = event.target;
         btn.disabled = true;
-        btn.textContent = '⏳ Creating...';
+        btn.textContent = 'Creating...';
 
         const response = await fetch(`${API_BASE}/api/transactions`, {
           method: 'POST',
@@ -530,41 +525,9 @@
         
         const task = await response.json();
         closeCreateModal();
-        showError(`✓ Task created: ${task.id}`);
+        showError(`Task created: ${task.id}`);
         
         setTimeout(loadWorkflows, 1000);
-      } catch (error) {
-        showError(`Error: ${error.message}`);
-      }
-    }
-
-    async function approveWorkflow(workflowId) {
-      try {
-        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}/manual-approve`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: 'Approved via dashboard' })
-        });
-
-        if (!response.ok) throw new Error('Failed to approve');
-        showError('✓ Workflow approved');
-        setTimeout(loadWorkflows, 500);
-      } catch (error) {
-        showError(`Error: ${error.message}`);
-      }
-    }
-
-    async function rejectWorkflow(workflowId) {
-      try {
-        const response = await fetch(`${API_BASE}/api/workflows/${workflowId}/manual-reject`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: 'Rejected via dashboard' })
-        });
-
-        if (!response.ok) throw new Error('Failed to reject');
-        showError('✓ Workflow rejected');
-        setTimeout(loadWorkflows, 500);
       } catch (error) {
         showError(`Error: ${error.message}`);
       }
@@ -619,7 +582,7 @@
           })
         });
         if (!response.ok) throw new Error('Failed to execute intent');
-        showError('âœ“ Workflow intent queued');
+        showError('Workflow intent queued');
         setTimeout(loadWorkflows, 500);
       } catch (error) {
         showError(`Error: ${error.message}`);

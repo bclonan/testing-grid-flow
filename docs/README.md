@@ -21,6 +21,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Session kernel, tunnel memory, observer projections, and intent surfaces | [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md) |
 | Prompt decomposition and deterministic intent composition | [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md) |
 | Local setup, Docker, DB, and extension notes | [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md) |
+| Testing scripts, where to add tests, and validation flow | [TESTING.md](TESTING.md) |
 | API routes and request shapes | [API_REFERENCE.md](API_REFERENCE.md) |
 | Troubleshooting | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Production gaps and hardening notes | [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) |
@@ -62,7 +63,8 @@ Use this index as the current source of truth for setup, extension, templates, a
 The smoke suite is the fastest way to verify the whole stack:
 
 ```powershell
-node scripts/api-smoke-test.js
+npm test
+npm run test:smoke
 ```
 
 Current smoke coverage includes:
@@ -77,6 +79,12 @@ Current smoke coverage includes:
 - session-kernel shared-session create, projection divergence, intent-surface divergence, approval transitions, receipts, checkpoints, and subscriptions
 
 Status: smoke suite includes the session-kernel approval flow in addition to the existing orchestration checks.
+
+For the full local validation flow, including Chromium E2E:
+
+```powershell
+npm run test:verify
+```
 
 ## Recommended Reading Order
 

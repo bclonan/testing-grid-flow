@@ -57,7 +57,14 @@ docker compose ps
 curl.exe http://localhost:3000/health
 
 cd ..
-node scripts/api-smoke-test.js
+npm test
+npm run test:smoke
+```
+
+Full local verification:
+
+```powershell
+npm run test:verify
 ```
 
 ## Core URLs
@@ -82,6 +89,7 @@ node scripts/api-smoke-test.js
 - [API reference](docs/API_REFERENCE.md)
 - [AI task bot details](docs/AI_TASK_BOT.md)
 - [Production readiness](docs/PRODUCTION_READINESS.md)
+- [Testing and validation guide](docs/TESTING.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Changelog](CHANGELOG.md)
 

@@ -2,6 +2,25 @@
 
 ## 2026-03-30
 
+### Testing and operator tooling pass
+
+- Replaced the loose `npm test` setup with a repo-scoped unit harness:
+  - `package.json`
+  - `jest.config.cjs`
+  - `tests/core/deterministic-intent-surface.test.js`
+- Added easier validation scripts:
+  - `npm test`
+  - `npm run test:smoke`
+  - `npm run test:e2e:chromium`
+  - `npm run test:verify`
+- Added the new runtime-backed storage inspection page at `apps/docs-site/public/storage-manager.html`
+- Promoted observer and storage tooling onto the docs hub homepage so the main project surface exposes both clearly
+- Updated the docs with a dedicated testing guide in `docs/TESTING.md`
+- Tightened UI and coverage:
+  - improved `e2e/workflow-builder.spec.js` to test the real builder flow
+  - extended `e2e/docs-site.spec.js` and `scripts/api-smoke-test.js` to cover the storage manager page
+  - cleaned the live workflows page to lean on intent surfaces instead of list-level manual approve/reject shortcuts
+
 ### Deterministic intent surface plugin system pass
 
 - Added the new deterministic hypermedia intent layer as a first-class runtime capability in:

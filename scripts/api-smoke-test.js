@@ -27,10 +27,16 @@ async function main() {
     const docsHtml = await fetch('http://localhost:3003/').then((r) => r.text());
     if (!docsHtml.includes('submit intent-ready workflow chains')) throw new Error('docs homepage builder wording missing');
     if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
+    if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
 
     console.log('0d. session kernel page copy');
     const sessionKernelHtml = await fetch('http://localhost:3003/session-kernel.html').then((r) => r.text());
     if (!sessionKernelHtml.includes('Observer-Relative Tunnel Runtime')) throw new Error('session kernel demo page missing');
+
+    console.log('0e. storage manager page copy');
+    const storageManagerHtml = await fetch('http://localhost:3003/storage-manager.html').then((r) => r.text());
+    if (!storageManagerHtml.includes('Runtime Storage Manager')) throw new Error('storage manager page missing');
+    if (!storageManagerHtml.includes('Workflow Storage')) throw new Error('storage manager workflow section missing');
 
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());

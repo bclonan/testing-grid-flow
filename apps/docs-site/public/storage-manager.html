@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Runtime Storage Manager</title>
+  <style>
+    :root { --bg:#101827; --panel:#152033; --panel2:#0c1422; --line:#31435f; --ink:#edf3fb; --muted:#97a8c0; --accent:#38bdf8; --ok:#22c55e; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:linear-gradient(180deg, #07101b 0%, var(--bg) 100%); color:var(--ink); }
+    .page { max-width:1480px; margin:0 auto; padding:24px; }
+    .top, .hero, .panel { background:rgba(21, 32, 51, 0.94); border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 42px rgba(0,0,0,.22); }
+    .top { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:14px 16px; margin-bottom:18px; flex-wrap:wrap; }
+    .top a, button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; font:inherit; }
+    button { cursor:pointer; }
+    .hero, .panel { padding:20px; }
+    .hero { margin-bottom:18px; }
+    .hero h1 { margin:0 0 10px; font-size:2.4rem; }
+    .hero p, .hint, .empty { color:var(--muted); line-height:1.6; }
+    .hero-grid, .layout, .grid2, .controls { display:grid; gap:16px; }
+    .hero-grid { grid-template-columns:1.35fr .85fr; }
+    .layout { grid-template-columns:1.1fr .9fr; align-items:start; }
+    .controls { grid-template-columns:1fr auto; margin-top:16px; }
+    .stack { display:grid; gap:18px; }
+    .grid2 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    input { width:100%; border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--ink); padding:12px 14px; font:inherit; }
+    .card { border:1px solid var(--line); border-radius:16px; background:var(--panel2); padding:14px; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; }
+    .badge { display:inline-flex; padding:7px 10px; border-radius:999px; background:#0b1220; border:1px solid var(--line); font-size:.82rem; }
+    .badge.good { color:#dcfce7; background:#123622; border-color:#20573a; }
+    .mono { font-family:Consolas, "Courier New", monospace; white-space:pre-wrap; word-break:break-word; font-size:.84rem; line-height:1.45; }
+    table { width:100%; border-collapse:collapse; font-size:.9rem; }
+    th, td { border-bottom:1px solid var(--line); padding:10px 8px; text-align:left; vertical-align:top; }
+    th { color:var(--muted); text-transform:uppercase; font-size:.76rem; letter-spacing:.06em; }
+    .status { margin-top:12px; }
+    @media (max-width: 1100px) {
+      .hero-grid, .layout, .grid2 { grid-template-columns:1fr; }
+    }
+    @media (max-width: 760px) {
+      .controls { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/">Back to Hub</a>
+        <a href="/observer-backend.html">Open Observer Backend</a>
+      </div>
+      <div class="badge-row">
+        <span class="badge">Workflow context</span>
+        <span class="badge">Artifacts and files</span>
+        <span class="badge">Scenarios and codebase records</span>
+        <span class="badge">Scoped session records</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <div class="hero-grid">
+        <div>
+          <h1>Runtime Storage Manager</h1>
+          <p>Inspect the durable storage surfaces the orchestrator writes to: workflow state, observer snapshots, session records, shared docs, references, scenarios, codebase summaries, codebase files, and generated builder files. This is the storage companion to the Observer Backend Studio.</p>
+          <div class="status badge-row" id="statusRow">
+            <span class="badge">Idle</span>
+          </div>
+        </div>
+        <div class="card">
+          <strong>Storage surfaces</strong>
+          <ul class="hint">
+            <li>Canonical workflow state in PostgreSQL</li>
+            <li>Observer-relative snapshot overlays</li>
+            <li>Session records and shared docs</li>
+            <li>Scenario records keyed by scenario key</li>
+            <li>Codebase summaries and file records</li>
+            <li>Generated builder files under workflow outputs</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="layout">
+      <div class="stack">
+        <section class="panel">
+          <h2>Workflow Storage</h2>
+          <div class="controls">
+            <input id="workflowId" placeholder="Enter workflow ID" />
+            <button id="loadWorkflowBtn" type="button">Load Workflow Storage</button>
+          </div>
+          <div class="grid2" style="margin-top:16px;">
+            <div class="card">
+              <strong>Workflow record</strong>
+              <pre id="workflowBox" class="mono empty">No workflow loaded yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Observer snapshot</strong>
+              <pre id="observerBox" class="mono empty">No observer snapshot loaded yet.</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Scenario and Builder Files</h2>
+          <div class="grid2">
+            <div class="card">
+              <strong>Scenario lookup</strong>
+              <div class="controls">
+                <input id="scenarioKey" placeholder="Scenario key" />
+                <button id="loadScenarioBtn" type="button">Load Scenario</button>
+              </div>
+              <pre id="scenarioBox" class="mono empty" style="margin-top:16px;">No scenario loaded yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Builder file lookup</strong>
+              <div class="controls">
+                <input id="builderFileWorkflowId" placeholder="Workflow ID" />
+                <button id="loadBuilderFileBtn" type="button">Load Builder File</button>
+              </div>
+              <input id="builderFileName" placeholder="File name such as builder-output.txt" style="margin-top:12px;" />
+              <pre id="builderFileBox" class="mono empty" style="margin-top:16px;">No builder file loaded yet.</pre>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="panel">
+          <h2>Codebase Storage</h2>
+          <div class="controls">
+            <input id="projectId" placeholder="Project ID" />
+            <button id="loadCodebaseBtn" type="button">Load Codebase</button>
+          </div>
+          <div class="controls" style="margin-top:12px;">
+            <input id="fileId" placeholder="File ID (optional)" />
+            <button id="loadCodebaseFileBtn" type="button">Load Codebase File</button>
+          </div>
+          <div class="grid2" style="margin-top:16px;">
+            <div class="card">
+              <strong>Codebase summary</strong>
+              <pre id="codebaseBox" class="mono empty">No codebase loaded yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Codebase file</strong>
+              <pre id="codebaseFileBox" class="mono empty">No codebase file loaded yet.</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Workflow Storage Highlights</h2>
+          <div id="storageHighlights" class="card empty">Load a workflow to see session records, shared docs, references, and output summaries.</div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000';
+
+    function setStatus(message, ok = true) {
+      document.getElementById('statusRow').innerHTML = `<span class="badge ${ok ? 'good' : ''}">${message}</span>`;
+    }
+
+    async function fetchJson(url) {
+      const response = await fetch(url);
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(text || `Request failed with ${response.status}`);
+      }
+      if (!response.ok) {
+        throw new Error(data.error || `Request failed with ${response.status}`);
+      }
+      return data;
+    }
+
+    function renderJson(id, payload) {
+      document.getElementById(id).textContent = JSON.stringify(payload, null, 2);
+    }
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderHighlights(workflow, observer) {
+      const context = workflow.context_json || {};
+      const observerContext = observer.context || {};
+      const sharedDocs = observer.sharedDocs || context.sharedDocs || [];
+      const references = observer.references || context.references || [];
+      const sessionRecords = observer.sessionRecords || context.sessionRecords || [];
+      const files = context.files || [];
+      document.getElementById('storageHighlights').innerHTML = `
+        <div class="badge-row">
+          <span class="badge">status: ${workflow.status}</span>
+          <span class="badge">shared docs: ${sharedDocs.length}</span>
+          <span class="badge">references: ${references.length}</span>
+          <span class="badge">session records: ${sessionRecords.length}</span>
+          <span class="badge">files: ${files.length}</span>
+        </div>
+        <table style="margin-top:12px;">
+          <thead>
+            <tr><th>Surface</th><th>Preview</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>Output</td><td><pre class="mono">${escapeHtml(JSON.stringify(context.output ?? observerContext.output ?? null, null, 2))}</pre></td></tr>
+            <tr><td>Shared docs</td><td><pre class="mono">${escapeHtml(JSON.stringify(sharedDocs.slice(0, 3), null, 2))}</pre></td></tr>
+            <tr><td>References</td><td><pre class="mono">${escapeHtml(JSON.stringify(references.slice(0, 3), null, 2))}</pre></td></tr>
+            <tr><td>Session records</td><td><pre class="mono">${escapeHtml(JSON.stringify(sessionRecords.slice(0, 3), null, 2))}</pre></td></tr>
+          </tbody>
+        </table>
+      `;
+    }
+
+    async function loadWorkflowStorage() {
+      const workflowId = document.getElementById('workflowId').value.trim();
+      if (!workflowId) return;
+      const workflow = await fetchJson(`${API}/api/workflows/${workflowId}`);
+      const observer = await fetchJson(`${API}/api/workflows/${workflowId}/observer`);
+      renderJson('workflowBox', workflow);
+      renderJson('observerBox', observer);
+      renderHighlights(workflow, observer);
+      document.getElementById('builderFileWorkflowId').value = workflowId;
+      setStatus(`Loaded workflow storage for ${workflowId}`);
+    }
+
+    async function loadScenario() {
+      const scenarioKey = document.getElementById('scenarioKey').value.trim();
+      if (!scenarioKey) return;
+      const scenario = await fetchJson(`${API}/api/scenarios/${encodeURIComponent(scenarioKey)}`);
+      renderJson('scenarioBox', scenario);
+      setStatus(`Loaded scenario ${scenarioKey}`);
+    }
+
+    async function loadCodebase() {
+      const projectId = document.getElementById('projectId').value.trim();
+      if (!projectId) return;
+      const codebase = await fetchJson(`${API}/api/codebase/${encodeURIComponent(projectId)}`);
+      renderJson('codebaseBox', codebase);
+      setStatus(`Loaded codebase ${projectId}`);
+    }
+
+    async function loadCodebaseFile() {
+      const projectId = document.getElementById('projectId').value.trim();
+      const fileId = document.getElementById('fileId').value.trim();
+      if (!projectId || !fileId) return;
+      const file = await fetchJson(`${API}/api/codebase/${encodeURIComponent(projectId)}/${encodeURIComponent(fileId)}`);
+      renderJson('codebaseFileBox', file);
+      setStatus(`Loaded codebase file ${fileId}`);
+    }
+
+    async function loadBuilderFile() {
+      const workflowId = document.getElementById('builderFileWorkflowId').value.trim();
+      const fileName = document.getElementById('builderFileName').value.trim();
+      if (!workflowId || !fileName) return;
+      const response = await fetch(`${API}/api/builder/files/${encodeURIComponent(workflowId)}/${encodeURIComponent(fileName)}`);
+      const text = await response.text();
+      if (!response.ok) {
+        throw new Error(text || `Request failed with ${response.status}`);
+      }
+      document.getElementById('builderFileBox').textContent = text;
+      setStatus(`Loaded builder file ${fileName}`);
+    }
+
+    document.getElementById('loadWorkflowBtn').addEventListener('click', () => {
+      loadWorkflowStorage().catch((error) => setStatus(error.message, false));
+    });
+    document.getElementById('loadScenarioBtn').addEventListener('click', () => {
+      loadScenario().catch((error) => setStatus(error.message, false));
+    });
+    document.getElementById('loadCodebaseBtn').addEventListener('click', () => {
+      loadCodebase().catch((error) => setStatus(error.message, false));
+    });
+    document.getElementById('loadCodebaseFileBtn').addEventListener('click', () => {
+      loadCodebaseFile().catch((error) => setStatus(error.message, false));
+    });
+    document.getElementById('loadBuilderFileBtn').addEventListener('click', () => {
+      loadBuilderFile().catch((error) => setStatus(error.message, false));
+    });
+  </script>
+</body>
+</html>

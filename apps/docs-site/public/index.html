@@ -534,6 +534,7 @@
         <a href="#system">System</a>
         <a href="#architecture">Architecture</a>
         <a href="#build">Build Workflows</a>
+        <a href="#tooling">Tooling</a>
         <a href="#tests">Tests</a>
         <a href="#channel-demo">Scoped Channel Demo</a>
       </div>
@@ -551,6 +552,7 @@
             <a class="primary" href="http://localhost:3003/ai-task-bot.html">Open AI Task Bot</a>
             <a class="secondary" href="http://localhost:3004" target="_blank">Open Workflow Builder</a>
             <a class="secondary" href="./workflows.html">Open Live Workflows</a>
+            <a class="secondary" href="./storage-manager.html">Open Storage Manager</a>
           </div>
         </div>
         <div class="hero-side">
@@ -610,6 +612,10 @@
         <h3>Observer Backend Studio</h3>
         <p>Inspect intents, claims, events, context usage, session records, and client-side DOM or table projection patterns.</p>
       </a>
+      <a class="nav-card" href="./storage-manager.html">
+        <h3>Storage Manager</h3>
+        <p>Inspect workflow storage, observer snapshots, scenario records, codebase records, and generated builder files from one runtime-backed page.</p>
+      </a>
       <a class="nav-card" href="./session-kernel.html">
         <h3>Session Kernel Demo</h3>
         <p>Watch one shared session produce different customer and ops projections, intent surfaces, receipts, and checkpoints.</p>
@@ -653,11 +659,13 @@
 Docs / homepage    http://localhost:3003
 AI Task Bot        http://localhost:3003/ai-task-bot.html
 Workflow Builder   http://localhost:3004
+Storage Manager    http://localhost:3003/storage-manager.html
+Observer Studio    http://localhost:3003/observer-backend.html
 Session Kernel     http://localhost:3003/session-kernel.html
 Customer UI        http://localhost:3001
 Bank Ops UI        http://localhost:3002</pre>
         <p class="subtle">Fastest local start: <code>.\START.ps1</code></p>
-        <p class="subtle">Full validation: <code>node scripts/api-smoke-test.js</code></p>
+        <p class="subtle">Fast verification: <code>npm test</code> then <code>npm run test:smoke</code></p>
       </aside>
     </div>
 
@@ -899,6 +907,11 @@ input + variables + references + sharedDocs
           <p class="subtle" style="margin-top:10px;"><code>docs/PRODUCTION_READINESS.md</code></p>
         </div>
         <div class="doc-card">
+          <h3>Testing And Validation</h3>
+          <p>Where unit, smoke, and browser checks live, how to write more, and which scripts to run for quick or full validation.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/TESTING.md</code></p>
+        </div>
+        <div class="doc-card">
           <h3>Troubleshooting</h3>
           <p>Known issues, compose checks, and recovery flow when a local service drifts or stalls.</p>
           <p class="subtle" style="margin-top:10px;"><code>docs/TROUBLESHOOTING.md</code></p>
@@ -906,12 +919,49 @@ input + variables + references + sharedDocs
       </div>
     </section>
 
+    <section class="section docs-wrap" id="tooling">
+      <h2>Operator Tooling</h2>
+      <div class="tool-grid">
+        <article class="tool-card">
+          <h3>Observer Backend Studio</h3>
+          <p>Inspect the orchestrator view of one workflow: intents, claims, events, context, session records, and UI projection patterns.</p>
+          <ul>
+            <li>Load one workflow snapshot at a time</li>
+            <li>Stream scoped updates from the event fabric</li>
+            <li>See DOM and table binding examples</li>
+          </ul>
+        </article>
+        <article class="tool-card">
+          <h3>Storage Manager</h3>
+          <p>Inspect the durable storage surfaces behind the orchestrator: workflow state, observer overlays, scenarios, codebase records, and builder files.</p>
+          <ul>
+            <li>Query workflow and observer storage side by side</li>
+            <li>Load scenario and codebase records by key</li>
+            <li>Inspect generated files written by builder flows</li>
+          </ul>
+        </article>
+        <article class="tool-card">
+          <h3>Main Project Mode</h3>
+          <p>The docs hub is now the main operator surface for system understanding, runtime inspection, testing entrypoints, and demo routing.</p>
+          <ul>
+            <li>Architecture and runbooks stay discoverable</li>
+            <li>Observer and storage tools are one click away</li>
+            <li>Tests and demos use the same live runtime</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
     <section class="section tests-wrap" id="tests">
       <h2>Tests And Guardrails</h2>
       <p>
-        The repo includes a smoke suite that validates the main runtime paths, including builder workflows, channel demo behavior, code analysis, codebase storage, and parallel context merges.
+        The repo now has a repo-scoped unit harness plus the existing smoke suite and browser coverage. That gives us a fast place to add runtime tests without accidentally running dependency tests, and it keeps the full orchestration demos covered end to end.
       </p>
       <div class="test-grid">
+        <article class="test-card">
+          <h3>Unit runtime tests</h3>
+          <p>Focused Jest coverage for deterministic intent surfaces, runtime contracts, and other code we want to verify quickly while iterating.</p>
+        </article>
         <article class="test-card">
           <h3>Health and seeded data</h3>
           <p>Confirms the API is up, core accounts exist, and the grid engine is responsive.</p>
@@ -932,7 +982,10 @@ input + variables + references + sharedDocs
       <pre style="margin-top:16px;">Run locally
 
 .\START.ps1
-node scripts/api-smoke-test.js</pre>
+npm test
+npm run test:smoke
+npm run test:e2e:chromium
+npm run test:verify</pre>
     </section>
 
     <section class="section docs-wrap">

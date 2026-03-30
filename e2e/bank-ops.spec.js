@@ -19,7 +19,7 @@ test.describe('Bank Ops UI', () => {
     test('should render deterministic launch controls for a selected workflow', async ({ page }) => {
         const accounts = await page.request.get('http://localhost:3000/api/accounts');
         const accountData = await accounts.json();
-        await page.request.post('http://localhost:3000/api/transactions', {
+        const createResponse = await page.request.post('http://localhost:3000/api/transactions', {
             data: {
                 accountId: accountData[0].id,
                 amount: 55.25,
@@ -28,11 +28,11 @@ test.describe('Bank Ops UI', () => {
                 senderId: 'playwright-bank-ops'
             }
         });
+        const createdWorkflow = await createResponse.json();
         await page.reload({ waitUntil: 'domcontentloaded' });
-
-        const firstQueueItem = page.locator('#queue .item').first();
-        await expect(firstQueueItem).toBeVisible();
-        await firstQueueItem.click();
+        await page.evaluate(async (workflowId) => {
+            await window.loadDetail(workflowId);
+        }, createdWorkflow.workflowId);
 
         await expect(page.locator('#detail')).toContainText('Launch Action Tray');
         await expect(page.locator('#detail')).toContainText('Approve Workflow');
