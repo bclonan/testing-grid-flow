@@ -37,6 +37,7 @@ function normalizeWorkflowContext(context = {}) {
     dbQueries: Array.isArray(context.dbQueries) ? context.dbQueries.slice() : [],
     references: Array.isArray(context.references) ? context.references.slice() : [],
     sharedDocs: Array.isArray(context.sharedDocs) ? context.sharedDocs.slice() : [],
+    sessionRecords: Array.isArray(context.sessionRecords) ? context.sessionRecords.slice() : [],
     metadata: context.metadata && typeof context.metadata === 'object' ? { ...context.metadata } : {}
   };
 }
@@ -78,6 +79,18 @@ async function parseFetchResponse(response, responseType) {
   const contentType = response.headers.get('content-type') || '';
   if (contentType.includes('application/json')) return response.json();
   return response.text();
+}
+
+function getValueAtPath(value, sourcePath) {
+  if (!sourcePath) return value;
+  return String(sourcePath)
+    .split('.')
+    .filter(Boolean)
+    .reduce((acc, segment) => {
+      if (acc == null) return acc;
+      if (/^\d+$/.test(segment) && Array.isArray(acc)) return acc[Number(segment)];
+      return acc[segment];
+    }, value);
 }
 
 async function executeApiCall(step, vars) {
@@ -171,6 +184,31 @@ async function executeWebSearch(step, vars) {
   }, vars);
 }
 
+async function executePromptProvider(step, vars) {
+  const endpoint = renderTemplate(step.endpoint || step.url || 'https://api.openai.com/v1/chat/completions', vars);
+  const model = renderTemplate(step.model || '{{model}}', vars);
+  const apiKey = renderTemplate(step.apiKey || `{{${step.apiKeySourceKey || 'apiKey'}}}`, vars);
+  const prompt = renderTemplate(step.prompt || `{{${step.sourceKey || 'input'}}}`, vars);
+  const response = await executeApiCall({
+    type: 'api.call',
+    method: 'POST',
+    url: endpoint,
+    responseType: 'json',
+    includeMeta: true,
+    headers: {
+      Authorization: apiKey ? `Bearer ${apiKey}` : undefined,
+      'Content-Type': 'application/json'
+    },
+    body: {
+      model,
+      messages: Array.isArray(step.messages)
+        ? renderStructuredValue(step.messages, vars)
+        : [{ role: 'user', content: prompt }]
+    }
+  }, vars);
+  return getValueAtPath(response, step.responsePath || 'body.choices.0.message.content');
+}
+
 function branchLabel(stepIndex, branchIndex, nestedIndex) {
   return `${stepIndex + 1}.${branchIndex + 1}.${nestedIndex + 1}`;
 }
@@ -198,6 +236,9 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
     case 'ai.mock':
     case 'prompt.generate':
       output = `[AI:${step.model || 'demo'}] ${renderTemplate(step.prompt || '{{input}}', vars)}`;
+      break;
+    case 'prompt.provider':
+      output = await executePromptProvider(step, vars);
       break;
     case 'api.call':
       output = await executeApiCall(step, vars);
@@ -233,6 +274,17 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
       context.files = [...(context.files || []), output];
       break;
     }
+    case 'file.write_json': {
+      const filePath = resolveBuilderFilePath(step, outputsDir, `${workflowId}-${Date.now()}.json`);
+      await fs.mkdir(path.dirname(filePath), { recursive: true });
+      const source = step.sourceKey ? vars[step.sourceKey] : step.value;
+      const payload = renderStructuredValue(source, vars);
+      const json = JSON.stringify(payload, null, Number(step.spacing || 2));
+      await fs.writeFile(filePath, json, 'utf8');
+      output = { fileName: path.basename(filePath), path: filePath, bytes: Buffer.byteLength(json, 'utf8') };
+      context.files = [...(context.files || []), output];
+      break;
+    }
     case 'file.read_text': {
       const filePath = resolveBuilderFilePath(step, outputsDir, `${workflowId}.txt`);
       const content = await fs.readFile(filePath, 'utf8');
@@ -258,6 +310,47 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
         context.dbQueries = [...(context.dbQueries || []), { query, timestamp: new Date().toISOString() }];
       } catch (err) {
         output = { error: err.message };
+      }
+      break;
+    }
+    case 'db.test_connection': {
+      if (!dbReadEnabled) {
+        output = { ok: false, error: 'db.test_connection is disabled. Set BUILDER_DB_READ_ENABLED=true for trusted environments.' };
+        break;
+      }
+      try {
+        const query = renderTemplate(step.query || 'SELECT 1 as ok', vars);
+        const startedAt = Date.now();
+        const result = await getPool().query(query);
+        output = {
+          ok: true,
+          label: step.label || 'default',
+          durationMs: Date.now() - startedAt,
+          rowCount: result.rowCount,
+          sample: result.rows[0] || null
+        };
+      } catch (err) {
+        output = { ok: false, label: step.label || 'default', error: err.message };
+      }
+      break;
+    }
+    case 'db.execute': {
+      if (!dbReadEnabled) {
+        output = { error: 'db.execute is disabled. Set BUILDER_DB_READ_ENABLED=true for trusted environments.' };
+        break;
+      }
+      try {
+        const query = renderTemplate(step.query || step.statement || '', vars);
+        const result = await getPool().query(query);
+        output = {
+          ok: true,
+          command: result.command,
+          rowCount: result.rowCount,
+          rows: Array.isArray(result.rows) ? result.rows : []
+        };
+        context.dbQueries = [...(context.dbQueries || []), { query, mode: 'execute', timestamp: new Date().toISOString() }];
+      } catch (err) {
+        output = { ok: false, error: err.message };
       }
       break;
     }
@@ -329,12 +422,40 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
       } else if (target === 'sharedDocs') {
         const nextDocs = Array.isArray(payload) ? payload : [payload];
         context.sharedDocs = [...(context.sharedDocs || []), ...cloneValue(nextDocs).filter(Boolean)];
+      } else if (target === 'sessionRecords') {
+        const nextRecords = Array.isArray(payload) ? payload : [payload];
+        context.sessionRecords = [...(context.sessionRecords || []), ...cloneValue(nextRecords).filter(Boolean)];
       } else if (payload && typeof payload === 'object' && !Array.isArray(payload)) {
         context.metadata = { ...(context.metadata || {}), ...cloneValue(payload) };
       } else {
         context.metadata = { ...(context.metadata || {}), [step.metadataKey || step.outputKey || 'value']: payload };
       }
       output = payload;
+      break;
+    }
+    case 'output.shape': {
+      const shaped = step.shape != null
+        ? renderStructuredValue(step.shape, vars)
+        : step.sourceKey
+          ? vars[step.sourceKey]
+          : {};
+      output = shaped;
+      if (step.setAsOutput) context.output = shaped;
+      break;
+    }
+    case 'session.record': {
+      let record = step.value != null ? renderStructuredValue(step.value, vars) : null;
+      if (record == null && step.sourceKey) record = vars[step.sourceKey];
+      if (record == null && step.template) record = renderTemplate(step.template, vars);
+      const nextRecord = {
+        id: uuid(),
+        kind: step.kind || 'generic',
+        name: step.recordName || step.outputKey || 'record',
+        createdAt: new Date().toISOString(),
+        payload: cloneValue(record)
+      };
+      context.sessionRecords = [...(context.sessionRecords || []), nextRecord];
+      output = nextRecord;
       break;
     }
     case 'artifact.emit':
@@ -371,6 +492,7 @@ async function executeParallelGroup(runtime, workflowId, context, step, stepInde
         startedAt,
         finishedAt: new Date().toISOString(),
         outputKey,
+        contextUsed: nestedStep.sourceKey ? [nestedStep.sourceKey] : [],
         preview: typeof output === 'string' ? output.slice(0, 160) : output
       };
       branchTimeline.push(timelineEntry);
@@ -384,6 +506,7 @@ async function executeParallelGroup(runtime, workflowId, context, step, stepInde
       dbQueries: branchContext.dbQueries || [],
       sharedDocs: branchContext.sharedDocs || [],
       references: branchContext.references || [],
+      sessionRecords: branchContext.sessionRecords || [],
       metadata: branchContext.metadata || {},
       timeline: branchTimeline
     };
@@ -403,6 +526,7 @@ async function executeParallelGroup(runtime, workflowId, context, step, stepInde
   context.dbQueries = [...(context.dbQueries || []), ...branchResults.flatMap((result) => result.dbQueries || [])];
   context.sharedDocs = [...(context.sharedDocs || []), ...branchResults.flatMap((result) => result.sharedDocs || [])];
   context.references = [...(context.references || []), ...branchResults.flatMap((result) => result.references || [])];
+  context.sessionRecords = [...(context.sessionRecords || []), ...branchResults.flatMap((result) => result.sessionRecords || [])];
   context.metadata = branchResults.reduce((acc, result) => ({ ...acc, ...(result.metadata || {}) }), { ...(context.metadata || {}) });
 
   return {
@@ -446,7 +570,21 @@ export async function runBuilderChain(runtime, workflowId, options = {}) {
 
       const outputKey = step.outputKey || `step_${index + 1}`;
       context.variables = { ...(context.variables || {}), [outputKey]: output };
-      timeline.push({ index, type: step.type, status: 'completed', startedAt, finishedAt: new Date().toISOString(), outputKey, preview: typeof output === 'string' ? output.slice(0, 160) : output });
+      timeline.push({
+        index,
+        type: step.type,
+        status: 'completed',
+        startedAt,
+        finishedAt: new Date().toISOString(),
+        outputKey,
+        contextUsed: [
+          ...(step.sourceKey ? [step.sourceKey] : []),
+          ...(step.template ? ['template'] : []),
+          ...(step.query ? ['query'] : []),
+          ...(step.responsePath ? [step.responsePath] : [])
+        ],
+        preview: typeof output === 'string' ? output.slice(0, 160) : output
+      });
       context.timeline = timeline;
       await appendBuilderStep(runtime, workflowId, `Completed ${step.type}`, context, [{ path: `context.variables.${outputKey}`, op: 'set', value: output }], EVENT_TYPES.CHAIN_STEP, { step, index, outputKey });
       workflow = await runtime.getWorkflow(workflowId);

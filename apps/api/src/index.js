@@ -69,7 +69,8 @@ function getBuilderBlockCatalog() {
         label: 'Prompt',
         description: 'Generate or reshape text from workflow context.',
         blocks: [
-          { type: 'prompt.generate', label: 'Prompt Generate', description: 'Create an AI-style response from a prompt template.' }
+          { type: 'prompt.generate', label: 'Prompt Generate', description: 'Create an AI-style response from a prompt template.' },
+          { type: 'prompt.provider', label: 'Provider Prompt', description: 'Send a prompt to any OpenAI-compatible model or provider endpoint.' }
         ]
       },
       {
@@ -82,7 +83,8 @@ function getBuilderBlockCatalog() {
           { type: 'transform.concat', label: 'Concat', description: 'Join multiple templated parts.' },
           { type: 'transform.regex', label: 'Regex', description: 'Extract or replace text with a regular expression.' },
           { type: 'transform.math', label: 'Math', description: 'Evaluate a trusted arithmetic expression.' },
-          { type: 'transform.conditional', label: 'Conditional', description: 'Branch to one of two outputs from a trusted expression.' }
+          { type: 'transform.conditional', label: 'Conditional', description: 'Branch to one of two outputs from a trusted expression.' },
+          { type: 'output.shape', label: 'Output Shape', description: 'Project a structured object for downstream intents or scoped session consumers.' }
         ]
       },
       {
@@ -91,7 +93,18 @@ function getBuilderBlockCatalog() {
         description: 'Read and write text files for workflow state handoff.',
         blocks: [
           { type: 'file.read_text', label: 'Read Text File', description: 'Read a text file into workflow context.' },
-          { type: 'file.write_text', label: 'Write Text File', description: 'Write a workflow value to a file.' }
+          { type: 'file.write_text', label: 'Write Text File', description: 'Write a workflow value to a file.' },
+          { type: 'file.write_json', label: 'Write JSON File', description: 'Persist a structured payload as JSON.' }
+        ]
+      },
+      {
+        id: 'database',
+        label: 'Database',
+        description: 'Test connections, read data, and execute trusted statements or stored procedures.',
+        blocks: [
+          { type: 'db.test_connection', label: 'DB Test Connection', description: 'Run a simple connection check query and capture latency and sample output.' },
+          { type: 'db.read', label: 'DB Read', description: 'Run a trusted database read query.' },
+          { type: 'db.execute', label: 'DB Execute / SP', description: 'Execute a trusted statement or stored procedure and capture row output.' }
         ]
       },
       {
@@ -101,7 +114,8 @@ function getBuilderBlockCatalog() {
         blocks: [
           { type: 'api.call', label: 'API Call', description: 'Send an HTTP request to any configured provider.' },
           { type: 'web.search', label: 'Web Search', description: 'Search the web with a configured search provider.' },
-          { type: 'db.read', label: 'DB Read', description: 'Run a trusted database read query.' }
+          { type: 'api.call.github', label: 'GitHub REST', description: 'Call the GitHub API with a pre-shaped block.' },
+          { type: 'api.call.google_docs', label: 'Google Docs REST', description: 'Call the Google Docs API with a pre-shaped block.' }
         ]
       },
       {
@@ -110,6 +124,7 @@ function getBuilderBlockCatalog() {
         description: 'Merge references, shared docs, and metadata into workflow state.',
         blocks: [
           { type: 'context.merge', label: 'Context Merge', description: 'Merge variables, docs, references, or metadata.' },
+          { type: 'session.record', label: 'Scoped Session Record', description: 'Persist a structured record that subscribers or other machines can observe.' },
           { type: 'artifact.emit', label: 'Emit Final Output', description: 'Promote a value to the workflow output artifact.' }
         ]
       },
@@ -178,6 +193,16 @@ app.get('/api/workflows/:id', asyncHandler(async (req, res) => {
   const workflow = await runtime.getWorkflow(id);
   if (!workflow) return res.status(404).json({ error: 'Not found' });
   res.json(workflow);
+}));
+
+app.get('/api/workflows/:id/observer', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+  const snapshot = await runtime.getWorkflowObserverSnapshot(id);
+  if (!snapshot) return res.status(404).json({ error: 'Not found' });
+  res.json(snapshot);
 }));
 
 app.get('/api/workflows/:id/overlays', asyncHandler(async (req, res) => {
@@ -448,6 +473,89 @@ app.get('/api/builder/templates', asyncHandler(async (_req, res) => {
           { type: 'transform.concat', parts: ['ID: {{input}}', 'Summary: {{step_2.summary}}', 'Timestamp: '], joinWith: ' | ', outputKey: 'fullReport' },
           { type: 'file.write_text', sourceKey: 'fullReport', fileName: 'aggregated-report.txt', outputKey: 'reportRef' },
           { type: 'artifact.emit', sourceKey: 'fullReport', outputKey: 'final' }
+        ]
+      },
+      {
+        id: 'db-connection-test',
+        name: 'DB connection test and query',
+        input: 'Validate runtime database',
+        steps: [
+          { type: 'db.test_connection', label: 'runtime-db', query: 'SELECT 1 as ok', outputKey: 'dbHealth' },
+          { type: 'db.read', query: 'SELECT COUNT(*) as workflow_total FROM workflows', outputKey: 'workflowCount' },
+          { type: 'output.shape', shape: { db: '{{dbHealth.label}}', ok: '{{dbHealth.ok}}', totalWorkflows: '{{workflowCount.workflow_total}}' }, setAsOutput: true, outputKey: 'finalShape' },
+          { type: 'session.record', kind: 'db-health', sourceKey: 'finalShape', outputKey: 'sessionDbHealth' }
+        ]
+      },
+      {
+        id: 'stored-procedure-style-exec',
+        name: 'Stored procedure style execute',
+        input: 'Execute trusted database statement',
+        steps: [
+          { type: 'db.execute', query: 'SELECT NOW() as executed_at', outputKey: 'executionResult' },
+          { type: 'output.shape', shape: { command: '{{executionResult.command}}', rowCount: '{{executionResult.rowCount}}' }, setAsOutput: true, outputKey: 'execShape' },
+          { type: 'file.write_json', sourceKey: 'executionResult', fileName: 'db-execute-output.json', outputKey: 'execFile' }
+        ]
+      },
+      {
+        id: 'web-research-brief',
+        name: 'Web research brief',
+        input: 'runtime grid event sourced workflow patterns',
+        steps: [
+          { type: 'web.search', query: '{{input}}', outputKey: 'searchResults' },
+          { type: 'transform.template', template: 'Research topic: {{input}} | Heading: {{searchResults.heading}} | Abstract: {{searchResults.abstract}}', outputKey: 'researchSummary' },
+          { type: 'session.record', kind: 'research-brief', sourceKey: 'searchResults', outputKey: 'researchRecord' },
+          { type: 'artifact.emit', sourceKey: 'researchSummary', outputKey: 'final' }
+        ]
+      },
+      {
+        id: 'generic-ai-provider',
+        name: 'AI provider request',
+        input: 'Summarize the workflow',
+        steps: [
+          { type: 'prompt.provider', endpoint: '{{providerEndpoint}}', model: '{{providerModel}}', apiKey: '{{providerApiKey}}', prompt: 'Summarize for ops: {{input}}', responsePath: 'body.choices.0.message.content', outputKey: 'providerSummary' },
+          { type: 'artifact.emit', sourceKey: 'providerSummary', outputKey: 'final' }
+        ]
+      },
+      {
+        id: 'github-repo-api-template',
+        name: 'GitHub REST repo lookup',
+        input: 'openai/openai-cookbook',
+        steps: [
+          { type: 'api.call', url: 'https://api.github.com/repos/{{input}}', responseType: 'json', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer {{githubToken}}' }, outputKey: 'repoInfo' },
+          { type: 'output.shape', shape: { fullName: '{{repoInfo.body.full_name}}', stars: '{{repoInfo.body.stargazers_count}}', url: '{{repoInfo.body.html_url}}' }, setAsOutput: true, outputKey: 'repoShape' },
+          { type: 'session.record', kind: 'github-repo', sourceKey: 'repoShape', outputKey: 'repoRecord' }
+        ]
+      },
+      {
+        id: 'google-docs-api-template',
+        name: 'Google Docs fetch',
+        input: 'document-id',
+        steps: [
+          { type: 'api.call', url: 'https://docs.googleapis.com/v1/documents/{{input}}', responseType: 'json', headers: { Authorization: 'Bearer {{googleDocsToken}}' }, outputKey: 'googleDoc' },
+          { type: 'output.shape', shape: { documentId: '{{googleDoc.body.documentId}}', title: '{{googleDoc.body.title}}' }, setAsOutput: true, outputKey: 'docShape' },
+          { type: 'session.record', kind: 'google-doc', sourceKey: 'docShape', outputKey: 'docRecord' }
+        ]
+      },
+      {
+        id: 'api-file-session-broadcast',
+        name: 'API call to file and session broadcast',
+        input: 'health check',
+        steps: [
+          { type: 'api.call', url: 'http://api:3000/health', responseType: 'json', outputKey: 'healthResult' },
+          { type: 'output.shape', shape: { ok: '{{healthResult.body.ok}}', checkedAt: '{{input}}' }, setAsOutput: true, outputKey: 'healthProjection' },
+          { type: 'file.write_json', sourceKey: 'healthProjection', fileName: 'health-projection.json', outputKey: 'healthFile' },
+          { type: 'session.record', kind: 'health-feed', sourceKey: 'healthProjection', outputKey: 'healthRecord' }
+        ]
+      },
+      {
+        id: 'dom-table-feed',
+        name: 'DOM and table subscription feed',
+        input: 'ops dashboard refresh',
+        steps: [
+          { type: 'db.read', query: 'SELECT name, email, balance_cents FROM accounts ORDER BY name LIMIT 3', outputKey: 'rows' },
+          { type: 'output.shape', shape: { headline: 'Updated {{rows.length}} table rows' }, setAsOutput: true, outputKey: 'tableProjection' },
+          { type: 'session.record', kind: 'dom-table-feed', sourceKey: 'rows', outputKey: 'tableRecord' },
+          { type: 'artifact.emit', sourceKey: 'rows', outputKey: 'final' }
         ]
       }
     ]

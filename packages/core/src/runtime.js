@@ -79,6 +79,26 @@ export class RuntimeStore {
     return { ...workflow, artifacts, notes, history, schedules };
   }
 
+  async getWorkflowObserverSnapshot(workflowId) {
+    const workflow = await this.getWorkflow(workflowId);
+    if (!workflow) return null;
+    const [intents, claims, events] = await Promise.all([
+      this.getIntents(workflowId),
+      this.getClaims(workflowId),
+      this.getEvents(workflowId)
+    ]);
+    return {
+      workflow,
+      intents,
+      claims,
+      events,
+      context: workflow.context_json || {},
+      sessionRecords: workflow.context_json?.sessionRecords || [],
+      sharedDocs: workflow.context_json?.sharedDocs || [],
+      references: workflow.context_json?.references || []
+    };
+  }
+
   async getArtifacts(workflowId) {
     const { rows } = await getPool().query(
       `SELECT DISTINCT ON (type) * FROM artifacts WHERE workflow_id = $1 ORDER BY type, version DESC`,
@@ -107,6 +127,34 @@ export class RuntimeStore {
     const { rows } = await getPool().query(
       `SELECT * FROM schedules WHERE workflow_id = $1 ORDER BY created_at DESC`,
       [workflowId]
+    );
+    return rows;
+  }
+
+  async getIntents(workflowId) {
+    const { rows } = await getPool().query(
+      `SELECT * FROM intents WHERE workflow_id = $1 ORDER BY created_at DESC`,
+      [workflowId]
+    );
+    return rows;
+  }
+
+  async getClaims(workflowId) {
+    const { rows } = await getPool().query(
+      `SELECT c.*, i.type AS intent_type, i.workflow_id
+       FROM claims c
+       JOIN intents i ON i.id = c.intent_id
+       WHERE i.workflow_id = $1
+       ORDER BY c.created_at DESC`,
+      [workflowId]
+    );
+    return rows;
+  }
+
+  async getEvents(workflowId, limit = 80) {
+    const { rows } = await getPool().query(
+      `SELECT * FROM events WHERE workflow_id = $1 ORDER BY id DESC LIMIT $2`,
+      [workflowId, limit]
     );
     return rows;
   }
@@ -418,6 +466,7 @@ export class RuntimeStore {
         timeline: [],
         output: null,
         files: [],
+        sessionRecords: [],
         references: Array.isArray(references) ? references : [],
         sharedDocs: Array.isArray(docs) ? docs : [],
         metadata: metadata && typeof metadata === 'object' ? metadata : {}

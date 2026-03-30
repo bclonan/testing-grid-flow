@@ -54,7 +54,14 @@ async function main() {
     console.log('6. builder templates');
     const templates = await fetch(`${API}/api/builder/templates`).then(r => r.json());
     console.log(' templates count', templates.templates.length);
-    if (templates.templates.length < 3) throw new Error('Not enough templates');
+    if (templates.templates.length < 10) throw new Error('Expected expanded template library');
+
+    console.log('6b. builder block catalog');
+    const blockCatalog = await fetch(`${API}/api/builder/block-catalog`).then(r => r.json());
+    const blockTypes = blockCatalog.categories.flatMap(category => category.blocks.map(block => block.type));
+    if (!blockTypes.includes('db.test_connection')) throw new Error('db.test_connection block missing');
+    if (!blockTypes.includes('session.record')) throw new Error('session.record block missing');
+    if (!blockTypes.includes('prompt.provider')) throw new Error('prompt.provider block missing');
 
     console.log('7. builder workflow - simple uppercase');
     const chain1 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'smoke', input: 'hello', steps: [{ type: 'transform.uppercase', sourceKey: 'input', outputKey: 'out' }] }) }).then(r => r.json());
@@ -266,6 +273,32 @@ async function main() {
     console.log(' parallel results:', branchAResult, branchBResult, sharedDocs.length);
     if (!branchAResult || !branchBResult) throw new Error('parallel group failed');
     if (sharedDocs.length < 2) throw new Error('shared docs merge failed');
+
+    console.log('22. builder workflow - session records and observer snapshot');
+    const chain8 = await fetch(`${API}/api/builder/run`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            name: 'observer-session-record-test',
+            input: 'refresh dashboard',
+            steps: [
+                { type: 'db.test_connection', label: 'runtime-db', outputKey: 'dbHealth' },
+                { type: 'output.shape', shape: { headline: 'Dashboard {{input}}', dbOk: '{{dbHealth.ok}}' }, setAsOutput: true, outputKey: 'viewModel' },
+                { type: 'session.record', kind: 'ui-feed', sourceKey: 'viewModel', outputKey: 'uiRecord' }
+            ]
+        })
+    }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain8.workflowId}`).then(r => r.json());
+        console.log(' builder observer status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const observer = await fetch(`${API}/api/workflows/${chain8.workflowId}/observer`).then(r => r.json());
+    if (!Array.isArray(observer.intents) || observer.intents.length < 1) throw new Error('observer snapshot intents missing');
+    if (!Array.isArray(observer.events) || observer.events.length < 1) throw new Error('observer snapshot events missing');
+    if (!Array.isArray(observer.sessionRecords) || observer.sessionRecords.length < 1) throw new Error('observer snapshot session records missing');
+    if (!String(observer.context.output?.headline || '').includes('Dashboard')) throw new Error('observer snapshot shaped output missing');
 
     console.log('all tests passed');
 }

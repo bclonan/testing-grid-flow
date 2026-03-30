@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Observer Backend Studio</title>
+  <style>
+    :root { --bg:#0f172a; --panel:#111827; --panel2:#1f2937; --line:#334155; --ink:#e5eef7; --muted:#94a3b8; --accent:#22c55e; --soft:#0b1220; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:linear-gradient(180deg,#08101d 0%, var(--bg) 100%); color:var(--ink); }
+    .page { max-width:1500px; margin:0 auto; padding:24px; }
+    .top { display:flex; justify-content:space-between; gap:12px; align-items:center; margin-bottom:18px; flex-wrap:wrap; }
+    .top a, button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; font:inherit; }
+    button { cursor:pointer; }
+    .hero, .panel { background:rgba(17,24,39,.92); border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,.25); }
+    .hero { padding:24px; margin-bottom:18px; }
+    .hero h1 { margin:0 0 8px; font-size:2.5rem; }
+    .hero p { margin:0; color:var(--muted); line-height:1.6; max-width:980px; }
+    .controls { display:grid; grid-template-columns:1fr auto auto; gap:10px; margin-top:18px; }
+    input { width:100%; border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:var(--soft); color:var(--ink); font:inherit; }
+    .layout { display:grid; grid-template-columns:1.2fr .8fr; gap:18px; align-items:start; }
+    .stack { display:grid; gap:18px; }
+    .panel { padding:18px; }
+    .panel h2, .panel h3 { margin-top:0; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    .badge { display:inline-flex; padding:7px 10px; border-radius:999px; background:#0b1220; border:1px solid var(--line); font-size:.82rem; }
+    .grid2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .list { display:grid; gap:10px; }
+    .card { border:1px solid var(--line); border-radius:16px; background:var(--soft); padding:12px; }
+    .mono { font-family:"Courier New", monospace; white-space:pre-wrap; word-break:break-word; font-size:.82rem; line-height:1.45; }
+    table { width:100%; border-collapse:collapse; font-size:.9rem; }
+    th, td { border-bottom:1px solid var(--line); padding:10px 8px; text-align:left; vertical-align:top; }
+    th { color:var(--muted); font-size:.78rem; text-transform:uppercase; letter-spacing:.06em; }
+    .dom-box { border:1px dashed #4b5563; border-radius:14px; padding:12px; background:#08101d; }
+    .status-pill { display:inline-block; padding:8px 12px; border-radius:999px; background:#14532d; color:#dcfce7; font-weight:700; }
+    .empty { color:var(--muted); }
+    @media (max-width: 1100px) { .layout { grid-template-columns:1fr; } }
+    @media (max-width: 760px) { .controls, .grid2 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <a href="/">Back to Hub</a>
+      <div class="badge-row">
+        <span class="badge">Intent -> observe</span>
+        <span class="badge">Observe -> execute</span>
+        <span class="badge">Execute -> write durable outputs</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <h1>Observer Backend Studio</h1>
+      <p>Inspect one workflow the way the orchestrator sees it: workflow status, current context, session records, shared docs, refs, intents, claims, recent events, and step timeline context usage. This page also shows how a client can bind a single DOM element or a table to observed workflow changes.</p>
+      <div class="controls">
+        <input id="workflowId" placeholder="Enter workflow ID to observe" />
+        <button id="loadBtn">Load Snapshot</button>
+        <button id="streamBtn">Start Stream</button>
+      </div>
+    </section>
+
+    <div class="layout">
+      <div class="stack">
+        <section class="panel">
+          <h2>Workflow Snapshot</h2>
+          <div id="workflowSummary" class="empty">No workflow selected yet.</div>
+        </section>
+
+        <section class="panel">
+          <h2>Intents And Claims</h2>
+          <div class="grid2">
+            <div>
+              <h3>Intents</h3>
+              <div id="intentTable"></div>
+            </div>
+            <div>
+              <h3>Claims</h3>
+              <div id="claimTable"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Context And Timeline</h2>
+          <div class="grid2">
+            <div>
+              <h3>Context Snapshot</h3>
+              <pre id="contextBox" class="mono"></pre>
+            </div>
+            <div>
+              <h3>Timeline Context Usage</h3>
+              <div id="timelineList" class="list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Client Binding Examples</h2>
+          <div class="grid2">
+            <div class="dom-box">
+              <strong>Single DOM element subscription</strong>
+              <p class="empty">This pill updates from the observed workflow status.</p>
+              <div id="statusPill" class="status-pill">No workflow</div>
+            </div>
+            <div class="dom-box">
+              <strong>Table projection subscription</strong>
+              <p class="empty">Session records and final output rows can drive a live table or a one-time query.</p>
+              <div id="tableProjection"></div>
+            </div>
+          </div>
+          <pre class="mono">const stream = new EventSource(`/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
+stream.onmessage = (event) => {
+  const payload = JSON.parse(event.data);
+  document.querySelector('#statusPill').textContent = payload.status || 'processing';
+};</pre>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="panel">
+          <h2>Durable Projections</h2>
+          <h3>Session Records</h3>
+          <div id="sessionRecords" class="list"></div>
+          <h3 style="margin-top:16px;">Shared Docs</h3>
+          <div id="sharedDocs" class="list"></div>
+          <h3 style="margin-top:16px;">References</h3>
+          <div id="references" class="list"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Recent Events</h2>
+          <div id="eventTable"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000';
+    let stream;
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function fetchJson(url) {
+      const res = await fetch(url);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Request failed with ${res.status}`);
+      return data;
+    }
+
+    function renderWorkflow(snapshot) {
+      const workflow = snapshot.workflow;
+      const context = snapshot.context || {};
+      document.getElementById('workflowSummary').innerHTML = `
+        <strong>${escapeHtml(context.name || workflow.type || 'Workflow')}</strong>
+        <div class="badge-row">
+          <span class="badge">${escapeHtml(workflow.id)}</span>
+          <span class="badge">${escapeHtml(workflow.status)}</span>
+          <span class="badge">intents: ${snapshot.intents.length}</span>
+          <span class="badge">events: ${snapshot.events.length}</span>
+        </div>
+      `;
+      document.getElementById('statusPill').textContent = workflow.status;
+      document.getElementById('contextBox').textContent = JSON.stringify(context, null, 2);
+      document.getElementById('timelineList').innerHTML = (context.timeline || []).map((item) => `
+        <div class="card">
+          <strong>${escapeHtml(item.type)}</strong>
+          <div class="badge-row">
+            ${item.outputKey ? `<span class="badge">output: ${escapeHtml(item.outputKey)}</span>` : ''}
+            ${(item.contextUsed || []).map((value) => `<span class="badge">${escapeHtml(value)}</span>`).join('')}
+          </div>
+          <pre class="mono">${escapeHtml(JSON.stringify(item.preview ?? item, null, 2))}</pre>
+        </div>
+      `).join('') || '<div class="empty">No timeline yet.</div>';
+      document.getElementById('sessionRecords').innerHTML = (snapshot.sessionRecords || []).map((record) => `
+        <div class="card">
+          <strong>${escapeHtml(record.kind || 'record')} / ${escapeHtml(record.name || '')}</strong>
+          <pre class="mono">${escapeHtml(JSON.stringify(record.payload ?? record, null, 2))}</pre>
+        </div>
+      `).join('') || '<div class="empty">No session records yet.</div>';
+      document.getElementById('sharedDocs').innerHTML = (snapshot.sharedDocs || []).map((doc) => `
+        <div class="card"><strong>${escapeHtml(doc.key || doc.title || 'doc')}</strong><pre class="mono">${escapeHtml(JSON.stringify(doc, null, 2))}</pre></div>
+      `).join('') || '<div class="empty">No shared docs yet.</div>';
+      document.getElementById('references').innerHTML = (snapshot.references || []).map((ref) => `
+        <div class="card"><strong>${escapeHtml(ref.name || ref.type || 'ref')}</strong><pre class="mono">${escapeHtml(JSON.stringify(ref, null, 2))}</pre></div>
+      `).join('') || '<div class="empty">No references yet.</div>';
+      renderIntentTable(snapshot.intents || []);
+      renderClaimTable(snapshot.claims || []);
+      renderEventTable(snapshot.events || []);
+      renderProjectionTable(context);
+    }
+
+    function renderIntentTable(intents) {
+      document.getElementById('intentTable').innerHTML = intents.length ? `
+        <table>
+          <thead><tr><th>Type</th><th>Status</th><th>Created</th><th>Payload</th></tr></thead>
+          <tbody>
+            ${intents.map((intent) => `<tr><td>${escapeHtml(intent.type)}</td><td>${escapeHtml(intent.status)}</td><td>${escapeHtml(intent.created_at)}</td><td><pre class="mono">${escapeHtml(JSON.stringify(intent.payload_json, null, 2))}</pre></td></tr>`).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="empty">No intents yet.</div>';
+    }
+
+    function renderClaimTable(claims) {
+      document.getElementById('claimTable').innerHTML = claims.length ? `
+        <table>
+          <thead><tr><th>Intent</th><th>Observer</th><th>Status</th><th>Lease Until</th></tr></thead>
+          <tbody>
+            ${claims.map((claim) => `<tr><td>${escapeHtml(claim.intent_type)}</td><td>${escapeHtml(claim.observer_id)}</td><td>${escapeHtml(claim.status)}</td><td>${escapeHtml(claim.lease_until)}</td></tr>`).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="empty">No claims yet.</div>';
+    }
+
+    function renderEventTable(events) {
+      document.getElementById('eventTable').innerHTML = events.length ? `
+        <table>
+          <thead><tr><th>Type</th><th>Created</th><th>Payload</th></tr></thead>
+          <tbody>
+            ${events.map((event) => `<tr><td>${escapeHtml(event.type)}</td><td>${escapeHtml(event.created_at)}</td><td><pre class="mono">${escapeHtml(JSON.stringify(event.payload_json, null, 2))}</pre></td></tr>`).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="empty">No events yet.</div>';
+    }
+
+    function renderProjectionTable(context) {
+      const rows = Array.isArray(context.output) ? context.output : Array.isArray(context.variables?.rows) ? context.variables.rows : [];
+      document.getElementById('tableProjection').innerHTML = rows.length ? `
+        <table>
+          <thead><tr>${Object.keys(rows[0]).map((key) => `<th>${escapeHtml(key)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${rows.map((row) => `<tr>${Object.values(row).map((value) => `<td>${escapeHtml(value)}</td>`).join('')}</tr>`).join('')}
+          </tbody>
+        </table>
+      ` : '<div class="empty">No row-style projection yet. Try the "DOM and table subscription feed" template.</div>';
+    }
+
+    async function loadSnapshot() {
+      const workflowId = document.getElementById('workflowId').value.trim();
+      if (!workflowId) return;
+      const snapshot = await fetchJson(`${API}/api/workflows/${workflowId}/observer`);
+      renderWorkflow(snapshot);
+    }
+
+    function startStream() {
+      const workflowId = document.getElementById('workflowId').value.trim();
+      if (!workflowId) return;
+      if (stream) stream.close();
+      stream = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
+      stream.onmessage = async () => {
+        await loadSnapshot();
+      };
+    }
+
+    document.getElementById('loadBtn').addEventListener('click', () => {
+      loadSnapshot().catch((error) => alert(error.message));
+    });
+    document.getElementById('streamBtn').addEventListener('click', startStream);
+  </script>
+</body>
+</html>
