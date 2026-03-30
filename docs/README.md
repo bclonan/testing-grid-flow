@@ -18,6 +18,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 |---|---|
 | Quick start and service map | [../README.md](../README.md) |
 | Full architecture and design decisions | [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md) |
+| Session kernel, tunnel memory, observer projections, and intent surfaces | [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md) |
 | Prompt decomposition and deterministic intent composition | [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md) |
 | Local setup, Docker, DB, and extension notes | [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md) |
 | API routes and request shapes | [API_REFERENCE.md](API_REFERENCE.md) |
@@ -30,6 +31,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Topic | File |
 |---|---|
 | Full architecture, security, replay, deterministic projections, and extension model | [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md) |
+| Session kernel execution flow, checkpoints, and observer-relative approval runtime | [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md) |
 | Prompt splitting, variable extraction, orchestrator-managed memory, and deterministic composition | [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md) |
 | Block types, transforms, and chain behavior | [BUILDER_TRANSFORMS.md](BUILDER_TRANSFORMS.md) |
 | Reusable templates, observer backend studio, DOM/table subscription patterns, and scoped session records | [WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md](WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md) |
@@ -47,7 +49,9 @@ Use this index as the current source of truth for setup, extension, templates, a
 
 - Reusable builder blocks for prompt, provider prompt, DB test/read/execute, API calls, GitHub calls, Google Docs calls, web search, file read/write, JSON write, context merge, structured output shaping, artifact emission, delay, parallel groups, and scoped session records.
 - A worker-driven orchestrator that executes `chain.run` intents and records events, context updates, timeline entries, output artifacts, and scoped projections.
+- A session-kernel runtime for closed shared sessions with observer-relative projections, observer-relative intent surfaces, receipts, checkpoints, and replay-oriented history.
 - Scoped workflow views for raw, customer, ops, and audit subscribers.
+- A session-kernel demo at `http://localhost:3003/session-kernel.html`.
 - Observer snapshot support at `GET /api/workflows/:id/observer` for inspecting workflow state, intents, claims, events, context, shared docs, references, and session records.
 - A docs-site observer studio at `http://localhost:3003/observer-backend.html`.
 - A block-based workflow builder at `http://localhost:3004`.
@@ -62,23 +66,26 @@ node scripts/api-smoke-test.js
 
 Current smoke coverage includes:
 - API root and docs wording
+- session-kernel docs/demo discoverability
 - builder template catalog
 - DB, transform, regex, file, API, and parallel builder flows
 - channel projections
 - AI scenarios
 - codebase analysis
 - observer snapshot with structured output and scoped session records
+- session-kernel shared-session create, projection divergence, intent-surface divergence, approval transitions, receipts, checkpoints, and subscriptions
 
-Status: `22/22` smoke checks passing in the latest local run.
+Status: smoke suite includes the session-kernel approval flow in addition to the existing orchestration checks.
 
 ## Recommended Reading Order
 
 1. [../README.md](../README.md)
 2. [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md)
-3. [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md)
-4. [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md)
-5. [WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md](WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md)
-6. [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md)
-7. [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
+3. [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md)
+4. [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md)
+5. [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md)
+6. [WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md](WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md)
+7. [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md)
+8. [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
 
 Last updated: March 30, 2026

@@ -1,5 +1,16 @@
 const API = 'http://localhost:3000';
 
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function waitFor(predicate, { attempts = 30, delayMs = 1000, label = 'condition' } = {}) {
+    for (let i = 0; i < attempts; i++) {
+        const value = await predicate(i);
+        if (value) return value;
+        await sleep(delayMs);
+    }
+    throw new Error(`Timed out waiting for ${label}`);
+}
+
 async function main() {
     console.log('0. api root');
     const root = await fetch(`${API}/`).then((r) => r.json());
@@ -15,6 +26,11 @@ async function main() {
     console.log('0c. docs homepage copy');
     const docsHtml = await fetch('http://localhost:3003/').then((r) => r.text());
     if (!docsHtml.includes('submit intent-ready workflow chains')) throw new Error('docs homepage builder wording missing');
+    if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
+
+    console.log('0d. session kernel page copy');
+    const sessionKernelHtml = await fetch('http://localhost:3003/session-kernel.html').then((r) => r.text());
+    if (!sessionKernelHtml.includes('Observer-Relative Tunnel Runtime')) throw new Error('session kernel demo page missing');
 
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());
@@ -299,6 +315,106 @@ async function main() {
     if (!Array.isArray(observer.events) || observer.events.length < 1) throw new Error('observer snapshot events missing');
     if (!Array.isArray(observer.sessionRecords) || observer.sessionRecords.length < 1) throw new Error('observer snapshot session records missing');
     if (!String(observer.context.output?.headline || '').includes('Dashboard')) throw new Error('observer snapshot shaped output missing');
+
+    console.log('23. session kernel - create shared approval session');
+    const sessionCreate = await fetch(`${API}/api/session-kernel/sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            name: 'Smoke approval session',
+            createdBy: 'customer-1',
+            request: {
+                customerName: 'Taylor',
+                merchant: 'Acme Supplies',
+                amountCents: 12345,
+                requestText: 'Please approve this purchase.'
+            }
+        })
+    }).then((r) => r.json());
+    const sessionId = sessionCreate.workflowId;
+    if (!sessionId) throw new Error('session creation failed');
+
+    const participants = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/participants`).then((r) => r.json());
+    if (!Array.isArray(participants.participants) || participants.participants.length < 2) throw new Error('session participants missing');
+
+    const customerSnapshot1 = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=customer-1`).then((r) => r.json());
+    const opsSnapshot1 = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=ops-1`).then((r) => r.json());
+    if (customerSnapshot1.projection.screen.id !== 'customer-request') throw new Error('customer screen incorrect');
+    if (opsSnapshot1.projection.screen.id !== 'ops-review') throw new Error('ops screen incorrect');
+    if (customerSnapshot1.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.request_info')) throw new Error('customer should not receive ops request_info');
+    if (!opsSnapshot1.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.request_info')) throw new Error('ops request_info intent missing');
+
+    console.log('24. session kernel - ops requests more info');
+    const requestInfo = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/intents/session.approval.request_info`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            observerId: 'ops-1',
+            inputs: {
+                question: 'Can you explain the business purpose?',
+                internalNote: 'Need budget clarity'
+            }
+        })
+    }).then((r) => r.json());
+    if (!requestInfo.intentId) throw new Error('request_info intent not queued');
+
+    const customerAfterInfo = await waitFor(async () => {
+        const snapshot = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=customer-1`).then((r) => r.json());
+        return snapshot.projection.summary.status === 'waiting_for_customer' ? snapshot : null;
+    }, { label: 'customer waiting_for_customer projection' });
+    if (!customerAfterInfo.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.provide_info')) throw new Error('customer provide_info intent missing');
+
+    const opsAfterInfo = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=ops-1`).then((r) => r.json());
+    const opsTunnelFields = opsAfterInfo.projection.screen.blocks.find((block) => block.key === 'tunnel-summary')?.fields || [];
+    if (!opsTunnelFields.some((field) => field.label === 'Phase' && field.value === 'waiting_for_customer')) throw new Error('ops tunnel phase not updated');
+
+    console.log('25. session kernel - customer provides info');
+    const provideInfo = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/intents/session.approval.provide_info`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            observerId: 'customer-1',
+            inputs: {
+                response: 'This purchase is for the Q2 launch demo environment.'
+            }
+        })
+    }).then((r) => r.json());
+    if (!provideInfo.intentId) throw new Error('provide_info intent not queued');
+
+    const opsAfterResponse = await waitFor(async () => {
+        const snapshot = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=ops-1`).then((r) => r.json());
+        return snapshot.projection.summary.status === 'info_provided' ? snapshot : null;
+    }, { label: 'ops info_provided projection' });
+    if (!opsAfterResponse.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.approve')) throw new Error('ops approve intent missing');
+
+    console.log('26. session kernel - ops approves request');
+    const approve = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/intents/session.approval.approve`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            observerId: 'ops-1',
+            inputs: {
+                reason: 'Budget purpose confirmed.'
+            }
+        })
+    }).then((r) => r.json());
+    if (!approve.intentId) throw new Error('approve intent not queued');
+
+    const finalCustomer = await waitFor(async () => {
+        const snapshot = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=customer-1`).then((r) => r.json());
+        return snapshot.projection.summary.status === 'approved' ? snapshot : null;
+    }, { label: 'approved customer projection' });
+    const finalOps = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observer?observerId=ops-1`).then((r) => r.json());
+    if (finalCustomer.projection.summary.closed !== true) throw new Error('customer approved session should be closed');
+    if (!finalOps.intentSurface.intents.some((intent) => intent.intentKey === 'session.close')) throw new Error('ops close intent missing');
+
+    const history = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/history`).then((r) => r.json());
+    if (!Array.isArray(history.receipts) || history.receipts.length < 4) throw new Error('session receipts missing');
+    if (!Array.isArray(history.checkpoints) || history.checkpoints.length < 4) throw new Error('session checkpoints missing');
+    if (!Array.isArray(history.events) || !history.events.some((event) => event.type === 'session.transitioned')) throw new Error('session transition event missing');
+
+    const subscriptions = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/subscriptions`).then((r) => r.json());
+    if (!Array.isArray(subscriptions.subscriptions) || subscriptions.subscriptions.length < 2) throw new Error('session subscriptions missing');
 
     console.log('all tests passed');
 }

@@ -72,6 +72,7 @@ node scripts/api-smoke-test.js
 ## Authoritative Docs
 
 - [Full orchestration architecture, replay, observer security, and extension model](docs/ORCHESTRATION_ARCHITECTURE.md)
+- [Session kernel runtime, observer-relative projections, intent surfaces, and replay checkpoints](docs/SESSION_KERNEL_ARCHITECTURE.md)
 - [Prompt splitting, variable extraction, and deterministic intent composition](docs/PROMPT_INTENT_COMPOSITION.md)
 - [Local setup and operations](docs/LOCAL_SETUP_AND_EXTENSION.md)
 - [Builder transforms and chain step types](docs/BUILDER_TRANSFORMS.md)

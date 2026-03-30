@@ -1,10 +1,12 @@
 import { INTENT_TYPES, WORKFLOW_STATUS } from '@runtime-grid/contracts';
 import { nowPlusMs } from './utils.js';
 import { runBuilderChain } from './builder.js';
+import { SessionKernelRuntime } from './session-kernel.js';
 
 export class IntentProcessor {
   constructor(runtime) {
     this.runtime = runtime;
+    this.sessionKernel = new SessionKernelRuntime(runtime);
   }
 
   async processIntent(intent) {
@@ -24,6 +26,9 @@ export class IntentProcessor {
       case INTENT_TYPES.CHAIN_RUN:
         return runBuilderChain(this.runtime, intent.workflow_id);
       default:
+        if (String(intent.type || '').startsWith('session.')) {
+          return this.sessionKernel.processIntent(intent);
+        }
         throw new Error(`Unhandled intent type: ${intent.type}`);
     }
   }

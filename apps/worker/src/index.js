@@ -1,8 +1,9 @@
 import 'dotenv/config';
-import { RuntimeStore, IntentProcessor, getPool } from '@runtime-grid/core';
+import { RuntimeStore, IntentProcessor, SessionKernelRuntime, getPool } from '@runtime-grid/core';
 
 const runtime = new RuntimeStore();
 const processor = new IntentProcessor(runtime);
+const sessionKernel = new SessionKernelRuntime(runtime);
 const observerId = 'demo-worker';
 const pollMs = Number(process.env.WORKER_POLL_MS || 1000);
 const startupRetryMs = Number(process.env.WORKER_STARTUP_RETRY_MS || 2000);
@@ -54,6 +55,7 @@ async function tick() {
 async function start() {
   console.log('worker starting');
   await waitForDatabase();
+  await sessionKernel.ensureSchema();
   console.log('worker connected to database');
   setInterval(() => {
     if (tickInFlight) return;

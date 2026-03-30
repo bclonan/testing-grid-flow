@@ -5,19 +5,22 @@ import { v4 as uuid } from 'uuid';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { RuntimeStore, getPool, hashJson } from '@runtime-grid/core';
+import { RuntimeStore, SessionKernelRuntime, getPool, hashJson } from '@runtime-grid/core';
 import { GridEngine } from '@runtime-grid/grid-engine';
 import { EVENT_TYPES, INTENT_TYPES, SUBSCRIPTION_DESCRIPTIONS, SUBSCRIPTION_TYPES, WORKFLOW_STATUS } from '@runtime-grid/contracts';
 import { runTransactionBenchmark } from '@runtime-grid/benchmark-kit';
+import { buildSessionKernelRouter } from './session-kernel-routes.js';
 
 const app = express();
 const runtime = new RuntimeStore();
+const sessionKernel = new SessionKernelRuntime(runtime);
 const grid = new GridEngine();
 const port = Number(process.env.PORT || 3000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const benchmarkRuns = new Map();
 const outputsDir = path.resolve(__dirname, '../../../runtime-data/outputs');
 await fs.mkdir(outputsDir, { recursive: true });
+await sessionKernel.ensureSchema();
 
 // Simple UUID validation function
 const validateUuid = (str) => {
@@ -28,6 +31,7 @@ const validateUuid = (str) => {
 
 app.use(cors({ origin: true }));
 app.use(express.json({ limit: '1mb' }));
+app.use('/api/session-kernel', buildSessionKernelRouter({ kernel: sessionKernel, validateUuid }));
 
 // Async error wrapper
 const asyncHandler = (fn) => (req, res, next) => {

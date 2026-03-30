@@ -225,12 +225,16 @@ export class RuntimeStore {
 
   async createIntent({ workflowId, senderId, type, payload, parentHeadId, notBeforeAt, idempotencyKey }) {
     const id = uuid();
-    await getPool().query(
+    const finalIdempotencyKey = idempotencyKey || `${type}:${id}`;
+    const { rows } = await getPool().query(
       `INSERT INTO intents (id, workflow_id, sender_id, type, payload_json, parent_head_id, status, idempotency_key, not_before_at)
-       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8)`,
-      [id, workflowId, senderId, type, JSON.stringify(payload || {}), parentHeadId, idempotencyKey || `${type}:${id}`, notBeforeAt || null]
+       VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7, $8)
+       ON CONFLICT (idempotency_key)
+       DO UPDATE SET updated_at = intents.updated_at
+       RETURNING id`,
+      [id, workflowId, senderId, type, JSON.stringify(payload || {}), parentHeadId, finalIdempotencyKey, notBeforeAt || null]
     );
-    return id;
+    return rows[0]?.id || id;
   }
 
   async createSchedule({ workflowId, type, targetIntentType, payload, runAt, retryPolicy, createdBy }) {

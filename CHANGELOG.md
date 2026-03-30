@@ -2,6 +2,31 @@
 
 ## 2026-03-30
 
+### Session kernel runtime pass
+
+- Added the new observer-relative tunnel runtime / session kernel architecture:
+  - canonical session state stored on top of the existing workflow/head/event/intents spine
+  - tunnel memory for bounded carry-forward working context
+  - session participants and subscription records
+  - observer-relative projections and next-valid intent surfaces
+  - receipts, checkpoints, and replay-oriented history
+- Added new session-kernel schema support in `infra/db/003_session_kernel.sql`
+- Added the core session runtime and approval-session plugin in:
+  - `packages/core/src/session-kernel.js`
+  - `packages/core/src/session-kernel-approval.js`
+- Wired session intent execution through the background worker and reusable intent processor
+- Added session-kernel API routes for session create/load, participants, projections, intent surfaces, intent execution, history, checkpoints, and SSE refresh
+- Added the new session-kernel demo page at `apps/docs-site/public/session-kernel.html`
+- Added the engineering doc in [docs/SESSION_KERNEL_ARCHITECTURE.md](./docs/SESSION_KERNEL_ARCHITECTURE.md)
+- Added `AGENTS.md` so the observer-relative runtime model is captured as a project instruction file
+- Expanded smoke coverage to validate:
+  - session-kernel docs/demo discoverability
+  - shared session creation
+  - customer vs ops projection differences
+  - customer vs ops intent surface differences
+  - request-info and approve transitions
+  - receipt and checkpoint history
+
 ### Repository cleanup pass
 
 - Removed legacy root-level report, summary, quick-reference, and duplicate documentation files that no longer matched the current docs structure

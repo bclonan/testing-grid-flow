@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Session Kernel Runtime</title>
+  <style>
+    :root { --bg:#0b1220; --panel:#111827; --panel2:#1f2937; --line:#334155; --ink:#e5eef7; --muted:#9fb1c9; --brand:#0f766e; --warn:#b45309; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:linear-gradient(180deg,#08101d 0%, var(--bg) 100%); color:var(--ink); }
+    .page { max-width:1480px; margin:0 auto; padding:24px; }
+    .top, .hero, .panel { background:rgba(17,24,39,.94); border:1px solid var(--line); border-radius:22px; box-shadow:0 18px 36px rgba(0,0,0,.24); }
+    .top { padding:14px 16px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
+    .top a, button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:999px; padding:10px 14px; font:inherit; }
+    button { cursor:pointer; }
+    .hero { padding:24px; margin-bottom:18px; }
+    .hero h1 { margin:0 0 8px; font-size:clamp(2rem,4vw,3.2rem); }
+    .hero p, .hint { color:var(--muted); line-height:1.6; }
+    .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:18px; }
+    .field { display:grid; gap:8px; }
+    .field.full { grid-column:1 / -1; }
+    label { font-weight:700; font-size:.92rem; }
+    input, textarea { width:100%; border:1px solid var(--line); border-radius:14px; background:#08101d; color:var(--ink); padding:12px 14px; font:inherit; }
+    textarea { min-height:92px; resize:vertical; }
+    .layout { display:grid; grid-template-columns:1.15fr .85fr; gap:18px; align-items:start; }
+    .stack { display:grid; gap:18px; }
+    .panel { padding:18px; }
+    .two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
+    .observer { border:1px solid var(--line); border-radius:18px; padding:14px; background:#0a1220; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
+    .badge { display:inline-flex; padding:7px 10px; border-radius:999px; border:1px solid var(--line); background:#0c1526; font-size:.82rem; }
+    .card { border:1px solid var(--line); border-radius:16px; background:#0b1424; padding:12px; margin-top:12px; }
+    .banner { border-left:4px solid #f59e0b; }
+    .status { border-left:4px solid #22c55e; }
+    .mono { font-family:"Courier New", monospace; font-size:.82rem; white-space:pre-wrap; word-break:break-word; }
+    .timeline-entry { padding:10px 0; border-bottom:1px solid rgba(148,163,184,.15); }
+    .timeline-entry:last-child { border-bottom:none; }
+    .actions { display:grid; gap:12px; margin-top:12px; }
+    .action-card { border:1px solid var(--line); border-radius:16px; padding:12px; background:#101827; }
+    .action-card h4 { margin:0 0 8px; }
+    .action-card button { margin-top:10px; width:100%; }
+    .message { margin-top:14px; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:#0b1424; }
+    .history-table { width:100%; border-collapse:collapse; font-size:.9rem; }
+    .history-table th, .history-table td { border-bottom:1px solid rgba(148,163,184,.15); padding:10px 8px; text-align:left; vertical-align:top; }
+    .history-table th { color:var(--muted); text-transform:uppercase; letter-spacing:.06em; font-size:.76rem; }
+    @media (max-width: 1100px) { .layout, .two, .form-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <a href="/">Back to Hub</a>
+      <div class="badge-row">
+        <span class="badge">Session Kernel</span>
+        <span class="badge">Observer-relative projections</span>
+        <span class="badge">Intent surfaces</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <h1>Observer-Relative Tunnel Runtime</h1>
+      <p>Create one closed session, attach multiple observers, and watch the runtime derive a different projection and a different next-valid intent surface for each role from the same canonical state.</p>
+      <div class="form-grid">
+        <div class="field">
+          <label for="sessionName">Session name</label>
+          <input id="sessionName" value="Scoped approval session" />
+        </div>
+        <div class="field">
+          <label for="customerName">Customer name</label>
+          <input id="customerName" value="A. Rivera" />
+        </div>
+        <div class="field">
+          <label for="merchant">Merchant</label>
+          <input id="merchant" value="Acme Supplies" />
+        </div>
+        <div class="field">
+          <label for="amount">Amount</label>
+          <input id="amount" type="number" step="0.01" value="245.32" />
+        </div>
+        <div class="field full">
+          <label for="requestText">Request</label>
+          <textarea id="requestText">Please approve this vendor payment. The invoice is time sensitive and already matched to the PO.</textarea>
+        </div>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
+        <button id="createBtn">Create Session</button>
+        <input id="existingSessionId" placeholder="Or load existing session id" style="flex:1; min-width:280px;" />
+        <button id="loadBtn">Load Session</button>
+      </div>
+      <div id="statusBox" class="message">No session loaded yet.</div>
+    </section>
+
+    <div class="layout">
+      <div class="stack">
+        <section class="panel">
+          <h2>Live Observer Screens</h2>
+          <div class="two">
+            <div class="observer">
+              <h3>Customer Observer</h3>
+              <div id="customerProjection"></div>
+            </div>
+            <div class="observer">
+              <h3>Ops Observer</h3>
+              <div id="opsProjection"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="panel">
+          <h2>History</h2>
+          <div id="historyBox">No history loaded yet.</div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000';
+    const observers = [
+      { id: 'customer-1', role: 'customer', target: 'customerProjection', stream: null },
+      { id: 'ops-1', role: 'ops', target: 'opsProjection', stream: null }
+    ];
+    let currentSessionId = '';
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function fetchJson(url, options) {
+      const res = await fetch(url, options);
+      const text = await res.text();
+      const data = text ? JSON.parse(text) : {};
+      if (!res.ok) throw new Error(data.error || `Request failed with ${res.status}`);
+      return data;
+    }
+
+    function setStatus(message, tone = '') {
+      document.getElementById('statusBox').innerHTML = `<strong>${escapeHtml(currentSessionId || 'Session')}</strong><div class="${tone}">${escapeHtml(message)}</div>`;
+    }
+
+    function renderBlock(block) {
+      if (block.type === 'status') {
+        return `<div class="card status"><strong>${escapeHtml(block.label)}</strong><div>${escapeHtml(block.value)}</div></div>`;
+      }
+      if (block.type === 'banner') {
+        return `<div class="card banner"><strong>${escapeHtml(block.label)}</strong><div>${escapeHtml(block.value)}</div></div>`;
+      }
+      if (block.type === 'fields') {
+        return `<div class="card"><strong>${escapeHtml(block.label)}</strong>${(block.fields || []).map((field) => `<div style="margin-top:8px;"><span class="hint">${escapeHtml(field.label)}</span><div>${escapeHtml(field.value)}</div></div>`).join('')}</div>`;
+      }
+      if (block.type === 'timeline') {
+        return `<div class="card"><strong>${escapeHtml(block.label)}</strong>${(block.entries || []).map((entry) => `<div class="timeline-entry"><div><strong>${escapeHtml(entry.actorRole || '')}</strong></div><div>${escapeHtml(entry.message || '')}</div><div class="hint">${escapeHtml(entry.createdAt || '')}</div></div>`).join('') || '<div class="hint">No entries yet.</div>'}</div>`;
+      }
+      return `<div class="card mono">${escapeHtml(JSON.stringify(block, null, 2))}</div>`;
+    }
+
+    function renderIntentCard(intent, observerId) {
+      const formId = `${observerId}-${intent.intentKey.replace(/[^a-z0-9]+/gi, '-')}`;
+      return `
+        <div class="action-card">
+          <h4>${escapeHtml(intent.label)}</h4>
+          <div class="hint">${escapeHtml(intent.description || '')}</div>
+          ${(intent.requiredInputs || []).map((input) => `
+            <div class="field">
+              <label for="${formId}-${escapeHtml(input.key)}">${escapeHtml(input.label)}</label>
+              <textarea id="${formId}-${escapeHtml(input.key)}" placeholder="${escapeHtml(input.label)}"></textarea>
+            </div>
+          `).join('')}
+          <button onclick="executeIntent('${escapeHtml(observerId)}','${escapeHtml(intent.intentKey)}','${escapeHtml(formId)}')">${escapeHtml(intent.label)}</button>
+        </div>
+      `;
+    }
+
+    function renderProjection(targetId, snapshot) {
+      const root = document.getElementById(targetId);
+      const projection = snapshot.projection;
+      root.innerHTML = `
+        <div class="badge-row">
+          <span class="badge">${escapeHtml(projection.summary.title)}</span>
+          <span class="badge">${escapeHtml(projection.summary.status)}</span>
+          <span class="badge">${escapeHtml(projection.observer.role)}</span>
+        </div>
+        ${(projection.screen.blocks || []).map(renderBlock).join('')}
+        <div class="actions">
+          <h4>Intent Surface</h4>
+          ${(snapshot.intentSurface.intents || []).length
+            ? snapshot.intentSurface.intents.map((intent) => renderIntentCard(intent, snapshot.observerId)).join('')
+            : '<div class="card"><div class="hint">No actions are currently valid for this observer.</div></div>'}
+        </div>
+      `;
+    }
+
+    function renderHistory(history) {
+      document.getElementById('historyBox').innerHTML = `
+        <h3>Receipts</h3>
+        <table class="history-table">
+          <thead><tr><th>Action</th><th>Observer</th><th>Summary</th><th>Created</th></tr></thead>
+          <tbody>${(history.receipts || []).map((receipt) => `<tr><td>${escapeHtml(receipt.action_key)}</td><td>${escapeHtml(receipt.observer_id)}</td><td>${escapeHtml(receipt.summary)}</td><td>${escapeHtml(receipt.created_at)}</td></tr>`).join('') || '<tr><td colspan="4">No receipts yet.</td></tr>'}</tbody>
+        </table>
+        <h3 style="margin-top:18px;">Checkpoints</h3>
+        <table class="history-table">
+          <thead><tr><th>Label</th><th>Created By</th><th>Created</th></tr></thead>
+          <tbody>${(history.checkpoints || []).map((checkpoint) => `<tr><td>${escapeHtml(checkpoint.label)}</td><td>${escapeHtml(checkpoint.created_by)}</td><td>${escapeHtml(checkpoint.created_at)}</td></tr>`).join('') || '<tr><td colspan="3">No checkpoints yet.</td></tr>'}</tbody>
+        </table>
+        <h3 style="margin-top:18px;">Recent Events</h3>
+        <table class="history-table">
+          <thead><tr><th>Type</th><th>Created</th><th>Payload</th></tr></thead>
+          <tbody>${(history.events || []).map((event) => `<tr><td>${escapeHtml(event.type)}</td><td>${escapeHtml(event.created_at)}</td><td class="mono">${escapeHtml(JSON.stringify(event.payload_json || {}, null, 2))}</td></tr>`).join('') || '<tr><td colspan="3">No events yet.</td></tr>'}</tbody>
+        </table>
+      `;
+    }
+
+    async function refreshObserver(observer) {
+      if (!currentSessionId) return;
+      const snapshot = await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/observer?observerId=${observer.id}`);
+      renderProjection(observer.target, snapshot);
+    }
+
+    async function refreshHistory() {
+      if (!currentSessionId) return;
+      renderHistory(await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/history`));
+    }
+
+    function connectStream(observer) {
+      if (observer.stream) observer.stream.close();
+      observer.stream = new EventSource(`${API}/api/session-kernel/sessions/${currentSessionId}/stream?observerId=${observer.id}`);
+      observer.stream.addEventListener('session.refresh', async (event) => {
+        const data = JSON.parse(event.data);
+        renderProjection(observer.target, data.snapshot);
+        await refreshHistory();
+      });
+    }
+
+    async function loadSession(sessionId) {
+      currentSessionId = sessionId;
+      document.getElementById('existingSessionId').value = sessionId;
+      for (const observer of observers) {
+        await refreshObserver(observer);
+        connectStream(observer);
+      }
+      await refreshHistory();
+      setStatus('Session loaded and both observers are subscribed.', 'hint');
+    }
+
+    async function createSession() {
+      const body = {
+        name: document.getElementById('sessionName').value,
+        request: {
+          customerName: document.getElementById('customerName').value,
+          merchant: document.getElementById('merchant').value,
+          amountCents: Math.round(Number(document.getElementById('amount').value || 0) * 100),
+          requestText: document.getElementById('requestText').value
+        },
+        participants: [
+          { observerId: 'customer-1', role: 'customer', displayName: document.getElementById('customerName').value || 'Customer Observer' },
+          { observerId: 'ops-1', role: 'ops', displayName: 'Ops Observer' }
+        ]
+      };
+      const created = await fetchJson(`${API}/api/session-kernel/sessions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      await loadSession(created.workflowId);
+    }
+
+    window.executeIntent = async (observerId, intentKey, formId) => {
+      if (!currentSessionId) return;
+      const observer = observers.find((item) => item.id === observerId);
+      const panel = document.getElementById(observer.target);
+      const inputs = {};
+      panel.querySelectorAll(`[id^="${formId}-"]`).forEach((el) => {
+        const key = el.id.slice(`${formId}-`.length);
+        inputs[key] = el.value;
+      });
+      await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/intents/${intentKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ observerId, inputs, senderId: observerId })
+      });
+      setStatus(`Queued ${intentKey} for ${observerId}.`, 'hint');
+    };
+
+    document.getElementById('createBtn').addEventListener('click', () => {
+      createSession().catch((error) => setStatus(error.message, 'hint'));
+    });
+
+    document.getElementById('loadBtn').addEventListener('click', () => {
+      const sessionId = document.getElementById('existingSessionId').value.trim();
+      if (!sessionId) return;
+      loadSession(sessionId).catch((error) => setStatus(error.message, 'hint'));
+    });
+  </script>
+</body>
+</html>
