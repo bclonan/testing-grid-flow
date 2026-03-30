@@ -3,607 +3,312 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Code Task Bot - Runtime Grid</title>
+    <title>AI Task Bot</title>
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
+        :root {
+            --bg: #07111f;
+            --panel: #10233a;
+            --panel-soft: #17324f;
+            --line: rgba(135, 196, 255, 0.2);
+            --text: #eef6ff;
+            --muted: #9ec1e6;
+            --accent: #45c2ff;
+            --accent-strong: #0ca4ff;
+            --good: #35d07f;
+            --bad: #ff6b7f;
+            --warn: #ffcc5f;
         }
 
+        * { box-sizing: border-box; }
         body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-            background: linear-gradient(135deg, #1e1e2e 0%, #2a2a3e 100%);
-            color: #e0e0e0;
+            margin: 0;
             min-height: 100vh;
-            padding: 20px;
+            font-family: Georgia, "Times New Roman", serif;
+            color: var(--text);
+            background:
+                radial-gradient(circle at top left, rgba(69, 194, 255, 0.18), transparent 28%),
+                radial-gradient(circle at bottom right, rgba(12, 164, 255, 0.16), transparent 24%),
+                linear-gradient(180deg, #08111d 0%, #0d1728 100%);
         }
 
-        .container {
-            max-width: 1600px;
-            margin: 0 auto;
-        }
-
-        header {
-            text-align: center;
-            margin-bottom: 30px;
-            padding-bottom: 20px;
-            border-bottom: 2px solid #444;
-        }
-
-        h1 {
-            font-size: 32px;
-            color: #00d9ff;
-            margin-bottom: 8px;
-            text-shadow: 0 0 10px rgba(0, 217, 255, 0.3);
-        }
-
-        .subtitle {
-            color: #888;
-            font-size: 14px;
-        }
-
-        .dashboard {
-            display: grid;
-            grid-template-columns: 1fr 2fr 1fr;
-            gap: 20px;
-            margin-bottom: 30px;
-        }
-
-        .panel {
-            background: #2a2a3e;
-            border: 1px solid #444;
-            border-radius: 8px;
-            padding: 20px;
-            backdrop-filter: blur(10px);
-            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-        }
-
-        .panel h2 {
-            color: #00d9ff;
-            font-size: 16px;
-            margin-bottom: 15px;
-            display: flex;
-            align-items: center;
-            gap: 8px;
-        }
-
-        .panel h2::before {
-            content: '';
-            display: inline-block;
-            width: 8px;
-            height: 8px;
-            background: #00d9ff;
-            border-radius: 50%;
-            animation: pulse 2s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
-        }
-
-        .input-group {
-            margin-bottom: 15px;
-        }
-
-        label {
-            display: block;
-            font-size: 12px;
-            color: #888;
-            margin-bottom: 5px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-        }
-
-        input[type="text"],
-        input[type="number"],
-        select,
-        textarea {
-            width: 100%;
-            padding: 10px;
-            background: #1a1a2e;
-            border: 1px solid #444;
-            color: #e0e0e0;
-            border-radius: 4px;
-            font-family: 'Courier New', monospace;
-            font-size: 12px;
-        }
-
-        input[type="text"]:focus,
-        input[type="number"]:focus,
-        select:focus,
-        textarea:focus {
-            outline: none;
-            border-color: #00d9ff;
-            box-shadow: 0 0 10px rgba(0, 217, 255, 0.2);
-        }
-
-        button {
-            padding: 10px 20px;
-            background: linear-gradient(135deg, #00d9ff 0%, #0099cc 100%);
-            color: #000;
-            border: none;
-            border-radius: 4px;
-            font-weight: 600;
-            cursor: pointer;
-            font-size: 12px;
-            text-transform: uppercase;
-            letter-spacing: 1px;
-            transition: all 0.3s ease;
-            width: 100%;
-        }
-
-        button:hover {
-            transform: translateY(-2px);
-            box-shadow: 0 8px 16px rgba(0, 217, 255, 0.3);
-        }
-
-        button:active {
-            transform: translateY(0);
-        }
-
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-            transform: none;
-        }
-
-        .status {
-            display: inline-block;
-            padding: 4px 12px;
-            background: rgba(0, 217, 255, 0.1);
-            color: #00d9ff;
-            border-radius: 20px;
-            font-size: 11px;
-            margin-top: 10px;
-        }
-
-        .executor-panel {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-        }
-
-        .executor-item {
-            padding: 12px;
-            background: rgba(0, 217, 255, 0.05);
-            border: 1px solid #00d9ff;
-            border-radius: 4px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-        }
-
-        .executor-item:hover {
-            background: rgba(0, 217, 255, 0.15);
-            box-shadow: 0 0 15px rgba(0, 217, 255, 0.2);
-        }
-
-        .executor-item.active {
-            background: rgba(0, 217, 255, 0.25);
-            border-color: #00ff00;
-        }
-
-        .executor-name {
-            font-weight: 600;
-            color: #00d9ff;
-            font-size: 12px;
-        }
-
-        .executor-desc {
-            font-size: 11px;
-            color: #888;
-            margin-top: 4px;
-        }
-
-        .messages-panel {
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            max-height: 400px;
-            overflow-y: auto;
-        }
-
-        .message {
-            padding: 12px;
-            background: rgba(255, 255, 255, 0.05);
-            border-left: 3px solid #00d9ff;
-            border-radius: 4px;
-            font-size: 12px;
-            line-height: 1.5;
-        }
-
-        .message.ai {
-            border-left-color: #00d9ff;
-            background: rgba(0, 217, 255, 0.1);
-        }
-
-        .message.system {
-            border-left-color: #888;
-            background: rgba(136, 136, 136, 0.1);
-        }
-
-        .message.error {
-            border-left-color: #ff0055;
-            background: rgba(255, 0, 85, 0.1);
-        }
-
-        .message.success {
-            border-left-color: #00ff00;
-            background: rgba(0, 255, 0, 0.1);
-        }
-
-        .timestamp {
-            font-size: 10px;
-            color: #666;
-            margin-right: 8px;
-        }
-
-        ::-webkit-scrollbar {
-            width: 8px;
-        }
-
-        ::-webkit-scrollbar-track {
-            background: #1a1a2e;
-            border-radius: 4px;
-        }
-
-        ::-webkit-scrollbar-thumb {
-            background: #00d9ff;
-            border-radius: 4px;
-        }
-
-        ::-webkit-scrollbar-thumb:hover {
-            background: #00a0cc;
-        }
-
-        .metrics {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-            margin-top: 15px;
-        }
-
-        .metric {
-            padding: 10px;
-            background: rgba(0, 217, 255, 0.05);
-            border: 1px solid #444;
-            border-radius: 4px;
-            text-align: center;
-        }
-
-        .metric-value {
-            font-size: 18px;
-            font-weight: 600;
-            color: #00d9ff;
-        }
-
-        .metric-label {
-            font-size: 10px;
-            color: #888;
-            margin-top: 4px;
-        }
-
-        .workflow-status {
-            background: #1a1a2e;
-            border: 1px solid #444;
-            border-radius: 4px;
-            padding: 15px;
-            margin-top: 15px;
-        }
-
-        .workflow-id {
-            font-family: monospace;
-            font-size: 11px;
-            color: #00d9ff;
-            word-break: break-all;
-            margin-bottom: 10px;
-        }
-
-        .progress-bar {
-            width: 100%;
-            height: 4px;
-            background: #333;
-            border-radius: 2px;
-            overflow: hidden;
-            margin-top: 8px;
-        }
-
-        .progress-fill {
-            height: 100%;
-            background: linear-gradient(90deg, #00d9ff, #00ff00);
-            transition: width 0.3s ease;
-            width: 0%;
-        }
-
-        .step-list {
-            margin-top: 15px;
-            font-size: 11px;
-        }
-
-        .step-item {
-            padding: 8px;
-            background: rgba(0, 0, 0, 0.3);
-            margin-bottom: 4px;
-            border-radius: 3px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-
-        .step-status {
-            display: inline-block;
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: #888;
-            margin-right: 6px;
-        }
-
-        .step-status.completed {
-            background: #00ff00;
-        }
-
-        .step-status.running {
-            background: #00d9ff;
-            animation: pulse 1s infinite;
-        }
-
-        .step-status.pending {
-            background: #888;
-        }
-
-        .modal {
-            display: none;
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(0, 0, 0, 0.8);
-            z-index: 1000;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .modal.active {
-            display: flex;
-        }
-
-        .modal-content {
-            background: #2a2a3e;
-            border: 1px solid #00d9ff;
-            border-radius: 8px;
-            padding: 30px;
-            max-width: 500px;
-            max-height: 80vh;
-            overflow-y: auto;
-        }
-
-        .modal-close {
-            position: absolute;
-            top: 15px;
-            right: 15px;
-            background: none;
-            border: none;
-            color: #00d9ff;
-            font-size: 24px;
-            cursor: pointer;
-            width: auto;
-            padding: 0;
-        }
-
-        .code-block {
-            background: #1a1a2e;
-            border: 1px solid #444;
-            border-radius: 4px;
-            padding: 12px;
-            margin-top: 10px;
-            font-family: 'Courier New', monospace;
-            font-size: 11px;
-            color: #00d9ff;
-            overflow-x: auto;
-            white-space: pre-wrap;
-            word-wrap: break-word;
-        }
-
-        .tabs {
-            display: flex;
-            gap: 10px;
-            margin-bottom: 15px;
-            border-bottom: 1px solid #444;
-        }
-
-        .tab {
-            padding: 8px 15px;
-            background: none;
-            border: none;
-            color: #888;
-            cursor: pointer;
-            font-size: 12px;
-            border-bottom: 2px solid transparent;
-            width: auto;
-        }
-
-        .tab.active {
-            color: #00d9ff;
-            border-bottom-color: #00d9ff;
-        }
-
-        .help-text {
-            font-size: 11px;
-            color: #666;
-            margin-top: 8px;
-            line-height: 1.4;
-        }
-
-        @media (max-width: 1200px) {
-            .dashboard {
-                grid-template-columns: 1fr;
-            }
-
-            .executor-panel {
-                grid-template-columns: 1fr;
-            }
-        }
+        .shell { max-width: 1500px; margin: 0 auto; padding: 28px; }
+        .hero { display: flex; justify-content: space-between; gap: 24px; align-items: end; margin-bottom: 24px; }
+        h1, h2, h3 { margin: 0; font-weight: 600; }
+        h1 { font-size: 42px; letter-spacing: 0.02em; }
+        .subtitle { margin-top: 8px; color: var(--muted); max-width: 880px; line-height: 1.5; }
+        .badge { border: 1px solid var(--line); border-radius: 999px; padding: 8px 14px; color: var(--muted); background: rgba(255, 255, 255, 0.03); white-space: nowrap; }
+        .grid { display: grid; grid-template-columns: 1.2fr 1fr 0.8fr; gap: 18px; }
+        .panel { background: linear-gradient(180deg, rgba(23, 50, 79, 0.92), rgba(16, 35, 58, 0.96)); border: 1px solid var(--line); border-radius: 20px; padding: 18px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.24); }
+        .panel h2 { margin-bottom: 14px; font-size: 24px; }
+        .stack { display: grid; gap: 14px; }
+        label { display: block; font-size: 13px; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+        input, textarea, select, button { width: 100%; border-radius: 12px; border: 1px solid rgba(135, 196, 255, 0.18); background: rgba(5, 14, 24, 0.52); color: var(--text); padding: 12px 14px; font: inherit; }
+        textarea { resize: vertical; min-height: 96px; }
+        .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .helpers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .helper { cursor: pointer; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); transition: 0.18s ease; }
+        .helper:hover, .helper.active { border-color: var(--accent); background: rgba(69, 194, 255, 0.1); transform: translateY(-1px); }
+        .helper strong { display: block; margin-bottom: 4px; }
+        .help { color: var(--muted); font-size: 12px; line-height: 1.45; }
+        .actions { display: flex; gap: 10px; }
+        button { cursor: pointer; font-weight: 600; background: linear-gradient(135deg, var(--accent), var(--accent-strong)); color: #031018; }
+        button.secondary { background: rgba(255, 255, 255, 0.06); color: var(--text); }
+        .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+        .tab { width: auto; padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); }
+        .tab.active { background: rgba(69, 194, 255, 0.12); color: var(--text); border-color: var(--accent); }
+        .message-list, .stream-list { min-height: 380px; max-height: 560px; overflow: auto; border-radius: 14px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.16); padding: 12px; }
+        .message { padding: 10px 12px; border-radius: 12px; margin-bottom: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.04); }
+        .message.system { border-left: 4px solid var(--accent); }
+        .message.success { border-left: 4px solid var(--good); }
+        .message.error { border-left: 4px solid var(--bad); }
+        .message.ai { border-left: 4px solid var(--warn); }
+        .timestamp { display: inline-block; margin-right: 8px; color: var(--muted); font-size: 12px; }
+        .workflow-box { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: rgba(255, 255, 255, 0.03); }
+        .progress { height: 10px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.08); margin: 12px 0 16px; }
+        .progress > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--good)); transition: width 0.25s ease; }
+        .step-list { display: grid; gap: 10px; }
+        .step { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: rgba(0, 0, 0, 0.14); }
+        .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+        .metric { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: rgba(255, 255, 255, 0.03); }
+        .metric-value { font-size: 28px; margin-bottom: 4px; }
+        .metric-label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+        pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: Consolas, "Courier New", monospace; font-size: 12px; color: #d8ebff; }
+        .hidden { display: none; }
+        @media (max-width: 1180px) { .grid { grid-template-columns: 1fr; } }
     </style>
 </head>
 <body>
-    <div class="container">
-        <header>
-            <h1>🤖 AI Code Task Bot</h1>
-            <p class="subtitle">Powered by Runtime Grid • Real-time Multi-Channel Execution</p>
-        </header>
+    <div class="shell">
+        <div class="hero">
+            <div>
+                <h1>AI Code Task Bot</h1>
+                <div class="subtitle">
+                    Define orchestration runs as real chains, not just helper checkboxes. Start from prompts, variables,
+                    references, or shared docs; branch in parallel; and let the runtime keep the workflow context, event
+                    stream, and output artifacts in sync.
+                </div>
+            </div>
+            <div class="badge">Runtime Grid orchestration console</div>
+        </div>
 
-        <div class="dashboard">
-            <!-- Left Panel: Task Input -->
-            <div class="panel">
+        <div class="grid">
+            <section class="panel">
                 <h2>Task Definition</h2>
-                
-                <div class="input-group">
-                    <label>Task Type</label>
-                    <select id="taskType">
-                        <option value="code_analysis">Code Analysis</option>
-                        <option value="code_generation">Code Generation</option>
-                        <option value="code_refactor">Code Refactor</option>
-                        <option value="test_generation">Test Generation</option>
-                        <option value="documentation">Documentation</option>
-                        <option value="performance_check">Performance Check</option>
-                    </select>
-                </div>
+                <div class="stack">
+                    <div>
+                        <label for="workflowName">Workflow Name</label>
+                        <input id="workflowName" value="Extendable AI Task Chain" />
+                    </div>
 
-                <div class="input-group">
-                    <label>Description</label>
-                    <textarea id="taskDescription" placeholder="Describe the task for AI helpers..." rows="4"></textarea>
-                </div>
-
-                <div class="input-group">
-                    <label>Priority</label>
-                    <select id="taskPriority">
-                        <option value="low">Low</option>
-                        <option value="medium" selected>Medium</option>
-                        <option value="high">High</option>
-                        <option value="critical">Critical</option>
-                    </select>
-                </div>
-
-                <div class="input-group">
-                    <label>Select AI Helpers</label>
-                    <div class="executor-panel">
-                        <div class="executor-item" data-executor="code-analyzer">
-                            <div class="executor-name">Code Analyzer</div>
-                            <div class="executor-desc">AST analysis & metrics</div>
+                    <div class="two-col">
+                        <div>
+                            <label for="taskType">Task Type</label>
+                            <select id="taskType">
+                                <option value="code_analysis">Code Analysis</option>
+                                <option value="code_generation">Code Generation</option>
+                                <option value="code_refactor">Code Refactor</option>
+                                <option value="test_generation">Test Generation</option>
+                                <option value="documentation">Documentation</option>
+                                <option value="performance_check" selected>Performance Check</option>
+                            </select>
                         </div>
-                        <div class="executor-item" data-executor="ai-suggester">
-                            <div class="executor-name">AI Suggester</div>
-                            <div class="executor-desc">Smart recommendations</div>
-                        </div>
-                        <div class="executor-item" data-executor="test-generator">
-                            <div class="executor-name">Test Generator</div>
-                            <div class="executor-desc">Test case creation</div>
-                        </div>
-                        <div class="executor-item" data-executor="doc-writer">
-                            <div class="executor-name">Doc Writer</div>
-                            <div class="executor-desc">Auto documentation</div>
+                        <div>
+                            <label for="taskPriority">Priority</label>
+                            <select id="taskPriority">
+                                <option value="low">Low</option>
+                                <option value="medium" selected>Medium</option>
+                                <option value="high">High</option>
+                                <option value="critical">Critical</option>
+                            </select>
                         </div>
                     </div>
-                    <input type="hidden" id="selectedExecutors" value="">
+
+                    <div>
+                        <label for="taskDescription">Description</label>
+                        <textarea id="taskDescription">do something</textarea>
+                    </div>
+
+                    <div>
+                        <label for="taskInput">Primary Prompt or Seed Input</label>
+                        <textarea id="taskInput" placeholder="Prompt, DB lookup seed, job ticket, file ref, or orchestration brief"></textarea>
+                    </div>
+
+                    <div>
+                        <label>Helper Presets</label>
+                        <div class="helpers">
+                            <div class="helper" data-executor="code-analyzer"><strong>Code Analyzer</strong><div class="help">AST analysis and metrics</div></div>
+                            <div class="helper" data-executor="ai-suggester"><strong>AI Suggester</strong><div class="help">Smart recommendations</div></div>
+                            <div class="helper" data-executor="test-generator"><strong>Test Generator</strong><div class="help">Test case creation</div></div>
+                            <div class="helper" data-executor="doc-writer"><strong>Doc Writer</strong><div class="help">Auto documentation</div></div>
+                        </div>
+                        <input id="selectedExecutors" type="hidden" />
+                        <div class="help">These are optional presets only. The actual chain comes from the JSON blocks below.</div>
+                    </div>
+
+                    <div>
+                        <label for="initialVariables">Initial Variables (JSON)</label>
+                        <textarea id="initialVariables">{
+  "language": "javascript",
+  "scope": "frontend",
+  "taskOwner": "orchestrator"
+}</textarea>
+                    </div>
+
+                    <div>
+                        <label for="contextReferences">References or Scoped Inputs (JSON Array)</label>
+                        <textarea id="contextReferences">[
+  {
+    "type": "db",
+    "name": "recent_workflows",
+    "query": "SELECT id, status, updated_at FROM workflows ORDER BY updated_at DESC LIMIT 5"
+  }
+]</textarea>
+                    </div>
+
+                    <div>
+                        <label for="sharedDocs">Shared Docs (JSON Array)</label>
+                        <textarea id="sharedDocs">[
+  {
+    "key": "orchestrator-note",
+    "content": "Subtasks should emit summaries back into shared workflow context."
+  }
+]</textarea>
+                    </div>
+
+                    <div>
+                        <label for="customSteps">Chain Steps (JSON Array)</label>
+                        <textarea id="customSteps" style="min-height: 280px;">[
+  {
+    "type": "transform.template",
+    "template": "Task {{taskType}} | Priority {{priority}} | {{input}}",
+    "outputKey": "taskBrief"
+  },
+  {
+    "type": "parallel.group",
+    "outputKey": "parallelResults",
+    "branches": [
+      {
+        "name": "analysis",
+        "steps": [
+          {
+            "type": "ai.mock",
+            "model": "code-analyzer",
+            "prompt": "Analyze {{taskBrief}}",
+            "outputKey": "analysisSummary"
+          }
+        ]
+      },
+      {
+        "name": "context",
+        "steps": [
+          {
+            "type": "db.read",
+            "query": "SELECT COUNT(*) as total FROM workflows",
+            "outputKey": "workflowCount"
+          },
+          {
+            "type": "transform.template",
+            "template": "Existing workflows: {{workflowCount.total}}",
+            "outputKey": "workflowContext"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "type": "context.merge",
+    "target": "sharedDocs",
+    "value": [
+      {
+        "key": "latest-brief",
+        "content": "{{taskBrief}}"
+      }
+    ],
+    "outputKey": "docUpdate"
+  },
+  {
+    "type": "artifact.emit",
+    "sourceKey": "parallelResults",
+    "outputKey": "final"
+  }
+]</textarea>
+                        <div class="help">Supported step types include <code>ai.mock</code>, <code>db.read</code>, <code>transform.template</code>, <code>transform.math</code>, <code>transform.regex</code>, <code>transform.conditional</code>, <code>file.write_text</code>, <code>context.merge</code>, <code>parallel.group</code>, and <code>artifact.emit</code>.</div>
+                    </div>
+
+                    <div class="actions">
+                        <button onclick="submitTask()">Launch Task</button>
+                        <button class="secondary" onclick="loadPresetChain()">Load Preset Chain</button>
+                    </div>
                 </div>
+            </section>
 
-                <button onclick="submitTask()">Launch Task</button>
-                <div class="status" id="taskStatus" style="display: none;"></div>
-            </div>
-
-            <!-- Middle Panel: Execution -->
-            <div class="panel">
+            <section class="panel">
                 <div class="tabs">
-                    <button class="tab active" onclick="switchTab('messages')">Messages</button>
-                    <button class="tab" onclick="switchTab('workflow')">Workflow</button>
-                    <button class="tab" onclick="switchTab('subscribers')">Subscribers</button>
+                    <button class="tab active" onclick="switchTab('messages', this)">Messages</button>
+                    <button class="tab" onclick="switchTab('workflow', this)">Workflow</button>
+                    <button class="tab" onclick="switchTab('subscribers', this)">Subscribers</button>
                 </div>
 
                 <div id="messages-tab">
-                    <div class="messages-panel" id="messagesList">
+                    <div id="messagesList" class="message-list">
                         <div class="message system">
                             <span class="timestamp">[System]</span>
-                            Ready to execute tasks. Select AI helpers and submit a task.
+                            Ready to execute tasks. Define a chain and submit a run.
                         </div>
                     </div>
                 </div>
 
-                <div id="workflow-tab" style="display: none;">
-                    <div class="workflow-status">
+                <div id="workflow-tab" class="hidden">
+                    <div class="workflow-box">
                         <div><strong>Status:</strong> <span id="workflowStatus">Not Started</span></div>
-                        <div id="workflowId" class="workflow-id" style="display: none; margin-top: 10px;"></div>
-                        <div class="progress-bar">
-                            <div class="progress-fill" id="progressFill"></div>
-                        </div>
-                        <div class="step-list" id="stepsList"></div>
+                        <div id="workflowId" class="help" style="margin-top: 8px;"></div>
+                        <div class="progress"><div id="progressFill"></div></div>
+                        <div id="stepsList" class="step-list"></div>
                     </div>
                 </div>
 
-                <div id="subscribers-tab" style="display: none;">
-                    <div class="help-text">
-                        <strong>Multi-Channel Subscribers:</strong>
-                        <div style="margin-top: 10px;">
-                            <div>🔴 <strong>Raw:</strong> All unfiltered events</div>
-                            <div>🟢 <strong>Customer:</strong> User-facing messages only</div>
-                            <div>🟡 <strong>Ops:</strong> Operational details</div>
-                            <div>🔵 <strong>Audit:</strong> Compliance with provenance</div>
+                <div id="subscribers-tab" class="hidden">
+                    <div class="workflow-box">
+                        <div class="help">Each workflow can project the same event stream into raw, customer, ops, and audit views.</div>
+                        <div style="margin-top: 14px;" class="help">
+                            Raw: all workflow events<br>
+                            Customer: user-facing summaries<br>
+                            Ops: operational details<br>
+                            Audit: provenance-friendly payloads
                         </div>
-                        <div style="margin-top: 15px; padding: 10px; background: rgba(0, 217, 255, 0.1); border-radius: 4px;">
-                            <div><strong>Active Subscribers:</strong></div>
-                            <div id="subscriberCount">0 connected</div>
-                            <div style="margin-top: 10px; font-size: 10px; color: #666;">
-                                Each channel gets tailored data from the same workflow event stream.
-                            </div>
-                        </div>
+                        <div style="margin-top: 14px;"><strong>Connected stream:</strong> <span id="subscriberCount">0</span></div>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <!-- Right Panel: Metrics -->
-            <div class="panel">
+            <aside class="panel">
                 <h2>Analytics</h2>
-                
                 <div class="metrics">
                     <div class="metric">
-                        <div class="metric-value" id="completedTasks">0</div>
+                        <div id="completedTasks" class="metric-value">0</div>
                         <div class="metric-label">Completed</div>
                     </div>
                     <div class="metric">
-                        <div class="metric-value" id="activeTasks">0</div>
+                        <div id="activeTasks" class="metric-value">0</div>
                         <div class="metric-label">Running</div>
                     </div>
                     <div class="metric">
-                        <div class="metric-value" id="failedTasks">0</div>
+                        <div id="failedTasks" class="metric-value">0</div>
                         <div class="metric-label">Failed</div>
                     </div>
                     <div class="metric">
-                        <div class="metric-value" id="avgTime">0ms</div>
+                        <div id="avgTime" class="metric-value">0ms</div>
                         <div class="metric-label">Avg Time</div>
                     </div>
                 </div>
 
-                <div style="margin-top: 20px;">
-                    <h3 style="color: #00d9ff; font-size: 12px; margin-bottom: 10px;">Event Stream</h3>
-                    <div class="code-block" id="eventPreview" style="max-height: 200px; overflow-y: auto; font-size: 10px;">
-                        No events yet...
-                    </div>
+                <h3 style="margin-bottom: 10px;">Event Snapshot</h3>
+                <div class="workflow-box" style="margin-bottom: 14px;">
+                    <pre id="eventPreview">No events yet...</pre>
                 </div>
 
-                <button onclick="openStreamModal()" style="margin-top: 15px;">Open Live Stream</button>
-            </div>
-        </div>
-
-        <!-- Stream Modal -->
-        <div class="modal" id="streamModal">
-            <div class="modal-content">
-                <button class="modal-close" onclick="closeStreamModal()">×</button>
-                <h2 style="color: #00d9ff; margin-bottom: 15px;">Live Event Stream</h2>
-                
-                <div class="input-group">
-                    <label>Subscription Type</label>
+                <h3 style="margin-bottom: 10px;">Live Stream</h3>
+                <div class="stack">
                     <select id="streamType">
                         <option value="workflow_view_raw">Workflow View (Raw)</option>
                         <option value="workflow_view_customer">Workflow View (Customer)</option>
@@ -611,215 +316,331 @@
                         <option value="workflow_view_audit">Workflow View (Audit)</option>
                         <option value="firehose">Firehose (All)</option>
                     </select>
+                    <div id="streamMessages" class="stream-list">
+                        <div class="message system">
+                            <span class="timestamp">[System]</span>
+                            Stream not started.
+                        </div>
+                    </div>
+                    <div class="actions">
+                        <button onclick="startStream()">Start Stream</button>
+                        <button class="secondary" onclick="stopStream()">Stop Stream</button>
+                    </div>
                 </div>
-
-                <div class="messages-panel" id="streamMessages" style="max-height: 400px; background: #1a1a2e; padding: 10px; border-radius: 4px; border: 1px solid #444;">
-                    <div class="message system"><span class="timestamp">[Waiting for events...]</span></div>
-                </div>
-
-                <button onclick="startStream()" style="margin-top: 15px;">Start Stream</button>
-                <button onclick="stopStream()" style="margin-top: 10px; background: linear-gradient(135deg, #ff0055, #cc0044);">Stop Stream</button>
-            </div>
+            </aside>
         </div>
     </div>
-
     <script>
         const API = 'http://localhost:3000';
         let selectedExecutors = [];
         let currentWorkflowId = null;
+        let workflowSnapshot = null;
         let eventStream = null;
-        let stats = {
-            completed: 0,
-            active: 0,
-            failed: 0,
-            times: []
-        };
+        let liveStream = null;
+        let workflowPollTimer = null;
+        const stats = { completed: 0, active: 0, failed: 0, times: [] };
 
-        // Executor Selection
-        document.querySelectorAll('.executor-item').forEach(item => {
-            item.addEventListener('click', () => {
-                item.classList.toggle('active');
-                selectedExecutors = Array.from(document.querySelectorAll('.executor-item.active'))
-                    .map(el => el.dataset.executor);
+        document.querySelectorAll('.helper').forEach((card) => {
+            card.addEventListener('click', () => {
+                card.classList.toggle('active');
+                selectedExecutors = Array.from(document.querySelectorAll('.helper.active')).map((node) => node.dataset.executor);
                 document.getElementById('selectedExecutors').value = selectedExecutors.join(',');
             });
         });
 
-        // Task Submission
-        async function submitTask() {
-            const type = document.getElementById('taskType').value;
-            const description = document.getElementById('taskDescription').value;
-            const priority = document.getElementById('taskPriority').value;
-
-            if (!description.trim()) {
-                addMessage('Please enter a task description', 'error');
-                return;
-            }
-
-            if (selectedExecutors.length === 0) {
-                addMessage('Please select at least one AI helper', 'error');
-                return;
-            }
-
-            addMessage(`Launching task with ${selectedExecutors.length} AI helpers...`, 'system');
-
-            try {
-                const workflow = await fetch(`${API}/api/workflows`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        type: 'workflow_chain',
-                        accountId: 'ai-bot-' + Date.now(),
-                        context: {
-                            taskType: type,
-                            taskDescription: description,
-                            priority,
-                            helpers: selectedExecutors,
-                            steps: generateSteps(type, selectedExecutors)
-                        }
-                    })
-                }).then(r => r.json());
-
-                currentWorkflowId = workflow.id;
-                document.getElementById('workflowId').textContent = `Workflow ID: ${workflow.id}`;
-                document.getElementById('workflowId').style.display = 'block';
-
-                addMessage(`Workflow created: ${workflow.id}`, 'success');
-                updateMetrics();
-                subscribeToWorkflow(workflow.id);
-            } catch (e) {
-                addMessage(`Error: ${e.message}`, 'error');
-            }
-        }
-
-        function generateSteps(taskType, helpers) {
-            const steps = [];
-            helpers.forEach((helper, i) => {
-                steps.push({
-                    type: 'ai.mock',
-                    model: helper,
-                    prompt: `Execute ${taskType} using ${helper} expertise`,
-                    outputKey: `result_${i}`
-                });
-            });
-            return steps;
-        }
-
-        // Subscribe to Workflow Updates
-        async function subscribeToWorkflow(workflowId) {
-            const stream = new EventSource(
-                `${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=raw`
-            );
-
-            stream.onmessage = (e) => {
-                try {
-                    const data = JSON.parse(e.data);
-                    displayEvent(data);
-                    updateProgress();
-                } catch (err) {
-                    console.error('Parse error:', err);
-                }
-            };
-
-            stream.onerror = () => {
-                stream.close();
-                addMessage('Workflow stream closed', 'system');
-            };
-        }
-
-        function displayEvent(event) {
-            const views = ['raw', 'customer', 'ops', 'audit'];
-            let message = `[${event.type}] ${event.summary || event.message || 'Event occurred'}`;
-            addMessage(message, 'ai');
-
-            // Show in preview
-            const preview = document.getElementById('eventPreview');
-            preview.textContent = JSON.stringify(event, null, 2);
-            preview.scrollTop = preview.scrollHeight;
-        }
-
         function addMessage(text, type = 'system') {
+            const node = document.createElement('div');
+            node.className = `message ${type}`;
+            node.innerHTML = `<span class="timestamp">[${new Date().toLocaleTimeString()}]</span>${text}`;
             const list = document.getElementById('messagesList');
-            const msg = document.createElement('div');
-            msg.className = `message ${type}`;
-            msg.innerHTML = `<span class="timestamp">[${new Date().toLocaleTimeString()}]</span> ${text}`;
-            list.appendChild(msg);
+            list.appendChild(node);
             list.scrollTop = list.scrollHeight;
         }
 
-        function updateProgress() {
-            if (!currentWorkflowId) return;
-            const fill = document.getElementById('progressFill');
-            fill.style.width = (Math.random() * 30 + Math.min(70, fill.style.width.replace('%', '') || 0)) + '%';
+        function parseJsonField(id, fallback) {
+            const raw = document.getElementById(id).value.trim();
+            if (!raw) return fallback;
+            return JSON.parse(raw);
         }
 
-        function updateMetrics() {
-            stats.active++;
-            document.getElementById('activeTasks').textContent = stats.active;
-            document.getElementById('completedTasks').textContent = stats.completed;
-            document.getElementById('failedTasks').textContent = stats.failed;
-            
-            const avg = stats.times.length > 0 
-                ? Math.round(stats.times.reduce((a, b) => a + b, 0) / stats.times.length)
-                : 0;
-            document.getElementById('avgTime').textContent = `${avg}ms`;
+        async function safeJsonFetch(url, options = {}) {
+            const response = await fetch(url, options);
+            const text = await response.text();
+            const contentType = response.headers.get('content-type') || '';
+            let data;
+
+            if (contentType.includes('application/json')) {
+                data = text ? JSON.parse(text) : {};
+            } else {
+                try {
+                    data = text ? JSON.parse(text) : {};
+                } catch {
+                    throw new Error(`Expected JSON from ${url} but received non-JSON content`);
+                }
+            }
+
+            if (!response.ok) {
+                throw new Error(data.error || data.message || `Request failed (${response.status})`);
+            }
+
+            return data;
         }
 
-        function switchTab(tab) {
-            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-            document.querySelectorAll('[id$="-tab"]').forEach(t => t.style.display = 'none');
-            event.target.classList.add('active');
-            document.getElementById(`${tab}-tab`).style.display = 'block';
+        function buildPresetSteps(taskType, helpers) {
+            const steps = [
+                {
+                    type: 'transform.template',
+                    template: 'Task {{taskType}} | Priority {{priority}} | {{input}}',
+                    outputKey: 'taskBrief'
+                }
+            ];
+
+            if (helpers.length) {
+                steps.push({
+                    type: 'parallel.group',
+                    outputKey: 'helperOutputs',
+                    branches: helpers.map((helper) => ({
+                        name: helper,
+                        steps: [
+                            {
+                                type: 'ai.mock',
+                                model: helper,
+                                prompt: `Execute ${taskType} for {{taskBrief}}`,
+                                outputKey: `${helper.replace(/-/g, '_')}_result`
+                            }
+                        ]
+                    }))
+                });
+            }
+
+            steps.push(
+                {
+                    type: 'context.merge',
+                    target: 'sharedDocs',
+                    value: [
+                        {
+                            key: 'main-orchestrator-summary',
+                            content: '{{taskBrief}}'
+                        }
+                    ],
+                    outputKey: 'sharedDocUpdate'
+                },
+                {
+                    type: 'artifact.emit',
+                    sourceKey: helpers.length ? 'helperOutputs' : 'taskBrief',
+                    outputKey: 'final'
+                }
+            );
+
+            return steps;
         }
 
-        function openStreamModal() {
-            document.getElementById('streamModal').classList.add('active');
+        function loadPresetChain() {
+            document.getElementById('customSteps').value = JSON.stringify(buildPresetSteps(
+                document.getElementById('taskType').value,
+                selectedExecutors
+            ), null, 2);
+            addMessage('Loaded preset chain from current helper selection.', 'system');
         }
 
-        function closeStreamModal() {
-            stopStream();
-            document.getElementById('streamModal').classList.remove('active');
-        }
+        function renderSteps(workflow) {
+            const steps = workflow?.context_json?.steps || [];
+            const timeline = workflow?.context_json?.timeline || [];
+            const done = new Map(timeline.map((entry) => [entry.outputKey, entry]));
+            const host = document.getElementById('stepsList');
 
-        async function startStream() {
-            if (eventStream) eventStream.close();
-            
-            const streamType = document.getElementById('streamType').value;
-            const [type, ...rest] = streamType.split('_');
-            const view = rest.join('_');
-            
-            if (!currentWorkflowId) {
-                alert('Submit a task first');
+            if (!steps.length) {
+                host.innerHTML = '<div class="step"><div class="help">No steps defined yet.</div></div>';
                 return;
             }
 
-            const url = type === 'workflow'
+            host.innerHTML = steps.map((step, index) => {
+                const outputKey = step.outputKey || `step_${index + 1}`;
+                const completed = done.get(outputKey);
+                return `
+                    <div class="step">
+                        <strong>${index + 1}. ${step.type}</strong>
+                        <div class="help">Output key: ${outputKey}</div>
+                        <div class="help">${completed ? `Finished ${new Date(completed.finishedAt).toLocaleTimeString()}` : 'Waiting to run'}</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function syncWorkflowUi(workflow) {
+            workflowSnapshot = workflow;
+            document.getElementById('workflowStatus').textContent = workflow?.status || 'Not Started';
+            document.getElementById('workflowId').textContent = workflow?.id ? `Workflow ID: ${workflow.id}` : '';
+            const total = (workflow?.context_json?.steps || []).length;
+            const finished = (workflow?.context_json?.timeline || []).filter((entry) => /^\d+$/.test(String(entry.index))).length;
+            const percent = total ? Math.min(100, Math.round((finished / total) * 100)) : 0;
+            document.getElementById('progressFill').style.width = `${percent}%`;
+            renderSteps(workflow);
+            document.getElementById('eventPreview').textContent = JSON.stringify({
+                output: workflow?.context_json?.output,
+                files: workflow?.context_json?.files || [],
+                references: workflow?.context_json?.references || [],
+                sharedDocs: workflow?.context_json?.sharedDocs || [],
+                timeline: workflow?.context_json?.timeline || []
+            }, null, 2);
+        }
+
+        function updateMetrics(workflow, startedAt) {
+            if (!workflow) return;
+            stats.active = ['pending', 'processing'].includes(workflow.status) ? 1 : 0;
+            if (workflow.status === 'completed') {
+                stats.completed = Math.max(stats.completed, 1);
+                if (startedAt) stats.times.push(Date.now() - startedAt);
+            }
+            if (workflow.status === 'failed') {
+                stats.failed = Math.max(stats.failed, 1);
+            }
+            document.getElementById('activeTasks').textContent = stats.active;
+            document.getElementById('completedTasks').textContent = stats.completed;
+            document.getElementById('failedTasks').textContent = stats.failed;
+            const avg = stats.times.length ? Math.round(stats.times.reduce((sum, value) => sum + value, 0) / stats.times.length) : 0;
+            document.getElementById('avgTime').textContent = `${avg}ms`;
+        }
+
+        async function pollWorkflow(workflowId, startedAt) {
+            if (workflowPollTimer) clearTimeout(workflowPollTimer);
+            try {
+                const data = await safeJsonFetch(`${API}/api/builder/workflows/${workflowId}`);
+                syncWorkflowUi(data.workflow);
+                updateMetrics(data.workflow, startedAt);
+                if ((data.run?.status || '').match(/completed|failed/)) {
+                    addMessage(`Workflow ${data.run.status}.`, data.run.status === 'completed' ? 'success' : 'error');
+                    return;
+                }
+                workflowPollTimer = setTimeout(() => pollWorkflow(workflowId, startedAt), 1200);
+            } catch (error) {
+                addMessage(`Polling error: ${error.message}`, 'error');
+            }
+        }
+
+        function subscribeToWorkflow(workflowId) {
+            if (eventStream) eventStream.close();
+            eventStream = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=raw`);
+            document.getElementById('subscriberCount').textContent = '1';
+
+            eventStream.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    addMessage(`[${data.type}] ${data.summary || data.message || 'Event occurred'}`, 'ai');
+                } catch (error) {
+                    console.error(error);
+                }
+            };
+
+            eventStream.onerror = () => {
+                document.getElementById('subscriberCount').textContent = '0';
+            };
+        }
+
+        async function submitTask() {
+            const startedAt = Date.now();
+            const name = document.getElementById('workflowName').value.trim() || 'Extendable AI Task Chain';
+            const taskType = document.getElementById('taskType').value;
+            const description = document.getElementById('taskDescription').value.trim();
+            const input = document.getElementById('taskInput').value.trim() || description;
+            const priority = document.getElementById('taskPriority').value;
+
+            if (!description && !input) {
+                addMessage('Provide a description or input before launching.', 'error');
+                return;
+            }
+
+            try {
+                const variables = parseJsonField('initialVariables', {});
+                const references = parseJsonField('contextReferences', []);
+                const docs = parseJsonField('sharedDocs', []);
+                const customSteps = parseJsonField('customSteps', []);
+                const steps = Array.isArray(customSteps) && customSteps.length
+                    ? customSteps
+                    : buildPresetSteps(taskType, selectedExecutors);
+
+                addMessage(`Launching workflow with ${steps.length} configured steps...`, 'system');
+
+                const workflow = await safeJsonFetch(`${API}/api/builder/run`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        name,
+                        input,
+                        senderId: 'ai-task-bot',
+                        variables: {
+                            ...variables,
+                            taskType,
+                            priority,
+                            taskDescription: description,
+                            helpers: selectedExecutors
+                        },
+                        references,
+                        docs,
+                        metadata: {
+                            source: 'ai-task-bot',
+                            taskType,
+                            priority
+                        },
+                        steps
+                    })
+                });
+
+                currentWorkflowId = workflow.workflowId;
+                syncWorkflowUi({
+                    id: workflow.workflowId,
+                    status: workflow.status,
+                    context_json: { steps, timeline: [], output: null, files: [], references, sharedDocs: docs }
+                });
+                subscribeToWorkflow(workflow.workflowId);
+                pollWorkflow(workflow.workflowId, startedAt);
+                addMessage(`Workflow created: ${workflow.workflowId}`, 'success');
+            } catch (error) {
+                addMessage(`Error: ${error.message}`, 'error');
+            }
+        }
+
+        function switchTab(name, button) {
+            document.querySelectorAll('.tab').forEach((node) => node.classList.remove('active'));
+            document.querySelectorAll('[id$="-tab"]').forEach((node) => node.classList.add('hidden'));
+            button.classList.add('active');
+            document.getElementById(`${name}-tab`).classList.remove('hidden');
+        }
+
+        function startStream() {
+            if (!currentWorkflowId) {
+                addMessage('Launch a workflow before opening a live stream.', 'error');
+                return;
+            }
+
+            if (liveStream) liveStream.close();
+            const streamType = document.getElementById('streamType').value;
+            const [prefix, ...rest] = streamType.split('_');
+            const view = rest.join('_');
+            const url = prefix === 'workflow'
                 ? `${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${currentWorkflowId}&view=${view}`
                 : `${API}/api/events/stream?subscriptionType=${streamType}`;
 
-            eventStream = new EventSource(url);
-            eventStream.onmessage = (e) => {
-                try {
-                    const data = JSON.parse(e.data);
-                    const messages = document.getElementById('streamMessages');
-                    const msg = document.createElement('div');
-                    msg.className = 'message ai';
-                    msg.textContent = JSON.stringify(data, null, 2);
-                    messages.appendChild(msg);
-                    messages.scrollTop = messages.scrollHeight;
-                } catch (err) {}
+            liveStream = new EventSource(url);
+            document.getElementById('streamMessages').innerHTML = '';
+            liveStream.onmessage = (event) => {
+                const node = document.createElement('div');
+                node.className = 'message ai';
+                node.textContent = event.data;
+                const list = document.getElementById('streamMessages');
+                list.appendChild(node);
+                list.scrollTop = list.scrollHeight;
             };
         }
 
         function stopStream() {
-            if (eventStream) {
-                eventStream.close();
-                eventStream = null;
+            if (liveStream) {
+                liveStream.close();
+                liveStream = null;
             }
         }
 
-        // Initialize
-        addMessage('🚀 AI Code Task Bot initialized', 'system');
+        addMessage('AI Code Task Bot initialized', 'system');
     </script>
 </body>
 </html>

@@ -383,7 +383,7 @@ export class RuntimeStore {
     });
   }
 
-  async createChainWorkflow({ senderId = 'workflow-builder', name, input, steps }) {
+  async createChainWorkflow({ senderId = 'workflow-builder', name, input, steps, variables = {}, references = [], docs = [], metadata = {} }) {
     return withTransaction(async (client) => {
       const workflowId = uuid();
       const patchId = uuid();
@@ -392,10 +392,13 @@ export class RuntimeStore {
         name,
         input,
         steps,
-        variables: { input },
+        variables: { input, ...variables },
         timeline: [],
         output: null,
-        files: []
+        files: [],
+        references: Array.isArray(references) ? references : [],
+        sharedDocs: Array.isArray(docs) ? docs : [],
+        metadata: metadata && typeof metadata === 'object' ? metadata : {}
       };
       await client.query(`INSERT INTO workflows (id, type, status, account_id, context_json, current_head_id) VALUES ($1, 'workflow_chain', $2, NULL, $3, $4)`,
         [workflowId, WORKFLOW_STATUS.PENDING, JSON.stringify(context), headId]);
