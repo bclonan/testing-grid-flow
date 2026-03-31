@@ -7,6 +7,19 @@ import { getPool, withTransaction } from './db.js';
 const unsafeEvalEnabled = process.env.BUILDER_UNSAFE_EVAL_ENABLED === 'true';
 const dbReadEnabled = process.env.BUILDER_DB_READ_ENABLED === 'true';
 const arbitraryFileAccessEnabled = process.env.BUILDER_ARBITRARY_FILE_IO_ENABLED === 'true';
+const SAFE_FUNCTIONS = {
+  parseInt: (value, radix) => Number.parseInt(value, radix == null ? 10 : radix),
+  parseFloat: (value) => Number.parseFloat(value),
+  Number: (value) => Number(value),
+  String: (value) => String(value),
+  Boolean: (value) => Boolean(value),
+  'Math.round': Math.round,
+  'Math.floor': Math.floor,
+  'Math.ceil': Math.ceil,
+  'Math.abs': Math.abs,
+  'Math.max': Math.max,
+  'Math.min': Math.min
+};
 
 function renderTemplate(template, variables) {
   return String(template || '').replace(/{{\s*([\w.]+)\s*}}/g, (_, key) => {
@@ -91,6 +104,251 @@ function getValueAtPath(value, sourcePath) {
       if (/^\d+$/.test(segment) && Array.isArray(acc)) return acc[Number(segment)];
       return acc[segment];
     }, value);
+}
+
+function tokenizeExpression(source) {
+  const tokens = [];
+  const text = String(source || '');
+  let index = 0;
+
+  while (index < text.length) {
+    const char = text[index];
+
+    if (/\s/.test(char)) {
+      index += 1;
+      continue;
+    }
+
+    const matchedMulti = ['===', '!==', '>=', '<=', '&&', '||', '==', '!='].find((op) => text.startsWith(op, index));
+    if (matchedMulti) {
+      tokens.push({ type: 'operator', value: matchedMulti });
+      index += matchedMulti.length;
+      continue;
+    }
+
+    if (['+', '-', '*', '/', '%', '>', '<', '!', '(', ')', ','].includes(char)) {
+      tokens.push({ type: ['(', ')', ','].includes(char) ? char : 'operator', value: char });
+      index += 1;
+      continue;
+    }
+
+    if (char === '"' || char === "'") {
+      const quote = char;
+      let value = '';
+      index += 1;
+      while (index < text.length && text[index] !== quote) {
+        if (text[index] === '\\' && index + 1 < text.length) {
+          value += text[index + 1];
+          index += 2;
+          continue;
+        }
+        value += text[index];
+        index += 1;
+      }
+      if (text[index] !== quote) throw new Error('Unterminated string literal');
+      index += 1;
+      tokens.push({ type: 'string', value });
+      continue;
+    }
+
+    if (/[0-9]/.test(char) || (char === '.' && /[0-9]/.test(text[index + 1] || ''))) {
+      let end = index + 1;
+      while (end < text.length && /[0-9.]/.test(text[end])) end += 1;
+      tokens.push({ type: 'number', value: text.slice(index, end) });
+      index = end;
+      continue;
+    }
+
+    if (/[A-Za-z_]/.test(char)) {
+      let end = index + 1;
+      while (end < text.length && /[A-Za-z0-9_.]/.test(text[end])) end += 1;
+      tokens.push({ type: 'identifier', value: text.slice(index, end) });
+      index = end;
+      continue;
+    }
+
+    throw new Error(`Unexpected token "${char}"`);
+  }
+
+  return tokens;
+}
+
+function coerceScalar(value) {
+  if (value === 'true') return true;
+  if (value === 'false') return false;
+  if (value === 'null') return null;
+  if (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value))) return Number(value);
+  return value;
+}
+
+function resolveIdentifierValue(identifier, vars) {
+  if (identifier === 'true') return true;
+  if (identifier === 'false') return false;
+  if (identifier === 'null') return null;
+  return coerceScalar(getValueAtPath(vars, identifier));
+}
+
+function resolveSafeFunction(name) {
+  const fn = SAFE_FUNCTIONS[name];
+  if (!fn) throw new Error(`Unsupported function "${name}"`);
+  return fn;
+}
+
+function evaluateSafeExpression(expression, vars = {}) {
+  const tokens = tokenizeExpression(expression);
+  let cursor = 0;
+
+  function peek() {
+    return tokens[cursor] || null;
+  }
+
+  function consume(expectedType, expectedValue = null) {
+    const token = tokens[cursor];
+    if (!token) throw new Error('Unexpected end of expression');
+    if (expectedType && token.type !== expectedType) throw new Error(`Expected ${expectedType} but found ${token.type}`);
+    if (expectedValue != null && token.value !== expectedValue) throw new Error(`Expected "${expectedValue}" but found "${token.value}"`);
+    cursor += 1;
+    return token;
+  }
+
+  function parsePrimary() {
+    const token = peek();
+    if (!token) throw new Error('Unexpected end of expression');
+
+    if (token.type === 'number') {
+      consume('number');
+      return Number(token.value);
+    }
+    if (token.type === 'string') {
+      consume('string');
+      return token.value;
+    }
+    if (token.type === '(') {
+      consume('(');
+      const value = parseOr();
+      consume(')');
+      return value;
+    }
+    if (token.type === 'identifier') {
+      const identifier = consume('identifier').value;
+      if (peek()?.type === '(') {
+        consume('(');
+        const args = [];
+        while (peek() && peek().type !== ')') {
+          args.push(parseOr());
+          if (peek()?.type === ',') consume(',');
+        }
+        consume(')');
+        return resolveSafeFunction(identifier)(...args);
+      }
+      return resolveIdentifierValue(identifier, vars);
+    }
+    throw new Error(`Unexpected token "${token.value}"`);
+  }
+
+  function parseUnary() {
+    const token = peek();
+    if (token?.type === 'operator' && ['!', '-'].includes(token.value)) {
+      consume('operator');
+      const value = parseUnary();
+      return token.value === '!' ? !value : -Number(value || 0);
+    }
+    return parsePrimary();
+  }
+
+  function applyArithmetic(left, operator, right) {
+    if (operator === '+') {
+      const leftNumber = Number(left);
+      const rightNumber = Number(right);
+      if (!Number.isNaN(leftNumber) && !Number.isNaN(rightNumber)) return leftNumber + rightNumber;
+      return `${left == null ? '' : left}${right == null ? '' : right}`;
+    }
+    if (operator === '-') return Number(left || 0) - Number(right || 0);
+    if (operator === '*') return Number(left || 0) * Number(right || 0);
+    if (operator === '/') return Number(left || 0) / Number(right || 0);
+    if (operator === '%') return Number(left || 0) % Number(right || 0);
+    throw new Error(`Unsupported arithmetic operator "${operator}"`);
+  }
+
+  function parseMultiplicative() {
+    let value = parseUnary();
+    while (peek()?.type === 'operator' && ['*', '/', '%'].includes(peek().value)) {
+      const operator = consume('operator').value;
+      value = applyArithmetic(value, operator, parseUnary());
+    }
+    return value;
+  }
+
+  function parseAdditive() {
+    let value = parseMultiplicative();
+    while (peek()?.type === 'operator' && ['+', '-'].includes(peek().value)) {
+      const operator = consume('operator').value;
+      value = applyArithmetic(value, operator, parseMultiplicative());
+    }
+    return value;
+  }
+
+  function parseComparison() {
+    let value = parseAdditive();
+    while (peek()?.type === 'operator' && ['>', '<', '>=', '<='].includes(peek().value)) {
+      const operator = consume('operator').value;
+      const right = parseAdditive();
+      if (operator === '>') value = value > right;
+      if (operator === '<') value = value < right;
+      if (operator === '>=') value = value >= right;
+      if (operator === '<=') value = value <= right;
+    }
+    return value;
+  }
+
+  function parseEquality() {
+    let value = parseComparison();
+    while (peek()?.type === 'operator' && ['===', '==', '!==', '!='].includes(peek().value)) {
+      const operator = consume('operator').value;
+      const right = parseComparison();
+      if (operator === '===') value = value === right;
+      if (operator === '==') value = value == right; // eslint-disable-line eqeqeq
+      if (operator === '!==') value = value !== right;
+      if (operator === '!=') value = value != right; // eslint-disable-line eqeqeq
+    }
+    return value;
+  }
+
+  function parseAnd() {
+    let value = parseEquality();
+    while (peek()?.type === 'operator' && peek().value === '&&') {
+      consume('operator', '&&');
+      const right = parseEquality();
+      value = Boolean(value) && Boolean(right);
+    }
+    return value;
+  }
+
+  function parseOr() {
+    let value = parseAnd();
+    while (peek()?.type === 'operator' && peek().value === '||') {
+      consume('operator', '||');
+      const right = parseAnd();
+      value = Boolean(value) || Boolean(right);
+    }
+    return value;
+  }
+
+  const result = parseOr();
+  if (cursor < tokens.length) throw new Error(`Unexpected trailing token "${tokens[cursor].value}"`);
+  return result;
+}
+
+export function evaluateBuilderExpression(expression, vars = {}) {
+  try {
+    return evaluateSafeExpression(expression, vars);
+  } catch (safeError) {
+    if (!unsafeEvalEnabled) throw safeError;
+    const varNames = Object.keys(vars);
+    const varValues = varNames.map((key) => vars[key]);
+    const func = new Function(...varNames, `"use strict"; return (${expression})`);
+    return func(...varValues);
+  }
 }
 
 async function executeApiCall(step, vars) {
@@ -376,36 +634,22 @@ async function executeBuilderAtomicStep(step, workflowId, context, outputsDir) {
       break;
     }
     case 'transform.math': {
-      if (!unsafeEvalEnabled) {
-        output = { error: 'transform.math is disabled. Set BUILDER_UNSAFE_EVAL_ENABLED=true for trusted environments.' };
-        break;
-      }
       try {
         const expression = renderTemplate(step.expression || '0', vars);
-        const varNames = Object.keys(vars);
-        const varValues = varNames.map((key) => vars[key]);
-        const func = new Function(...varNames, `"use strict"; return (${expression})`);
-        output = func(...varValues);
+        output = evaluateBuilderExpression(expression, vars);
       } catch (err) {
-        output = { error: `Math error: ${err.message}` };
+        output = { error: `Math error: ${err.message}${unsafeEvalEnabled ? '' : ' Use the safe expression subset or enable BUILDER_UNSAFE_EVAL_ENABLED=true for trusted environments.'}` };
       }
       break;
     }
     case 'transform.conditional': {
-      if (!unsafeEvalEnabled) {
-        output = { error: 'transform.conditional is disabled. Set BUILDER_UNSAFE_EVAL_ENABLED=true for trusted environments.' };
-        break;
-      }
       try {
         const condition = renderTemplate(step.condition || 'true', vars);
-        const varNames = Object.keys(vars);
-        const varValues = varNames.map((key) => vars[key]);
-        const func = new Function(...varNames, `"use strict"; return (${condition})`);
-        output = func(...varValues)
+        output = evaluateBuilderExpression(condition, vars)
           ? renderTemplate(step.ifTrue || '', vars)
           : renderTemplate(step.ifFalse || '', vars);
       } catch (err) {
-        output = { error: `Conditional error: ${err.message}` };
+        output = { error: `Conditional error: ${err.message}${unsafeEvalEnabled ? '' : ' Use the safe expression subset or enable BUILDER_UNSAFE_EVAL_ENABLED=true for trusted environments.'}` };
       }
       break;
     }

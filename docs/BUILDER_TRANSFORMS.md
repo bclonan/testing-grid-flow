@@ -33,7 +33,7 @@ Query any table and make results available to subsequent steps.
 
 ### 2. **transform.math** - Expressions with Variables
 
-Evaluate mathematical expressions with full access to context variables.
+Evaluate deterministic math expressions with access to context variables.
 
 **Configuration:**
 ```javascript
@@ -44,10 +44,14 @@ Evaluate mathematical expressions with full access to context variables.
 }
 ```
 
-**Context Variables Available:**
-- All variables from previous steps are parameters in the expression
-- Access nested properties: `accountData.balance_cents`
-- Use built-in Math functions: `Math.round()`, `Math.max()`, etc.
+**Safe Expression Support:**
+- nested variable paths such as `accountData.balance_cents`
+- arithmetic operators: `+`, `-`, `*`, `/`, `%`
+- grouping with parentheses
+- safe helpers: `parseInt`, `parseFloat`, `Number`, `String`, `Boolean`
+- selected Math helpers: `Math.round`, `Math.floor`, `Math.ceil`, `Math.abs`, `Math.max`, `Math.min`
+
+If you need broader JavaScript expression support, that still requires `BUILDER_UNSAFE_EVAL_ENABLED=true` in a trusted environment.
 
 **Example Chain:**
 ```javascript
@@ -62,7 +66,7 @@ Evaluate mathematical expressions with full access to context variables.
 
 ### 3. **transform.conditional** - Branching Logic
 
-Evaluate conditions and choose between true/false paths.
+Evaluate deterministic conditions and choose between true/false paths.
 
 **Configuration:**
 ```javascript
@@ -76,10 +80,11 @@ Evaluate conditions and choose between true/false paths.
 ```
 
 **Features:**
-- Full JavaScript expression support
-- Access all context variables
-- Return different strings or templates based on condition
-- Chain multiple conditionals for complex logic
+- comparison operators: `>`, `<`, `>=`, `<=`, `===`, `!==`, `==`, `!=`
+- logical operators: `&&`, `||`, `!`
+- nested variable access
+- safe helper calls such as `parseInt(total)`
+- true/false templated outputs
 
 **Example:**
 ```javascript

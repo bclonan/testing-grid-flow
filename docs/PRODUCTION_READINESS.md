@@ -45,6 +45,11 @@ For local trusted use, the Docker stack enables them in:
 
 For production, leave them disabled unless the environment is trusted and you have added stronger controls.
 
+Note:
+
+- `transform.math` and `transform.conditional` now support a safer deterministic expression subset by default
+- the remaining risk is the unsafe fallback path, which should stay disabled outside trusted environments
+
 ### 3. No external secret management
 
 The stack does not yet integrate with a secrets manager or production-grade configuration controls.
