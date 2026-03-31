@@ -57,6 +57,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 - Observer snapshot support at `GET /api/workflows/:id/observer` for inspecting workflow state, intents, claims, events, context, shared docs, references, and session records.
 - A docs-site observer studio at `http://localhost:3003/observer-backend.html`.
 - A block-based workflow builder at `http://localhost:3004`.
+- A machine-runner surface at `http://localhost:3003/machine-runner.html`.
 
 ## Tests
 
@@ -97,4 +98,4 @@ npm run test:verify
 7. [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md)
 8. [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
 
-Last updated: March 30, 2026
+Last updated: March 31, 2026

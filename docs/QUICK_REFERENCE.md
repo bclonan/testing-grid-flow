@@ -382,7 +382,7 @@ Escape            Close modal
 ### Production Ready
 1. Add authentication (OAuth 2.0)
 2. Replace with real AI (OpenAI/Gemini/Claude)
-3. Enable database persistence
+3. Harden unsafe builder policies before exposing them outside trusted environments
 4. Set up monitoring + alerting
 5. Configure load balancing
 

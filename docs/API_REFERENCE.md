@@ -1,735 +1,560 @@
 # API Reference
 
-Complete endpoint documentation for Runtime Grid system.
+Current API surface for the local Runtime Grid stack.
 
-## Base URL
+Base URL:
 
-```
+```text
 http://localhost:3000
 ```
 
-## Authentication
+Authentication:
 
-Currently no authentication required. In production, use:
-- Bearer tokens in `Authorization` header
-- API keys in `X-API-Key` header
+- The local stack is open by default.
+- Production should add authentication and role-based authorization before exposing write routes.
 
----
+## Service Root
 
-## Workflows
+### `GET /`
 
-Core workflow operations for managing transaction and builder workflows.
+Returns the service index and core URLs.
 
-### List Workflows
+Example response:
 
-**GET** `/api/workflows`
-
-Query all workflows with optional filters.
-
-**Query Parameters:**
-- `type` - Filter by workflow type (e.g., `transaction_approval`, `workflow_chain`)
-- `status` - Filter by status (pending, processing, completed, failed)
-- `accountId` - Filter by account (for transaction workflows)
-- `limit` - Maximum results (default: 100)
-- `offset` - Pagination offset (default: 0)
-
-**Response:**
 ```json
 {
-  "workflows": [
-    {
-      "id": "UUID",
-      "type": "transaction_approval",
-      "status": "completed",
-      "account_id": "UUID",
-      "context_json": {...},
-      "created_at": "2026-03-29T00:00:00Z",
-      "updated_at": "2026-03-29T00:01:00Z"
-    }
-  ],
-  "total": 42,
-  "limit": 100,
-  "offset": 0
-}
-```
-
-### Get Workflow
-
-**GET** `/api/workflows/:workflowId`
-
-Retrieve a specific workflow with full context.
-
-**Response:**
-```json
-{
-  "id": "abc123",
-  "type": "transaction_approval",
-  "status": "completed",
-  "context_json": {
-    "merchant": "Acme Corp",
-    "amountCents": 5000,
-    "approval": { "status": "approved" }
-  },
-  "artifacts": [
-    { "type": "workflow.summary", "version": 1, "payload_json": {...} }
-  ],
-  "events": [
-    { "id": 1, "type": "head.updated", "payload_json": {...} }
+  "service": "runtime-grid-api",
+  "ok": true,
+  "docsUrl": "http://localhost:3003",
+  "builderUrl": "http://localhost:3004",
+  "customerUrl": "http://localhost:3001",
+  "bankOpsUrl": "http://localhost:3002",
+  "healthUrl": "/health",
+  "summary": "Intent-driven workflow runtime with deterministic intent surfaces, scoped workflow views, background orchestration, and block-based builder support.",
+  "keyEndpoints": [
+    "/api/workflows",
+    "/api/workflows/:id/affordances",
+    "/api/builder/templates",
+    "/api/builder/block-catalog",
+    "/api/machines/templates",
+    "/api/machines/runs",
+    "/api/channel-demo/bootstrap",
+    "/api/events/stream"
   ]
 }
 ```
 
----
+### `GET /health`
 
-## Transactions
+Checks API and database connectivity.
 
-Create and manage transaction approval workflows.
+## Accounts
 
-### Create Transaction
+### `GET /api/accounts`
 
-**POST** `/api/transactions`
+Returns seeded account rows used by the transaction approval example and benchmark flows.
 
-Create a new transaction workflow for approval.
+## Workflows
 
-**Request Body:**
-```json
-{
-  "accountId": "UUID",
-  "amount": 50.00,
-  "merchant": "Coffee Shop",
-  "scenario": "normal"
-}
-```
+### `GET /api/workflows`
 
-**Response:** 
+Returns the current workflow rows ordered by `updated_at DESC`.
+
+### `GET /api/workflows/:id`
+
+Returns the workflow row plus:
+
+- `artifacts`
+- `notes`
+- `history`
+- `schedules`
+
+### `GET /api/workflows/:id/observer`
+
+Returns an observer/debug snapshot with:
+
+- `workflow`
+- `intents`
+- `claims`
+- `events`
+- `context`
+- `sessionRecords`
+- `sharedDocs`
+- `references`
+
+Use this for storage/debugging views, not as the main frontend integration contract.
+
+## Deterministic Intent Surfaces
+
+These endpoints are the preferred frontend and launch integration surface when a workflow type has a registered deterministic intent-surface provider.
+
+### `GET /api/workflows/:id/projection`
+
+Query parameters:
+
+- `observerId`
+- `observerRole`
+- `participantId`
+- `connectionId`
+- `view`
+
+Returns the backend-derived observer-relative projection only.
+
+### `GET /api/workflows/:id/intent-surface`
+
+Query parameters:
+
+- `observerId`
+- `observerRole`
+- `participantId`
+- `connectionId`
+- `view`
+
+Returns the backend-derived next-valid intent surface only.
+
+### `GET /api/workflows/:id/affordances`
+
+Query parameters:
+
+- `observerId`
+- `observerRole`
+- `participantId`
+- `connectionId`
+- `view`
+- `includeHistory=true|false`
+
+Returns the combined affordance payload:
+
 ```json
 {
   "workflowId": "UUID",
+  "workflowType": "transaction_approval",
+  "resourceKind": "workflow",
+  "feature": "Deterministic Intent Surface Plugin System",
+  "observer": {
+    "observerId": "ops-ui",
+    "role": "ops"
+  },
+  "projectionVersion": "HEAD_UUID",
+  "stateHash": "hash",
+  "generatedAt": "2026-03-31T00:00:00.000Z",
+  "projection": { "screen": { "id": "launch-ops-review" } },
+  "intentSurface": {
+    "surfaceHash": "hash",
+    "intents": [
+      {
+        "intentKey": "review.override_approve",
+        "label": "Approve Workflow",
+        "category": "decision",
+        "disabled": false,
+        "execution": {
+          "method": "POST",
+          "href": "/api/workflows/UUID/intents/review.override_approve",
+          "handler": "review.override_approve"
+        }
+      }
+    ]
+  }
+}
+```
+
+### `POST /api/workflows/:id/intents/:intentKey`
+
+Queues a visible, allowed intent through the canonical runtime path.
+
+Request body:
+
+```json
+{
+  "observerId": "ops-ui",
+  "observerRole": "ops",
+  "participantId": null,
+  "connectionId": null,
+  "view": null,
+  "senderId": "ops-ui",
+  "idempotencyKey": "optional-stable-key",
+  "inputs": {
+    "reason": "Approved from the ops surface"
+  }
+}
+```
+
+Response:
+
+```json
+{
+  "intentId": "UUID"
+}
+```
+
+## Transactions
+
+### `POST /api/transactions`
+
+Creates a `transaction_approval` workflow and queues `transaction.submit`.
+
+Request body:
+
+```json
+{
   "accountId": "UUID",
+  "amount": 50,
+  "merchant": "Coffee Shop",
+  "scenario": "normal",
+  "senderId": "customer-web"
+}
+```
+
+### `POST /api/workflows/:id/notes`
+
+Queues `review.add_note`.
+
+### `POST /api/workflows/:id/manual-approve`
+
+Queues `review.override_approve`.
+
+### `POST /api/workflows/:id/manual-reject`
+
+Queues `review.override_reject`.
+
+## Builder
+
+### `GET /api/builder/templates`
+
+Returns the seeded workflow template library.
+
+### `GET /api/builder/block-catalog`
+
+Returns the block catalog used by the builder UI.
+
+### `POST /api/builder/run`
+
+Creates a `workflow_chain` workflow and queues `chain.run`.
+
+Request body:
+
+```json
+{
+  "name": "Nightly sync",
+  "input": "Fetch health and shape a dashboard payload",
+  "steps": [
+    {
+      "type": "api.call",
+      "url": "http://api:3000/health",
+      "responseType": "json",
+      "outputKey": "health"
+    },
+    {
+      "type": "output.shape",
+      "shape": {
+        "headline": "Runtime health",
+        "ok": "{{health.body.ok}}"
+      },
+      "setAsOutput": true,
+      "outputKey": "feed"
+    }
+  ],
+  "variables": {
+    "requestedBy": "builder"
+  },
+  "references": [],
+  "docs": [],
+  "metadata": {
+    "source": "workflow-builder-web"
+  }
+}
+```
+
+Response:
+
+```json
+{
+  "workflowId": "UUID",
+  "headId": "UUID",
   "status": "pending"
 }
 ```
 
-**Status Codes:**
-- 201 Created
-- 400 Bad Request (missing fields)
-- 500 Internal Server Error
+### `GET /api/builder/workflows/:id`
 
-### List Transactions
+Returns the workflow row plus a lightweight run status:
 
-**GET** `/api/transactions`
-
-**Query Parameters:**
-- `accountId` - Filter by account
-- `status` - pending, processing, completed, failed
-- `limit` - Max results
-- `offset` - Pagination
-
----
-
-## Builder Chains
-
-Advanced workflow chains with transformations and context carrying.
-
-### Get Available Templates
-
-**GET** `/api/builder/templates`
-
-List all pre-built workflow templates.
-
-**Response:**
 ```json
 {
-  "templates": [
-    {
-      "id": "db-read-with-context",
-      "name": "Database Read with Conditional Logic",
-      "description": "Query database and route based on results",
-      "steps": [
-        { "type": "db.read", "query": "...", "outputKey": "..." },
-        { "type": "transform.conditional", "condition": "...", ... }
-      ]
-    }
-  ]
+  "workflow": { "id": "UUID", "status": "completed", "context_json": {} },
+  "run": { "status": "completed" }
 }
 ```
 
-### Run Builder Workflow
+### `GET /api/builder/files/:workflowId/:fileName`
 
-**POST** `/api/builder/run`
+Returns a generated builder output file.
 
-Create and execute a workflow chain.
+## Machine Runner Surface
 
-**Request Body:**
+This is the machine-facing alias over the same workflow runtime.
+
+### `GET /api/machines/templates`
+
+Returns builder templates in a machine-friendly, lighter shape.
+
+### `POST /api/machines/runs`
+
+Creates or reopens an idempotent machine run.
+
+Request body:
+
 ```json
 {
-  "name": "my-chain",
-  "input": "value",
-  "steps": [
-    {
-      "type": "db.read",
-      "query": "SELECT COUNT(*) as total FROM accounts",
-      "outputKey": "stats"
-    },
-    {
-      "type": "transform.conditional",
-      "condition": "stats.total > 10",
-      "ifTrue": "Many accounts",
-      "ifFalse": "Few accounts",
-      "outputKey": "analysis"
-    }
-  ]
-}
-```
-
-**Response:**
-```json
-{
-  "workflowId": "UUID",
-  "status": "processing"
-}
-```
-
-**Status Codes:**
-- 202 Accepted (async processing)
-- 400 Bad Request (invalid steps)
-- 500 Internal Server Error
-
-### Get Builder Workflow Status
-
-**GET** `/api/builder/workflows/:workflowId`
-
-Check execution status and results.
-
-**Response:**
-```json
-{
-  "workflow": {
-    "id": "UUID",
-    "status": "completed",
-    "context_json": {
-      "stats": { "total": 42 },
-      "analysis": "Many accounts"
-    }
-  }
-}
-```
-
-### Get Builder Output File
-
-**GET** `/api/builder/files/:workflowId/:fileName`
-
-Download generated file from builder workflow.
-
-**Response:** Binary file content
-
-**Status Codes:**
-- 200 OK
-- 404 Not Found
-
----
-
-## AI Scenarios
-
-Store and retrieve AI assistant scenarios with instructions and expertise.
-
-### Store Scenario
-
-**POST** `/api/scenarios/store`
-
-Create or update an AI scenario by unique key.
-
-**Request Body:**
-```json
-{
-  "scenarioKey": "code-reviewer-assistant",
-  "type": "ai_assistant",
-  "context": {
-    "expertise": ["JavaScript", "Node.js", "TypeScript"],
-    "role": "Code Review AI",
-    "focus": "Security and performance"
+  "machineId": "nightly-sync-machine",
+  "scopeKey": "ops/nightly",
+  "templateId": "api-file-session-broadcast",
+  "name": "Nightly API to session feed",
+  "input": "health check",
+  "variables": {
+    "apiUrl": "http://api:3000/health"
   },
-  "instructions": "Review code for security vulnerabilities, performance issues, and best practices"
+  "idempotencyKey": "machine-demo:nightly-sync:001"
 }
 ```
 
-**Response:**
+If the key is new:
+
 ```json
 {
   "workflowId": "UUID",
-  "scenarioKey": "code-reviewer-assistant",
-  "status": "completed"
+  "headId": "UUID",
+  "status": "pending",
+  "reused": false,
+  "machineRunKey": "machine-demo:nightly-sync:001"
 }
 ```
 
-**Status Codes:**
-- 201 Created
-- 400 Bad Request (missing fields)
-- 500 Internal Server Error
+If the key already exists:
 
-### Get Scenario by Key
-
-**GET** `/api/scenarios/:scenarioKey`
-
-Retrieve scenario with full context and instructions.
-
-**Response:**
-```json
-{
-  "id": "UUID",
-  "type": "ai_assistant",
-  "context_json": {
-    "scenarioKey": "code-reviewer-assistant",
-    "type": "ai_assistant",
-    "context": {
-      "expertise": ["JavaScript", "Node.js"],
-      "role": "Code Review AI"
-    },
-    "instructions": "...",
-    "learnings": [],
-    "createdAt": "2026-03-29T00:00:00Z"
-  }
-}
-```
-
-**Status Codes:**
-- 200 OK
-- 404 Not Found
-
-### List Scenarios
-
-**GET** `/api/scenarios`
-
-List all stored scenarios.
-
-**Query Parameters:**
-- `type` - Filter by type (ai_assistant, etc.)
-- `limit` - Max results
-- `offset` - Pagination
-
----
-
-## Code Analysis
-
-Analyze code files and full codebases.
-
-### Create Code Analysis
-
-**POST** `/api/code-analysis/create`
-
-Analyze a single code file.
-
-**Request Body:**
-```json
-{
-  "codeId": "optional-id",
-  "filePath": "src/handler.js",
-  "code": "const handler = (req, res) => { ... }",
-  "senderId": "optional-sender"
-}
-```
-
-**Response:**
 ```json
 {
   "workflowId": "UUID",
-  "codeId": "UUID",
-  "status": "processing"
+  "headId": "UUID",
+  "status": "completed",
+  "reused": true,
+  "machineRunKey": "machine-demo:nightly-sync:001"
 }
 ```
 
----
+### `GET /api/machines/runs/:id`
 
-## Codebase Analysis
+Returns the durable machine-run summary:
 
-Analyze complete project directories with ID-to-ID linking.
+- machine metadata
+- timeline
+- output
+- files
+- session records
+- references
+- artifacts/history
 
-### Analyze Codebase
+### `GET /api/machines/runs/:id/observe`
 
-**POST** `/api/codebase/analyze`
+Returns a machine observer payload with:
 
-Analyze entire codebase/directory with multiple files.
+- `resourceKind: "machine_run"`
+- `observer`
+- `projection`
+- `intentSurface`
 
-**Request Body:**
-```json
-{
-  "projectId": "express-api-demo",
-  "projectName": "Express API Demo",
-  "metadata": {
-    "framework": "Express.js",
-    "language": "JavaScript",
-    "version": "1.0"
-  },
-  "files": [
-    {
-      "path": "src/index.js",
-      "content": "const express = require('express'); ..."
-    },
-    {
-      "path": "src/routes.js",
-      "content": "function setupRoutes(app) { ... }"
-    }
-  ]
-}
-```
+### `GET /api/machines/runs/:id/affordances`
 
-**Response:**
-```json
-{
-  "workflowId": "UUID",
-  "projectId": "express-api-demo",
-  "fileCount": 2
-}
-```
+Returns the same combined affordance pattern as workflow intent surfaces when supported, with a machine-friendly fallback payload otherwise.
 
-**Status Codes:**
-- 201 Created
-- 400 Bad Request (missing fields or empty files)
-- 500 Internal Server Error
+### `POST /api/machines/runs/:id/intents/:intentKey`
 
-### Query Codebase by ProjectId
+Queues a machine-visible intent through the canonical runtime transition path.
 
-**GET** `/api/codebase/:projectId`
+## Session Kernel
 
-Retrieve full codebase analysis including all files.
+Session kernel routes are mounted under `/api/session-kernel`.
 
-**Response:**
-```json
-{
-  "context_json": {
-    "projectId": "express-api-demo",
-    "projectName": "Express API Demo",
-    "fileCount": 3,
-    "totalSize": 405,
-    "files": [
-      {
-        "fileId": "file-0",
-        "path": "src/index.js",
-        "language": "JavaScript",
-        "size": 101,
-        "linesOfCode": 4,
-        "complexity": 2,
-        "functions": [{ "name": "express" }, { "name": "app" }],
-        "imports": ["express"]
-      }
-    ],
-    "summary": {
-      "totalFunctions": 6,
-      "averageComplexity": 3.67,
-      "languages": ["JavaScript"]
-    }
-  }
-}
-```
+### `POST /api/session-kernel/sessions`
 
-**Status Codes:**
-- 200 OK
-- 404 Not Found
+Creates a shared session-kernel workflow.
 
-### Query Codebase File (ID-to-ID Pattern)
+### `GET /api/session-kernel/sessions/:id`
 
-**GET** `/api/codebase/:projectId/:fileId`
+Returns the session record.
 
-Retrieve specific file analysis within codebase.
+### `GET /api/session-kernel/sessions/:id/participants`
 
-**Response:**
-```json
-{
-  "projectId": "express-api-demo",
-  "fileId": "file-0",
-  "path": "src/index.js",
-  "language": "JavaScript",
-  "size": 101,
-  "linesOfCode": 4,
-  "complexity": 2,
-  "functions": [
-    { "name": "express" },
-    { "name": "app" }
-  ],
-  "imports": ["express"],
-  "isText": true
-}
-```
+Returns durable session participants.
 
-**Status Codes:**
-- 200 OK
-- 404 Not Found
+### `POST /api/session-kernel/sessions/:id/participants`
 
----
+Registers a participant.
 
-## GitHub Repository
+### `POST /api/session-kernel/sessions/:id/subscriptions`
 
-Ingest and store GitHub repository metadata.
+Creates or updates a durable subscription row for:
 
-### Ingest GitHub Repo
+- `participantId`
+- `observerId`
+- `connectionId`
+- `view`
+- `transport`
 
-**POST** `/api/github-repo/ingest`
+### `GET /api/session-kernel/sessions/:id/observe`
 
-Store GitHub repository information.
+Returns:
 
-**Request Body:**
-```json
-{
-  "repoId": "runtime-grid-core",
-  "owner": "gridtwo",
-  "repo": "runtime-grid-core",
-  "url": "https://github.com/gridtwo/runtime-grid-core",
-  "topics": ["workflow", "runtime", "event-sourcing"],
-  "description": "Core runtime engine with intent-based orchestration"
-}
-```
+- observer-relative projection
+- observer-relative intent surface
+- recent history
 
-**Response:**
-```json
-{
-  "workflowId": "UUID",
-  "repoId": "runtime-grid-core",
-  "owner": "gridtwo"
-}
-```
+Supports participant, observer, and connection recovery on the same `:id`.
 
----
+### `GET /api/session-kernel/sessions/:id/projection`
 
-## Grid Encoding
+Returns just the projection.
 
-Text compression and encoding using grid-native dictionary.
+### `GET /api/session-kernel/sessions/:id/intent-surface`
 
-### Encode Text
+Returns just the intent surface.
 
-**POST** `/api/grid/encode`
+### `GET /api/session-kernel/sessions/:id/history`
 
-Encode text to tokens and compressed format.
+Returns replay-oriented history.
 
-**Request Body:**
-```json
-{
-  "text": "hello workflow"
-}
-```
+### `POST /api/session-kernel/sessions/:id/intents/:intentKey`
 
-**Response:**
-```json
-{
-  "text": "hello workflow",
-  "tokens": [72, 101, 108, 108, 111, 32, 87, 111, 114, ...],
-  "compressed": [1, 5, 72, 1, 6, 101, ...],
-  "compressionRatio": 0.65
-}
-```
+Queues a session-kernel intent.
 
-### Decode Text
+### `POST /api/session-kernel/sessions/:id/checkpoints`
 
-**POST** `/api/grid/decode`
-
-Decode compressed tokens back to text.
-
-**Request Body:**
-```json
-{
-  "compressed": [1, 5, 72, 1, 6, 101, ...]
-}
-```
-
-**Response:**
-```json
-{
-  "text": "hello workflow"
-}
-```
-
----
+Creates a checkpoint snapshot.
 
 ## Benchmarks
 
-Performance testing and transaction throughput measurement.
+Benchmarks are now persisted as workflow-backed `benchmark_run` records and executed through the worker.
 
-### Create Benchmark
+### `POST /api/benchmarks/transaction`
 
-**POST** `/api/benchmarks/transaction`
+Creates a benchmark workflow and queues `benchmark.transaction_run`.
 
-Launch a transaction benchmark run.
+Request body:
 
-**Request Body:**
 ```json
 {
-  "count": 100,
-  "scenarios": ["normal", "high_risk"],
-  "timeoutMs": 60000,
-  "pollMs": 250
+  "count": 10,
+  "scenarios": ["normal", "low_credit"],
+  "timeoutMs": 30000,
+  "pollMs": 500
 }
 ```
 
-**Response:**
+Response:
+
 ```json
 {
   "benchmarkId": "UUID",
+  "workflowId": "UUID",
   "status": "running"
 }
 ```
 
-**Status Codes:**
-- 202 Accepted (async processing)
-- 400 Bad Request
+### `GET /api/benchmarks/:id`
 
-### Get Benchmark Results
+Returns the durable benchmark summary:
 
-**GET** `/api/benchmarks/:benchmarkId`
-
-Check benchmark status and results.
-
-**Response:**
 ```json
 {
   "benchmarkId": "UUID",
+  "workflowId": "UUID",
+  "workflowType": "benchmark_run",
   "status": "completed",
-  "startedAt": "2026-03-29T00:00:00Z",
-  "completedAt": "2026-03-29T00:00:05Z",
-  "results": {
-    "totalTransactions": 100,
-    "completedCount": 95,
-    "failedCount": 5,
-    "averageTimeMs": 52,
-    "minTimeMs": 10,
-    "maxTimeMs": 150,
-    "throughputPerSecond": 20
-  }
+  "startedAt": "2026-03-31T00:00:00.000Z",
+  "completedAt": "2026-03-31T00:00:04.000Z",
+  "benchmarkType": "transaction-benchmark",
+  "options": { "count": 1 },
+  "result": {
+    "count": 1,
+    "durationMs": 1400,
+    "statusCounts": { "approved": 1 },
+    "timedOut": false
+  },
+  "error": null
 }
 ```
 
----
+## Channel Demo
 
-## Events & Streaming
+### `POST /api/channel-demo/bootstrap`
 
-Real-time event streaming with multiple subscription modes.
+Creates the shared scoped channel demo workflow.
 
-### Subscribe to Events (SSE)
+### `POST /api/channel-demo/:workflowId/publish`
 
-**GET** `/api/events/stream`
+Publishes one message and updates raw/customer/ops/audit projections.
 
-Server-sent events stream for real-time updates.
+### `GET /api/channel-demo/:workflowId`
 
-**Query Parameters:**
+Returns channel state:
 
-**Subscription Types:**
+- `workflowId`
+- `channelName`
+- `projections`
+- `messages`
 
-| Type | Params | Purpose |
-|------|--------|---------|
-| `firehose` | - | All events |
-| `workflow` | `workflowId` | Specific workflow |
-| `event_type` | `types=type1,type2` | Specific event types |
-| `schedules` | - | Schedule events only |
-| `artifacts` | - | Artifact/head updates |
-| `benchmarks` | - | Benchmark events |
-| `workflow_view` | `workflowId`, `view=raw/customer/ops/audit` | Scoped projection |
+## Grid Encode / Decode
 
-**Example Usage:**
-```bash
-# All events
-curl http://localhost:3000/api/events/stream?subscriptionType=firehose
+### `GET /api/grid`
 
-# Specific workflow
-curl http://localhost:3000/api/events/stream?subscriptionType=workflow&workflowId=abc123
+Returns the current grid dictionary and regions.
 
-# Specific event types
-curl http://localhost:3000/api/events/stream?subscriptionType=event_type&types=head.updated,note.added
+### `POST /api/grid/encode`
 
-# Workflow with scoped view
-curl http://localhost:3000/api/events/stream?subscriptionType=workflow_view&workflowId=abc123&view=customer
-```
+Encodes free text into grid tokens and compressed output.
 
-**Response (Streaming):**
-```
-data: {"id":1,"workflow_id":"abc123","type":"head.updated","payload_json":{...}}
-data: {"id":2,"workflow_id":"abc123","type":"note.added","payload_json":{...}}
-...
-```
+### `POST /api/grid/decode`
 
----
+Decodes compressed or raw tokens back to text.
 
-## Health & System
+## Scenarios, Code Analysis, Codebase, GitHub Repo Storage
 
-### Health Check
+### `POST /api/scenarios/store`
+### `GET /api/scenarios/:scenarioKey`
+### `POST /api/code-analysis/create`
+### `POST /api/github-repo/ingest`
+### `POST /api/codebase/analyze`
+### `GET /api/codebase/:projectId`
+### `GET /api/codebase/:projectId/:fileId`
 
-**GET** `/health`
+These routes persist structured records into the same workflow/artifact system and are mainly used by the docs demos and example flows.
 
-System health status.
+## Event Streaming
 
-**Response:**
-```json
-{
-  "ok": true,
-  "timestamp": "2026-03-29T00:00:00Z",
-  "uptime": 3600
-}
-```
+### `GET /api/events/stream`
 
-### Get Accounts
+SSE stream endpoint.
 
-**GET** `/api/accounts`
+Query parameters:
 
-List all demo accounts.
+- `subscriptionType`
+- `workflowId`
+- `view`
+- `types`
+- `lastId`
 
-**Response:**
-```json
-[
-  {
-    "id": "UUID",
-    "name": "Alice",
-    "email": "alice@example.com",
-    "balance_cents": 100000
-  }
-]
-```
+Common subscription types:
 
----
+- `firehose`
+- `workflow`
+- `workflow_view`
+- `session_view`
+- `artifacts`
+- `schedules`
+- `benchmarks`
 
-## Error Responses
+## Notes
 
-All endpoints return consistent error responses:
-
-### 400 Bad Request
-```json
-{
-  "error": "Missing required field: accountId"
-}
-```
-
-### 404 Not Found
-```json
-{
-  "error": "Workflow not found"
-}
-```
-
-### 500 Internal Server Error
-```json
-{
-  "error": "Database connection failed"
-}
-```
-
----
-
-## Rate Limiting
-
-Currently no rate limiting. In production:
-- Implement token bucket algorithm
-- Warn at 80%, block at 100%
-- Return `429 Too Many Requests`
-
----
-
-## Pagination
-
-Endpoints supporting pagination:
-- Include `limit` (default: 100, max: 1000)
-- Include `offset` (default: 0)
-- Response includes `total` count
-
----
-
-## Sorting
-
-Endpoints supporting sorting:
-- Use `sortBy` parameter (e.g., `created_at`, `updated_at`)
-- Use `sortOrder` parameter (`asc` or `desc`, default: `desc`)
+- UUID routes validate format and return `400` for malformed IDs.
+- Write routes generally return `202` when they queue background work.
+- The worker is required for intent, schedule, builder, session-kernel, and benchmark progression.

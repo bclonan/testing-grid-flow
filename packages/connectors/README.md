@@ -1,22 +1,23 @@
 # `@runtime-grid/connectors`
 
-Small frontend and integration connector package for Runtime Grid.
+Frontend and service connector package for Runtime Grid.
 
-Runtime Grid works best with this split:
+Use this package when you want a thin client over the runtime without hand-building routes for:
+
+- workflows
+- machine runs
+- builder chains
+- scoped refs
+- relative `/:id/:id` resource paths
+- scoped event streaming
+
+The intended split is:
 
 ```text
-Frontend -> create intent or workflow request
-Frontend -> observe workflow and scoped session state
-Background orchestrator -> observe, execute, orchestrate follow-up intents, and write durable outputs
+client -> submit workflow request or intent
+client -> observe projection or scoped state
+worker/orchestrator -> execute and write durable outputs
 ```
-
-It provides:
-
-- a session-scoped store for workflow IDs, parent/child IDs, refs, hashes, and current view
-- path helpers for relative routes like `/:projectId/:fileId`
-- a thin HTTP client for Runtime Grid endpoints
-- SSE subscription helpers for scoped workflow views
-- a small plugin surface for intercepting requests, responses, store changes, and events
 
 ## Install
 
@@ -28,9 +29,7 @@ import {
 } from '@runtime-grid/connectors';
 ```
 
-Use this directly in bundled frontends and shared app packages. For plain static HTML pages, expose it through a browser module or use it from a server-rendered/frontend build step.
-
-## Quick Example
+## Quick Start
 
 ```js
 const store = createScopedSessionStore({
@@ -38,18 +37,32 @@ const store = createScopedSessionStore({
   view: 'ops'
 });
 
-const connector = createRuntimeGridConnector({
+const client = createRuntimeGridConnector({
   baseUrl: 'http://localhost:3000',
   store
 });
 
-const workflow = await connector.getWorkflow(store.getId('workflowId'));
-const file = await connector.relative('/api/codebase/:projectId/:fileId').get();
-const stream = connector.streamEvents({
-  subscriptionType: 'workflow_view',
-  onMessage(event) {
-    console.log(event);
-  }
+const workflow = await client.getWorkflow(store.getId('workflowId'));
+const file = await client.relative('/api/codebase/:projectId/:fileId').get();
+```
+
+## Machine Run Example
+
+```js
+const client = createRuntimeGridConnector({ baseUrl: 'http://localhost:3000' });
+
+const started = await client.startMachineRun({
+  machineId: 'nightly-sync-machine',
+  scopeKey: 'ops/nightly',
+  templateId: 'api-file-session-broadcast',
+  name: 'Nightly health sync',
+  input: 'health check',
+  idempotencyKey: 'machine-demo:nightly-sync:001'
+});
+
+const observe = await client.observeMachineRun(started.workflowId, {
+  observerId: 'ops-panel',
+  observerRole: 'machine'
 });
 ```
 
@@ -57,28 +70,38 @@ const stream = connector.streamEvents({
 
 ### `createScopedSessionStore(initialState)`
 
-Keeps the current frontend session scope in one place:
+Tracks current scoped client state:
 
+- `sessionId`
+- `scopeKey`
+- `subscriptionType`
+- `view`
+- `lastEventId`
 - `ids`
 - `refs`
 - `hashes`
-- `view`
-- `subscriptionType`
-- `lastEventId`
 - `metadata`
 
 ### `createRuntimeGridConnector(options)`
 
-Creates a client with:
+Creates a thin runtime client with:
 
 - `get`, `post`, `put`, `patch`
-- `getWorkflow`
-- `runBuilderWorkflow`
-- `getBuilderWorkflow`
-- `publishChannelMessage`
-- `getCodebaseFile`
+- `listWorkflows()`
+- `getWorkflow(workflowId)`
+- `listMachineTemplates()`
+- `startMachineRun(payload)`
+- `getMachineRun(workflowId)`
+- `observeMachineRun(workflowId, query)`
+- `getMachineAffordances(workflowId, query)`
+- `executeMachineIntent(workflowId, intentKey, body)`
+- `runBuilderWorkflow(payload)`
+- `getBuilderWorkflow(workflowId)`
+- `publishChannelMessage(workflowId, body)`
+- `getCodebaseFile(projectId, fileId)`
+- `createScopedRef(name, payload)`
 - `relative(template)`
-- `streamEvents`
+- `streamEvents(options)`
 
 ### `createRuntimeGridPlugin(definition)`
 
@@ -95,19 +118,33 @@ Creates plugins with optional hooks:
 
 ```js
 store.setIds({ projectId: 'test-project', fileId: 'file-0' });
-const file = await connector.relative('/api/codebase/:projectId/:fileId').get();
+const file = await client.relative('/api/codebase/:projectId/:fileId').get();
 ```
 
-## Scoped Refs Example
+## Scoped Ref Example
 
 ```js
-connector.createScopedRef('selected-file', {
+client.createScopedRef('selected-file', {
   refId: 'file-0',
   hash: 'sha256:abc123',
   note: 'Current code file in this UI session'
 });
 ```
 
-## Full Docs
+## Event Streaming Example
 
-See [`../../docs/FRONTEND_CONNECTORS_AND_PLUGIN.md`](../../docs/FRONTEND_CONNECTORS_AND_PLUGIN.md).
+```js
+const stream = client.streamEvents({
+  subscriptionType: 'workflow_view',
+  workflowId: store.getId('workflowId'),
+  view: 'ops',
+  onMessage(payload) {
+    console.log(payload);
+  }
+});
+```
+
+## Docs
+
+- [Frontend connectors and plugin guide](../../docs/FRONTEND_CONNECTORS_AND_PLUGIN.md)
+- [API reference](../../docs/API_REFERENCE.md)

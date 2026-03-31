@@ -7,8 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DeterministicIntentSurfaceRuntime, RuntimeStore, SessionKernelRuntime, getPool, hashJson } from '@runtime-grid/core';
 import { GridEngine } from '@runtime-grid/grid-engine';
-import { EVENT_TYPES, INTENT_TYPES, SUBSCRIPTION_DESCRIPTIONS, SUBSCRIPTION_TYPES, WORKFLOW_STATUS } from '@runtime-grid/contracts';
-import { runTransactionBenchmark } from '@runtime-grid/benchmark-kit';
+import { EVENT_TYPES, INTENT_TYPES, SUBSCRIPTION_DESCRIPTIONS, SUBSCRIPTION_TYPES, WORKFLOW_STATUS, WORKFLOW_TYPES } from '@runtime-grid/contracts';
 import { buildSessionKernelRouter } from './session-kernel-routes.js';
 import { getBuilderBlockCatalog, getBuilderTemplates } from './builder-library.js';
 
@@ -19,7 +18,6 @@ const intentSurfaces = new DeterministicIntentSurfaceRuntime(runtime, { sessionK
 const grid = new GridEngine();
 const port = Number(process.env.PORT || 3000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const benchmarkRuns = new Map();
 const outputsDir = path.resolve(__dirname, '../../../runtime-data/outputs');
 await fs.mkdir(outputsDir, { recursive: true });
 await sessionKernel.ensureSchema();
@@ -182,6 +180,26 @@ function summarizeMachineWorkflow(workflow) {
       observe: `/api/machines/runs/${workflow.id}/observe`,
       affordances: `/api/machines/runs/${workflow.id}/affordances`,
       intentBase: `/api/machines/runs/${workflow.id}/intents`
+    }
+  };
+}
+
+function summarizeBenchmarkWorkflow(workflow) {
+  const context = workflow?.context_json || {};
+  return {
+    benchmarkId: workflow.id,
+    workflowId: workflow.id,
+    workflowType: workflow.type,
+    status: context.status || workflow.status,
+    startedAt: context.startedAt || workflow.created_at,
+    completedAt: context.completedAt || null,
+    benchmarkType: context.benchmarkType || 'transaction-benchmark',
+    options: context.options || {},
+    result: context.result || null,
+    error: context.error || null,
+    links: {
+      workflow: `/api/workflows/${workflow.id}`,
+      benchmark: `/api/benchmarks/${workflow.id}`
     }
   };
 }
@@ -471,17 +489,24 @@ app.post('/api/grid/decode', asyncHandler(async (req, res) => {
 
 app.post('/api/benchmarks/transaction', asyncHandler(async (req, res) => {
   const benchmarkId = uuid();
-  benchmarkRuns.set(benchmarkId, { status: 'running', startedAt: new Date().toISOString() });
-  runTransactionBenchmark(runtime, req.body || {})
-    .then((result) => benchmarkRuns.set(benchmarkId, { status: 'completed', completedAt: new Date().toISOString(), result }))
-    .catch((error) => benchmarkRuns.set(benchmarkId, { status: 'failed', completedAt: new Date().toISOString(), error: error.message }));
-  res.status(202).json({ benchmarkId, status: 'running' });
+  const benchmark = await runtime.createBenchmarkWorkflow({
+    benchmarkId,
+    benchmarkType: 'transaction-benchmark',
+    options: req.body || {},
+    senderId: req.body.senderId || 'benchmark-api'
+  });
+  res.status(202).json({ benchmarkId: benchmark.benchmarkId, workflowId: benchmark.workflowId, status: 'running' });
 }));
 
 app.get('/api/benchmarks/:id', asyncHandler(async (req, res) => {
-  const result = benchmarkRuns.get(req.params.id);
-  if (!result) return res.status(404).json({ error: 'Benchmark not found' });
-  res.json(result);
+  if (!validateUuid(req.params.id)) {
+    return res.status(400).json({ error: 'Invalid benchmark ID format' });
+  }
+  const workflow = await runtime.getWorkflow(req.params.id);
+  if (!workflow || workflow.type !== WORKFLOW_TYPES.BENCHMARK_RUN) {
+    return res.status(404).json({ error: 'Benchmark not found' });
+  }
+  res.json(summarizeBenchmarkWorkflow(workflow));
 }));
 
 

@@ -40,6 +40,19 @@
 
 ## 2026-03-31
 
+### Runtime cleanup and benchmark durability pass
+
+- Moved benchmark tracking off the API-local `Map` and into workflow-backed `benchmark_run` records executed through the worker intent path
+- Added `benchmark.transaction_run` and `benchmark_run` so benchmark execution now follows the same durable orchestration model as other runtime work
+- Refreshed the API reference to match the live routes, including:
+  - deterministic intent surfaces
+  - machine runner endpoints
+  - session-kernel routes
+  - durable benchmark endpoints
+- Refreshed the connector package README so it documents machine-run helpers and the current client surface
+- Updated production-readiness and docs index notes to reflect the newer benchmark durability and machine-runner surface
+- Corrected stale quick-reference wording that still implied database persistence had not been implemented
+
 ### Machine runner surface pass
 
 - Added a clean machine-facing runtime surface with:

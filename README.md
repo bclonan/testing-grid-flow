@@ -103,4 +103,5 @@ npm run test:verify
 - Moved builder execution behind the reusable intent/worker path
 - Added worker tick overlap protection and safer schedule materialization
 - Replaced random intent keys in several paths with stable idempotency defaults
+- Moved benchmark execution onto workflow-backed benchmark records processed through the worker
 - Added smoke coverage for parallel chain execution and shared context updates

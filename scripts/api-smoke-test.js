@@ -66,6 +66,7 @@ async function main() {
     console.log('4. benchmarks');
     const benchStart = await fetch(`${API}/api/benchmarks/transaction`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 1, scenarios: ['normal'], timeoutMs: 60000, pollMs: 250 }) }).then(r => r.json());
     const bid = benchStart.benchmarkId;
+    if (!benchStart.workflowId) throw new Error('benchmark workflow id missing');
     let bench;
     for (let i = 0; i < 40; i++) {
         bench = await fetch(`${API}/api/benchmarks/${bid}`).then(r => r.json());
@@ -74,6 +75,7 @@ async function main() {
         await new Promise((r) => setTimeout(r, 1000));
     }
     if (bench.status !== 'completed') throw new Error('benchmark did not finish in time - ' + bench.status);
+    if (bench.workflowType !== 'benchmark_run') throw new Error('benchmark is not persisted as benchmark_run');
 
     console.log('5. trx workflow');
     const tx = await fetch(`${API}/api/transactions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accountId: accounts[0].id, amount: 5, merchant: 'test', scenario: 'normal' }) }).then(r => r.json());

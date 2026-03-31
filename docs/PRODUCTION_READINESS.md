@@ -55,14 +55,15 @@ Before production:
 - use per-environment configuration
 - rotate credentials
 
-### 4. Benchmark and transient run tracking
+### 4. Transient run tracking and operational durability
 
-Some API-side tracking is still memory-backed rather than fully durable.
+Benchmarks are now persisted as workflow-backed `benchmark_run` records and executed through the worker, which is a meaningful improvement. Even so, the broader production rule still stands: user-visible execution state should never depend on one process instance.
 
 Before production:
 
-- persist benchmark run state into workflow/artifact storage
-- avoid process-local maps for any user-visible execution state
+- keep removing process-local maps for any user-visible execution state
+- add retention/cleanup rules for long-lived run history
+- add restart and resume tests for operational flows
 
 ### 5. Builder policy layer
 

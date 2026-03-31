@@ -52,6 +52,92 @@ export class RuntimeStore {
     });
   }
 
+  async createBenchmarkWorkflow({ benchmarkId = uuid(), benchmarkType = 'transaction-benchmark', options = {}, senderId = 'benchmark-api' }) {
+    return withTransaction(async (client) => {
+      const workflowId = benchmarkId;
+      const patchId = uuid();
+      const headId = uuid();
+      const context = {
+        benchmarkId: workflowId,
+        benchmarkType,
+        options,
+        status: 'running',
+        startedAt: new Date().toISOString(),
+        completedAt: null,
+        result: null,
+        error: null
+      };
+      await client.query(
+        `INSERT INTO workflows (id, type, status, account_id, context_json, current_head_id)
+         VALUES ($1, $2, $3, NULL, $4, $5)`,
+        [workflowId, WORKFLOW_TYPES.BENCHMARK_RUN, WORKFLOW_STATUS.PROCESSING, JSON.stringify(context), headId]
+      );
+      await client.query(
+        `INSERT INTO patch_bundles (id, workflow_id, actor_id, parent_head_id, changes_json, state_hash)
+         VALUES ($1, $2, $3, NULL, $4, $5)`,
+        [patchId, workflowId, senderId, JSON.stringify([{ path: 'workflow', op: 'set', value: context }]), hashJson(context)]
+      );
+      await client.query(
+        `INSERT INTO heads (id, workflow_id, parent_id, committed_by, status, summary, state_hash)
+         VALUES ($1, $2, NULL, $3, $4, $5, $6)`,
+        [headId, workflowId, senderId, WORKFLOW_STATUS.PROCESSING, 'Benchmark queued', hashJson(context)]
+      );
+      await client.query(
+        `INSERT INTO intents (id, workflow_id, sender_id, type, payload_json, parent_head_id, status, idempotency_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [uuid(), workflowId, senderId, INTENT_TYPES.BENCHMARK_TRANSACTION_RUN, JSON.stringify({ benchmarkId: workflowId, options }), headId, INTENT_STATUS.PENDING, `benchmark.run:${workflowId}`]
+      );
+      await this._insertArtifact(client, workflowId, 'benchmark.summary', 1, this._buildBenchmarkSummary({ workflowId, status: WORKFLOW_STATUS.PROCESSING, context }));
+      await this._insertEvent(client, workflowId, EVENT_TYPES.HEAD_UPDATED, { workflowId, headId, summary: 'Benchmark queued' });
+      return { benchmarkId: workflowId, workflowId, headId };
+    });
+  }
+
+  async updateBenchmarkWorkflow({ benchmarkId, status, result = null, error = null, summary = null, committedBy = 'benchmark-worker' }) {
+    return withTransaction(async (client) => {
+      const workflowRow = (await client.query(`SELECT * FROM workflows WHERE id = $1 FOR UPDATE`, [benchmarkId])).rows[0];
+      if (!workflowRow) throw new Error('Benchmark workflow not found');
+      const nextContext = {
+        ...(workflowRow.context_json || {}),
+        status,
+        completedAt: ['completed', 'failed'].includes(status) ? new Date().toISOString() : null,
+        result,
+        error
+      };
+      const nextStatus = status === 'completed'
+        ? WORKFLOW_STATUS.COMPLETED
+        : status === 'failed'
+          ? WORKFLOW_STATUS.FAILED
+          : WORKFLOW_STATUS.PROCESSING;
+      const patchId = uuid();
+      const headId = uuid();
+      const stateHash = hashJson({ workflowId: benchmarkId, status: nextStatus, context: nextContext });
+      await client.query(
+        `INSERT INTO patch_bundles (id, workflow_id, actor_id, parent_head_id, changes_json, state_hash)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [patchId, benchmarkId, committedBy, workflowRow.current_head_id, JSON.stringify([{ path: 'context.benchmark', op: 'set', value: nextContext }]), stateHash]
+      );
+      await client.query(
+        `INSERT INTO heads (id, workflow_id, parent_id, committed_by, status, summary, state_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [headId, benchmarkId, workflowRow.current_head_id, committedBy, nextStatus, summary || `Benchmark ${status}`, stateHash]
+      );
+      await client.query(
+        `UPDATE workflows SET current_head_id = $2, status = $3, context_json = $4, updated_at = NOW() WHERE id = $1`,
+        [benchmarkId, headId, nextStatus, JSON.stringify(nextContext)]
+      );
+      const summaryVersion = await this._nextArtifactVersion(client, benchmarkId, 'benchmark.summary');
+      await this._insertArtifact(client, benchmarkId, 'benchmark.summary', summaryVersion, this._buildBenchmarkSummary({
+        workflowId: benchmarkId,
+        status: nextStatus,
+        context: nextContext
+      }));
+      await this._insertEvent(client, benchmarkId, EVENT_TYPES.ARTIFACT_UPDATED, { workflowId: benchmarkId, artifactType: 'benchmark.summary', version: summaryVersion });
+      await this._insertEvent(client, benchmarkId, EVENT_TYPES.HEAD_UPDATED, { workflowId: benchmarkId, headId, status: nextStatus, summary: summary || `Benchmark ${status}` });
+      return { benchmarkId, workflowId: benchmarkId, status, result, error };
+    });
+  }
+
   async listWorkflows() {
     const { rows } = await getPool().query(
       `SELECT w.*, a.name AS account_name, a.email AS account_email, a.balance_cents, a.credit_score
@@ -332,13 +418,13 @@ export class RuntimeStore {
     if (override) {
       const row = (await client.query(
         `SELECT w.*, a.name account_name, a.email account_email, a.balance_cents, a.credit_score
-         FROM workflows w JOIN accounts a ON a.id = w.account_id WHERE w.id = $1`, [workflowId]
+         FROM workflows w LEFT JOIN accounts a ON a.id = w.account_id WHERE w.id = $1`, [workflowId]
       )).rows[0];
       wf = { ...row, current_head_id: override.headId, status: override.status, context_json: override.context };
     } else {
       wf = (await client.query(
         `SELECT w.*, a.name account_name, a.email account_email, a.balance_cents, a.credit_score
-         FROM workflows w JOIN accounts a ON a.id = w.account_id WHERE w.id = $1`, [workflowId]
+         FROM workflows w LEFT JOIN accounts a ON a.id = w.account_id WHERE w.id = $1`, [workflowId]
       )).rows[0];
     }
     const notes = (await client.query(`SELECT COUNT(*)::int AS count FROM notes WHERE workflow_id=$1`, [workflowId])).rows[0].count;
@@ -362,6 +448,21 @@ export class RuntimeStore {
   async _nextArtifactVersion(client, workflowId, type) {
     const { rows } = await client.query(`SELECT COALESCE(MAX(version),0)+1 AS next FROM artifacts WHERE workflow_id=$1 AND type=$2`, [workflowId, type]);
     return rows[0].next;
+  }
+
+  _buildBenchmarkSummary({ workflowId, status, context }) {
+    return {
+      benchmarkId: workflowId,
+      workflowId,
+      benchmarkType: context.benchmarkType || 'transaction-benchmark',
+      status,
+      startedAt: context.startedAt || null,
+      completedAt: context.completedAt || null,
+      timedOut: context.result?.timedOut || false,
+      options: context.options || {},
+      result: context.result || null,
+      error: context.error || null
+    };
   }
 
   async _insertArtifact(client, workflowId, type, version, payload) {

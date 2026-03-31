@@ -2,6 +2,7 @@ import { INTENT_TYPES, WORKFLOW_STATUS } from '@runtime-grid/contracts';
 import { nowPlusMs } from './utils.js';
 import { runBuilderChain } from './builder.js';
 import { SessionKernelRuntime } from './session-kernel.js';
+import { runTransactionBenchmark } from '@runtime-grid/benchmark-kit';
 
 export class IntentProcessor {
   constructor(runtime) {
@@ -23,6 +24,8 @@ export class IntentProcessor {
         return this._processManualDecision(intent, WORKFLOW_STATUS.APPROVED, 'Manual approval');
       case INTENT_TYPES.REVIEW_OVERRIDE_REJECT:
         return this._processManualDecision(intent, WORKFLOW_STATUS.REJECTED, 'Manual rejection');
+      case INTENT_TYPES.BENCHMARK_TRANSACTION_RUN:
+        return this._processTransactionBenchmark(intent);
       case INTENT_TYPES.CHAIN_RUN:
         return runBuilderChain(this.runtime, intent.workflow_id);
       default:
@@ -179,6 +182,31 @@ export class IntentProcessor {
       context,
       changes: [{ path: 'context.approval', op: 'set', value: context.approval }]
     });
+  }
+
+  async _processTransactionBenchmark(intent) {
+    const senderId = intent.sender_id || 'benchmark-worker';
+    runTransactionBenchmark(this.runtime, {
+      ...(intent.payload_json?.options || {}),
+      senderId
+    })
+      .then((result) => this.runtime.updateBenchmarkWorkflow({
+        benchmarkId: intent.workflow_id,
+        status: 'completed',
+        result,
+        summary: 'Benchmark completed',
+        committedBy: senderId
+      }))
+      .catch((error) => this.runtime.updateBenchmarkWorkflow({
+        benchmarkId: intent.workflow_id,
+        status: 'failed',
+        error: error.message,
+        summary: 'Benchmark failed',
+        committedBy: senderId
+      }).catch((updateError) => {
+        console.error('benchmark workflow update failed', intent.workflow_id, updateError.message);
+      }));
+    return { started: true };
   }
 
   _evaluateWorkflow(workflow, context) {
