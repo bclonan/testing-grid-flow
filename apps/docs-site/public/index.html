@@ -531,6 +531,7 @@
         </div>
       </div>
       <div class="quick-links">
+        <a href="#start-here">Start Here</a>
         <a href="#system">System</a>
         <a href="#architecture">Architecture</a>
         <a href="#build">Build Workflows</a>
@@ -546,7 +547,7 @@
           <span class="eyebrow">Workflow Runtime And Orchestrator</span>
           <h2>Build almost any workflow from prompts, variables, DB state, files, or APIs, then carry context forward step by step.</h2>
           <p>
-            Runtime Grid is not just a form that fires one helper. It is a stateful orchestration surface backed by PostgreSQL, workflow heads, artifacts, intents, streaming events, and context-aware chain execution. You can start with a prompt, attach references, pull from a database, branch in parallel, format outputs into files, and keep updating shared docs or scoped sessions while the main machine keeps control.
+            Runtime Grid is a stateful orchestration surface backed by PostgreSQL, workflow heads, artifacts, intents, streaming events, and context-aware chain execution. If you just want the easy path, start in the builder, pick a plain-language recipe, submit it, then copy the generated frontend hookup code. If you need more control, the same runtime still supports prompts, references, database pulls, APIs, files, parallel branches, and scoped subscriber views.
           </p>
           <div class="hero-actions">
             <a class="primary" href="http://localhost:3003/ai-task-bot.html">Open AI Task Bot</a>
@@ -632,6 +633,39 @@
         <h3>Raw API</h3>
         <p>Inspect the underlying data directly when you need exact workflow payloads and context state.</p>
       </a>
+    </section>
+
+    <section class="section docs-wrap" id="start-here">
+      <h2>Start Here</h2>
+      <p>
+        The simplest way to use the platform is: choose a recipe, submit a workflow, then paste the generated frontend code into your app. You do not need to understand the lower-level orchestration model before you can get value from it.
+      </p>
+      <div class="workflow-grid">
+        <article class="workflow-step">
+          <div class="num">1</div>
+          <h3>Pick a recipe</h3>
+          <p>Open the builder and choose something like AI summary, dashboard feed, API sync, or web research. The page creates the starter chain for you.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">2</div>
+          <h3>Fill plain-language fields</h3>
+          <p>Describe what you want, where the data starts, what the output should look like, and who needs to see it.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">3</div>
+          <h3>Submit the intent</h3>
+          <p>The API creates the workflow and queues the background work. The worker observes, executes, and keeps state current.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">4</div>
+          <h3>Copy the hookup code</h3>
+          <p>The builder generates fetch, connector, DOM, and React examples so a frontend can subscribe to the workflow without hardcoding branching logic.</p>
+        </article>
+      </div>
+      <div class="hero-actions" style="margin-top:18px;">
+        <a class="primary" href="http://localhost:3004" target="_blank">Open The Simple Builder</a>
+        <a class="secondary" href="./observer-backend.html">See Observer Runtime Details</a>
+      </div>
     </section>
 
     <div class="content-grid" id="system">

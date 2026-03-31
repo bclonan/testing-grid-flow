@@ -28,8 +28,7 @@ const SESSION_KERNEL_SCHEMA = [
     last_projection_hash TEXT NULL,
     status TEXT NOT NULL DEFAULT 'active',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    UNIQUE (workflow_id, observer_id, transport)
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
   `CREATE INDEX IF NOT EXISTS idx_session_subscriptions_workflow_observer ON session_subscriptions(workflow_id, observer_id)`,
   `CREATE TABLE IF NOT EXISTS session_receipts (
@@ -54,7 +53,16 @@ const SESSION_KERNEL_SCHEMA = [
     created_by TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`,
-  `CREATE INDEX IF NOT EXISTS idx_session_checkpoints_workflow_created ON session_checkpoints(workflow_id, created_at DESC)`
+  `CREATE INDEX IF NOT EXISTS idx_session_checkpoints_workflow_created ON session_checkpoints(workflow_id, created_at DESC)`,
+  `ALTER TABLE session_subscriptions ADD COLUMN IF NOT EXISTS participant_id UUID NULL REFERENCES session_participants(id) ON DELETE SET NULL`,
+  `ALTER TABLE session_subscriptions ADD COLUMN IF NOT EXISTS connection_id TEXT NULL`,
+  `ALTER TABLE session_subscriptions ADD COLUMN IF NOT EXISTS observer_kind TEXT NOT NULL DEFAULT 'participant'`,
+  `ALTER TABLE session_subscriptions ADD COLUMN IF NOT EXISTS view_name TEXT NULL`,
+  `ALTER TABLE session_subscriptions ADD COLUMN IF NOT EXISTS scope_id TEXT NULL`,
+  `ALTER TABLE session_subscriptions DROP CONSTRAINT IF EXISTS session_subscriptions_workflow_id_observer_id_transport_key`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_session_subscriptions_workflow_connection_transport ON session_subscriptions(workflow_id, connection_id, transport) WHERE connection_id IS NOT NULL`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_session_subscriptions_workflow_observer_transport_base ON session_subscriptions(workflow_id, observer_id, transport) WHERE connection_id IS NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_session_subscriptions_scope_view ON session_subscriptions(workflow_id, scope_id, view_name)`
 ];
 
 function cloneJson(value) {
@@ -95,6 +103,43 @@ function deriveWorkflowStatus(context) {
 
 function validateUuidLike(value, label) {
   if (!value || typeof value !== 'string') throw new Error(`${label} is required`);
+}
+
+function normalizeObserverSelector(selectorInput) {
+  if (typeof selectorInput === 'string') {
+    return { observerId: selectorInput };
+  }
+  const selector = selectorInput && typeof selectorInput === 'object' ? selectorInput : {};
+  return {
+    participantId: selector.participantId || null,
+    observerId: selector.observerId || null,
+    observerRole: selector.observerRole || null,
+    connectionId: selector.connectionId || null,
+    view: selector.view || null,
+    allowAnonymousRead: selector.allowAnonymousRead !== false
+  };
+}
+
+function buildSyntheticObserver(selector) {
+  const syntheticObserverId = selector.observerId
+    || (selector.connectionId ? `connection:${selector.connectionId}` : `anonymous:${selector.view || 'observer'}`);
+  const role = selector.observerRole || 'read_only';
+  return {
+    id: null,
+    workflow_id: null,
+    observer_id: syntheticObserverId,
+    role,
+    display_name: selector.connectionId ? `Connection ${selector.connectionId}` : 'Read-only observer',
+    policy_json: {
+      readOnly: true,
+      anonymous: !selector.observerId,
+      connectionId: selector.connectionId || null,
+      view: selector.view || null
+    },
+    status: 'active',
+    observer_kind: selector.connectionId ? 'connection' : 'anonymous',
+    participant: false
+  };
 }
 
 export class SessionIntentRegistry {
@@ -214,19 +259,20 @@ export class SessionKernelRuntime {
       }));
 
       for (const participant of normalizedParticipants) {
+        const participantId = uuid();
         await client.query(
           `INSERT INTO session_participants (id, workflow_id, observer_id, role, display_name, policy_json, status)
            VALUES ($1, $2, $3, $4, $5, $6, 'active')
            ON CONFLICT (workflow_id, observer_id)
            DO UPDATE SET role = EXCLUDED.role, display_name = EXCLUDED.display_name, policy_json = EXCLUDED.policy_json, status = 'active', updated_at = NOW()`,
-          [uuid(), workflowId, participant.observerId, participant.role, participant.displayName, JSON.stringify(participant.policy)]
+          [participantId, workflowId, participant.observerId, participant.role, participant.displayName, JSON.stringify(participant.policy)]
         );
         await client.query(
-          `INSERT INTO session_subscriptions (id, workflow_id, observer_id, transport, screen_id, status)
-           VALUES ($1, $2, $3, 'sse', NULL, 'active')
-           ON CONFLICT (workflow_id, observer_id, transport)
-           DO UPDATE SET status = 'active', updated_at = NOW()`,
-          [uuid(), workflowId, participant.observerId]
+          `INSERT INTO session_subscriptions (id, workflow_id, observer_id, participant_id, transport, screen_id, observer_kind, scope_id, status)
+           VALUES ($1, $2, $3, $4, 'sse', NULL, 'participant', $5, 'active')
+           ON CONFLICT (workflow_id, observer_id, transport) WHERE connection_id IS NULL
+           DO UPDATE SET participant_id = EXCLUDED.participant_id, observer_kind = 'participant', scope_id = EXCLUDED.scope_id, status = 'active', updated_at = NOW()`,
+          [uuid(), workflowId, participant.observerId, participantId, workflowId]
         );
       }
 
@@ -360,11 +406,11 @@ export class SessionKernelRuntime {
         [participantId, sessionId, observerId, role, displayName || observerId, JSON.stringify(policy)]
       );
       await client.query(
-        `INSERT INTO session_subscriptions (id, workflow_id, observer_id, transport, screen_id, status)
-         VALUES ($1, $2, $3, $4, $5, 'active')
-         ON CONFLICT (workflow_id, observer_id, transport)
-         DO UPDATE SET screen_id = EXCLUDED.screen_id, status = 'active', updated_at = NOW()`,
-        [uuid(), sessionId, observerId, transport, screenId]
+        `INSERT INTO session_subscriptions (id, workflow_id, observer_id, participant_id, transport, screen_id, observer_kind, scope_id, status)
+         VALUES ($1, $2, $3, $4, $5, $6, 'participant', $7, 'active')
+         ON CONFLICT (workflow_id, observer_id, transport) WHERE connection_id IS NULL
+         DO UPDATE SET participant_id = EXCLUDED.participant_id, screen_id = EXCLUDED.screen_id, observer_kind = 'participant', scope_id = EXCLUDED.scope_id, status = 'active', updated_at = NOW()`,
+        [uuid(), sessionId, observerId, participantId, transport, screenId, sessionId]
       );
       await this._insertEvent(client, sessionId, EVENT_TYPES.SESSION_PARTICIPANT_ATTACHED, {
         workflowId: sessionId,
@@ -376,40 +422,151 @@ export class SessionKernelRuntime {
     });
   }
 
-  async touchSubscription({ sessionId, observerId, transport = 'sse', screenId = null, lastEventId = null, projection = null }) {
-    await this.ensureSchema();
-    const projectionHash = projection ? hashJson(projection) : null;
-    await getPool().query(
-      `INSERT INTO session_subscriptions (id, workflow_id, observer_id, transport, screen_id, last_event_id, last_projection_hash, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active')
-       ON CONFLICT (workflow_id, observer_id, transport)
-       DO UPDATE SET screen_id = COALESCE(EXCLUDED.screen_id, session_subscriptions.screen_id),
-                     last_event_id = COALESCE(EXCLUDED.last_event_id, session_subscriptions.last_event_id),
-                     last_projection_hash = COALESCE(EXCLUDED.last_projection_hash, session_subscriptions.last_projection_hash),
-                     status = 'active',
-                     updated_at = NOW()`,
-      [uuid(), sessionId, observerId, transport, screenId, lastEventId, projectionHash]
-    );
+  async registerSubscription({ sessionId, participantId = null, observerId = null, observerRole = null, connectionId = null, transport = 'sse', view = null, screenId = null, actorId = 'session-kernel-api' }) {
+    return this.touchSubscription({
+      sessionId,
+      participantId,
+      observerId,
+      observerRole,
+      connectionId,
+      transport,
+      view,
+      screenId,
+      actorId,
+      emitEvent: true
+    });
   }
 
-  async getObserverContext(sessionId, observerId) {
+  async touchSubscription({ sessionId, participantId = null, observerId = null, observerRole = null, connectionId = null, transport = 'sse', view = null, screenId = null, lastEventId = null, projection = null, actorId = 'session-kernel-api', emitEvent = false }) {
+    await this.ensureSchema();
+    const projectionHash = projection ? hashJson(projection) : null;
     const session = await this.getSession(sessionId);
     if (!session) throw new Error('Session not found');
-    const participant = session.participants.find((item) => item.observer_id === observerId && item.status === 'active');
-    if (!participant) throw new Error('Observer is not attached to this session');
+    const selector = normalizeObserverSelector({ participantId, observerId, observerRole, connectionId, view });
+    let resolvedParticipant = null;
+    if (selector.participantId) {
+      resolvedParticipant = session.participants.find((item) => item.id === selector.participantId && item.status === 'active') || null;
+    } else if (selector.observerId) {
+      resolvedParticipant = session.participants.find((item) => item.observer_id === selector.observerId && item.status === 'active') || null;
+    }
+    const resolvedObserver = resolvedParticipant || buildSyntheticObserver(selector);
+    const resolvedObserverId = resolvedObserver.observer_id;
+    const resolvedParticipantId = resolvedParticipant?.id || null;
+    const observerKind = resolvedParticipant ? 'participant' : (resolvedObserver.observer_kind || 'anonymous');
+
+    return withTransaction(async (client) => {
+      let existing = null;
+      if (connectionId) {
+        existing = (await client.query(
+          `SELECT * FROM session_subscriptions WHERE workflow_id = $1 AND connection_id = $2 AND transport = $3`,
+          [sessionId, connectionId, transport]
+        )).rows[0] || null;
+      } else {
+        existing = (await client.query(
+          `SELECT * FROM session_subscriptions WHERE workflow_id = $1 AND observer_id = $2 AND transport = $3 AND connection_id IS NULL`,
+          [sessionId, resolvedObserverId, transport]
+        )).rows[0] || null;
+      }
+
+      if (!resolvedParticipant && existing?.participant_id) {
+        resolvedParticipant = session.participants.find((item) => item.id === existing.participant_id && item.status === 'active') || null;
+      }
+      const fallbackObserverId = existing?.observer_id || resolvedObserverId;
+      const effectiveObserver = resolvedParticipant || (existing
+        ? buildSyntheticObserver({ ...selector, observerId: fallbackObserverId, observerRole: observerRole || resolvedObserver.role })
+        : resolvedObserver);
+      const effectiveObserverId = effectiveObserver.observer_id;
+      const effectiveParticipantId = resolvedParticipant?.id || null;
+      const effectiveObserverKind = resolvedParticipant ? 'participant' : (existing?.observer_kind || effectiveObserver.observer_kind || 'anonymous');
+
+      let row;
+      if (existing) {
+        row = (await client.query(
+          `UPDATE session_subscriptions
+             SET observer_id = $2,
+                 transport = $3,
+                 screen_id = COALESCE($4, screen_id),
+                 last_event_id = COALESCE($5, last_event_id),
+                 last_projection_hash = COALESCE($6, last_projection_hash),
+                 participant_id = COALESCE($7, participant_id),
+                 connection_id = COALESCE($8, connection_id),
+                 observer_kind = $9,
+                 view_name = COALESCE($10, view_name),
+                 scope_id = COALESCE($11, scope_id),
+                   status = 'active',
+                   updated_at = NOW()
+             WHERE id = $1
+             RETURNING *`,
+          [existing.id, effectiveObserverId, transport, screenId, lastEventId, projectionHash, effectiveParticipantId, connectionId, effectiveObserverKind, view, sessionId]
+        )).rows[0];
+      } else {
+        row = (await client.query(
+          `INSERT INTO session_subscriptions (
+             id, workflow_id, observer_id, transport, screen_id, last_event_id, last_projection_hash,
+             participant_id, connection_id, observer_kind, view_name, scope_id, status
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'active')
+           RETURNING *`,
+          [uuid(), sessionId, effectiveObserverId, transport, screenId, lastEventId, projectionHash, effectiveParticipantId, connectionId, effectiveObserverKind, view, sessionId]
+        )).rows[0];
+      }
+
+      if (emitEvent) {
+        await this._insertEvent(client, sessionId, EVENT_TYPES.SESSION_SUBSCRIPTION_UPDATED, {
+          workflowId: sessionId,
+          observerId: effectiveObserverId,
+          participantId: effectiveParticipantId,
+          connectionId,
+          observerKind: effectiveObserverKind,
+          transport,
+          view,
+          actorId
+        });
+      }
+      return row;
+    });
+  }
+
+  async getObserverContext(sessionId, selectorInput) {
+    const selector = normalizeObserverSelector(selectorInput);
+    const session = await this.getSession(sessionId);
+    if (!session) throw new Error('Session not found');
+    let participant = null;
+    if (selector.participantId) {
+      participant = session.participants.find((item) => item.id === selector.participantId && item.status === 'active') || null;
+    } else if (selector.observerId) {
+      participant = session.participants.find((item) => item.observer_id === selector.observerId && item.status === 'active') || null;
+    }
+    if (!participant && selector.connectionId) {
+      const linkedSubscription = session.subscriptions.find((item) => item.connection_id === selector.connectionId && item.status === 'active') || null;
+      if (linkedSubscription?.participant_id) {
+        participant = session.participants.find((item) => item.id === linkedSubscription.participant_id && item.status === 'active') || null;
+      } else if (linkedSubscription?.observer_id) {
+        participant = session.participants.find((item) => item.observer_id === linkedSubscription.observer_id && item.status === 'active') || null;
+      }
+      if (!participant && linkedSubscription?.observer_id) {
+        selector.observerId = linkedSubscription.observer_id;
+      }
+    }
+    if (!participant && !selector.allowAnonymousRead) {
+      throw new Error('Observer is not attached to this session');
+    }
+    const resolvedObserver = participant || buildSyntheticObserver(selector);
     return {
       workflow: session.workflow,
       context: session.workflow.context_json || {},
-      participant,
+      participant: resolvedObserver,
       participants: session.participants,
       subscriptions: session.subscriptions,
       receipts: session.receipts,
-      checkpoints: session.checkpoints
+      checkpoints: session.checkpoints,
+      selector,
+      isAttachedParticipant: Boolean(participant)
     };
   }
 
-  async resolveIntentSurface(sessionId, observerId) {
-    const ctx = await this.getObserverContext(sessionId, observerId);
+  async resolveIntentSurface(sessionId, selectorInput) {
+    const ctx = await this.getObserverContext(sessionId, selectorInput);
     return this.resolveIntentSurfaceFromContext(ctx);
   }
 
@@ -417,7 +574,8 @@ export class SessionKernelRuntime {
     const sessionType = context.kernel?.sessionType;
     const projectionVersion = workflow.current_head_id;
     const stateHash = hashJson(context || {});
-    const intents = this.intentRegistry
+    const readOnly = Boolean(participant.policy_json?.readOnly);
+    const intents = readOnly ? [] : this.intentRegistry
       .listForSessionType(sessionType)
       .filter((handler) => !Array.isArray(handler.allowedRoles) || handler.allowedRoles.includes(participant.role))
       .map((handler) => {
@@ -479,7 +637,9 @@ export class SessionKernelRuntime {
         observerId: participant.observer_id,
         role: participant.role,
         displayName: participant.display_name,
-        policy: participant.policy_json || {}
+        policy: participant.policy_json || {},
+        participantId: participant.id || null,
+        observerKind: participant.observer_kind || (participant.id ? 'participant' : 'anonymous')
       },
       observerId: participant.observer_id,
       role: participant.role,
@@ -501,8 +661,8 @@ export class SessionKernelRuntime {
     };
   }
 
-  async getProjection(sessionId, observerId) {
-    const ctx = await this.getObserverContext(sessionId, observerId);
+  async getProjection(sessionId, selectorInput) {
+    const ctx = await this.getObserverContext(sessionId, selectorInput);
     const intentSurface = this.resolveIntentSurfaceFromContext(ctx);
     const builder = this.projectionRegistry.get(ctx.context.kernel?.sessionType);
     if (!builder) throw new Error(`No projection builder for session type ${ctx.context.kernel?.sessionType}`);
@@ -518,24 +678,28 @@ export class SessionKernelRuntime {
     });
   }
 
-  async getObserverSnapshot(sessionId, observerId) {
+  async getObserverSnapshot(sessionId, selectorInput) {
+    const selector = normalizeObserverSelector(selectorInput);
     const [projection, intentSurface, history] = await Promise.all([
-      this.getProjection(sessionId, observerId),
-      this.resolveIntentSurface(sessionId, observerId),
+      this.getProjection(sessionId, selector),
+      this.resolveIntentSurface(sessionId, selector),
       this.getHistory(sessionId, 40)
     ]);
     return {
       sessionId,
-      observerId,
+      observerId: intentSurface.observerId,
       projection,
       intentSurface,
       history
     };
   }
 
-  async queueIntent({ sessionId, observerId, intentKey, inputs = {}, senderId = observerId, idempotencyKey = null }) {
+  async queueIntent({ sessionId, participantId = null, observerId, observerRole = null, connectionId = null, intentKey, inputs = {}, senderId = observerId, idempotencyKey = null }) {
     await this.ensureSchema();
-    const ctx = await this.getObserverContext(sessionId, observerId);
+    const ctx = await this.getObserverContext(sessionId, { participantId, observerId, observerRole, connectionId, allowAnonymousRead: false });
+    if (!ctx.isAttachedParticipant || ctx.participant.policy_json?.readOnly) {
+      throw new Error('Read-only observers cannot execute intents');
+    }
     const surface = this.resolveIntentSurfaceFromContext(ctx);
     const allowed = surface.intents.find((intent) => intent.intentKey === intentKey || intent.key === intentKey);
     if (!allowed) throw new Error(`Intent ${intentKey} is not currently valid for observer ${observerId}`);
@@ -544,15 +708,15 @@ export class SessionKernelRuntime {
     if (!handler) throw new Error(`Unknown session intent ${intentKey}`);
     const intentId = await this.runtime.createIntent({
       workflowId: sessionId,
-      senderId,
+      senderId: senderId || ctx.participant.observer_id,
       type: intentKey,
       payload: {
-        observerId,
+        observerId: ctx.participant.observer_id,
         role: ctx.participant.role,
         inputs
       },
       parentHeadId: ctx.workflow.current_head_id,
-      idempotencyKey: idempotencyKey || `${intentKey}:${sessionId}:${ctx.workflow.current_head_id}:${observerId}:${hashJson(inputs)}`
+      idempotencyKey: idempotencyKey || `${intentKey}:${sessionId}:${ctx.workflow.current_head_id}:${ctx.participant.observer_id}:${hashJson(inputs)}`
     });
     return { intentId, intentKey, revision: ctx.workflow.current_head_id };
   }

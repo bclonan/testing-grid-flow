@@ -219,7 +219,10 @@ app.get('/api/workflows/:id/projection', asyncHandler(async (req, res) => {
   const projection = await intentSurfaces.getProjection({
     workflowId: id,
     observerId: String(req.query.observerId || ''),
-    observerRole: String(req.query.observerRole || '')
+    observerRole: String(req.query.observerRole || ''),
+    participantId: String(req.query.participantId || ''),
+    connectionId: String(req.query.connectionId || ''),
+    view: String(req.query.view || '')
   });
   res.json(projection);
 }));
@@ -232,7 +235,10 @@ app.get('/api/workflows/:id/intent-surface', asyncHandler(async (req, res) => {
   const intentSurface = await intentSurfaces.getIntentSurface({
     workflowId: id,
     observerId: String(req.query.observerId || ''),
-    observerRole: String(req.query.observerRole || '')
+    observerRole: String(req.query.observerRole || ''),
+    participantId: String(req.query.participantId || ''),
+    connectionId: String(req.query.connectionId || ''),
+    view: String(req.query.view || '')
   });
   res.json(intentSurface);
 }));
@@ -246,6 +252,9 @@ app.get('/api/workflows/:id/affordances', asyncHandler(async (req, res) => {
     workflowId: id,
     observerId: String(req.query.observerId || ''),
     observerRole: String(req.query.observerRole || ''),
+    participantId: String(req.query.participantId || ''),
+    connectionId: String(req.query.connectionId || ''),
+    view: String(req.query.view || ''),
     includeHistory: ['1', 'true', 'yes'].includes(String(req.query.includeHistory || '').toLowerCase())
   });
   res.json(payload);
@@ -260,6 +269,9 @@ app.post('/api/workflows/:id/intents/:intentKey', asyncHandler(async (req, res) 
     workflowId: id,
     observerId: String(req.body.observerId || ''),
     observerRole: String(req.body.observerRole || ''),
+    participantId: String(req.body.participantId || ''),
+    connectionId: String(req.body.connectionId || ''),
+    view: String(req.body.view || ''),
     intentKey,
     inputs: req.body.inputs || {},
     senderId: req.body.senderId || null,

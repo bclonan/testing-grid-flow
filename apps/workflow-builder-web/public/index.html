@@ -16,8 +16,8 @@
     .hero { padding:24px; margin-bottom:18px; display:grid; grid-template-columns:1.2fr .8fr; gap:18px; }
     .hero h1 { margin:0 0 10px; font-size:clamp(2rem,4vw,3.7rem); line-height:.95; letter-spacing:-.04em; }
     .hero p, .hint { color:var(--muted); line-height:1.5; }
-    .hero-grid, .grid-2, .views, .context-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-    .hero-card, .catalog-group, .step-card, .timeline-item, .message { border:1px solid var(--line); border-radius:16px; background:#fffefb; padding:14px; }
+    .hero-grid, .grid-2, .views, .context-grid, .simple-grid, .recipe-grid, .code-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .hero-card, .catalog-group, .step-card, .timeline-item, .message, .recipe-card, .simple-card, .code-card { border:1px solid var(--line); border-radius:16px; background:#fffefb; padding:14px; }
     .workspace { display:grid; grid-template-columns:minmax(720px,1.15fr) minmax(340px,.85fr); gap:18px; align-items:start; }
     .panel { padding:20px; }
     .field { display:grid; gap:8px; margin-bottom:12px; }
@@ -32,6 +32,10 @@
     .catalog-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:10px; }
     .catalog-actions button.active { background:linear-gradient(180deg,#0f766e 0%, #0a5b55 100%); color:#fff; border-color:#0a5b55; }
     .builder-form { border:1px solid var(--line); border-radius:18px; padding:16px; background:#fffefb; }
+    .recipe-card strong, .simple-card strong, .code-card strong { display:block; margin-bottom:6px; }
+    .recipe-card button, .code-card button { margin-top:12px; }
+    .simple-card { background:linear-gradient(180deg,#fffefb 0%, #f5efe4 100%); }
+    .code-card { background:#fffaf2; }
     .context-card { border:1px solid var(--line); border-radius:18px; background:#fffefb; padding:14px; }
     .context-card h4 { margin:0 0 6px; }
     .context-list { display:grid; gap:10px; margin:12px 0; }
@@ -47,11 +51,17 @@
     .chip.strong { background:#d9f3ee; border-color:#8cd4ca; }
     .chip.warn { background:#fff0d8; border-color:#edc27f; }
     .mono { font-family:"Courier New", monospace; font-size:.84rem; white-space:pre-wrap; word-break:break-word; background:#faf4ea; border:1px solid #e6d8c1; border-radius:12px; padding:12px; max-height:280px; overflow:auto; }
+    .mono.tall { max-height:360px; min-height:160px; }
     .timeline { display:grid; gap:10px; }
     .message.error { background:#fff0ee; border-color:#efb3ad; color:#b42318; }
     .message.success { background:#effbf7; border-color:#92d7cb; color:#0b5f59; }
+    .small { font-size:.82rem; }
+    .step-header { display:flex; justify-content:space-between; gap:10px; align-items:center; flex-wrap:wrap; }
+    .pill-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .inline-actions { display:flex; gap:10px; flex-wrap:wrap; }
+    .inline-actions button { width:auto; }
     @media (max-width:1180px) { .hero, .workspace { grid-template-columns:1fr; } }
-    @media (max-width:720px) { .hero-grid, .grid-2, .views, .context-grid { grid-template-columns:1fr; } .bar { flex-direction:column; align-items:start; } .context-row, .context-row.meta, .context-row.refs, .context-row.docs { grid-template-columns:1fr; } }
+    @media (max-width:720px) { .hero-grid, .grid-2, .views, .context-grid, .simple-grid, .recipe-grid, .code-grid { grid-template-columns:1fr; } .bar { flex-direction:column; align-items:start; } .context-row, .context-row.meta, .context-row.refs, .context-row.docs { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
@@ -72,8 +82,9 @@
     <section class="hero">
       <div>
         <h1>Submit workflow intents as blocks, not raw JSON.</h1>
-        <p>Start with a prompt and shared variables, then add blocks for prompts, transforms, APIs, file reads and writes, database reads, web search, context merges, waits, or final output emission. The page authors an intent-ready workflow request. The worker observes and executes the real orchestration in the background and keeps workflow context, timeline, files, docs, and scoped sessions updated.</p>
+        <p>Use the simple recipe path if you just want something working quickly. Pick what you want to build, fill a few plain-language fields, and let the page assemble the workflow steps for you. The worker still observes and executes the real orchestration in the background and keeps workflow context, timeline, files, docs, and scoped sessions updated.</p>
         <div class="badge-row">
+          <span class="chip strong">Plain-language recipes</span>
           <span class="chip strong">Intent backed</span>
           <span class="chip strong">Scoped workflow views</span>
           <span class="chip strong">Shared context carry</span>
@@ -92,6 +103,69 @@
       <section class="panel">
         <h2>Compose Intent Request</h2>
         <div id="messageBox"></div>
+
+        <h3>Quick Start Recipes</h3>
+        <div class="hint">Choose a common workflow goal and let the builder assemble a usable chain. You can still tweak or extend the steps afterward.</div>
+        <div id="recipeGrid" class="recipe-grid" style="margin:12px 0 18px;"></div>
+
+        <h3>Plain-Language Builder</h3>
+        <div class="simple-grid" style="margin-bottom:18px;">
+          <div class="simple-card">
+            <strong>What are you building?</strong>
+            <div class="hint">Describe the result in normal language. The builder will turn it into starter blocks.</div>
+            <div class="field">
+              <label for="simpleGoal">Goal</label>
+              <input id="simpleGoal" value="Summarize something for ops and keep it shareable" />
+            </div>
+            <div class="field">
+              <label for="simpleStart">Start from</label>
+              <select id="simpleStart">
+                <option value="prompt">A prompt or text</option>
+                <option value="api">An API call</option>
+                <option value="database">A database query</option>
+                <option value="file">A file</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="simpleOutput">Main result should be</label>
+              <select id="simpleOutput">
+                <option value="summary">A summary for people</option>
+                <option value="structured">Structured data for a UI</option>
+                <option value="file">A saved file</option>
+                <option value="session">A live session/update feed</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="simpleAudience">Who needs to see it?</label>
+              <select id="simpleAudience">
+                <option value="ops">Ops team</option>
+                <option value="customer">Customer</option>
+                <option value="audit">Audit</option>
+                <option value="all">Everyone</option>
+              </select>
+            </div>
+            <div class="pill-row">
+              <label class="chip"><input id="simpleNeedAi" type="checkbox" checked style="width:auto; margin:0 6px 0 0;">Add an AI step</label>
+              <label class="chip"><input id="simpleNeedSave" type="checkbox" checked style="width:auto; margin:0 6px 0 0;">Save output</label>
+              <label class="chip"><input id="simpleNeedFeed" type="checkbox" checked style="width:auto; margin:0 6px 0 0;">Create subscriber feed</label>
+            </div>
+            <div class="inline-actions" style="margin-top:12px;">
+              <button id="buildSimpleBtn" class="primary" type="button">Build starter workflow</button>
+              <button id="appendSimpleBtn" type="button">Append to current chain</button>
+            </div>
+          </div>
+          <div class="simple-card">
+            <strong>What happens next?</strong>
+            <div class="hint">The builder creates regular chain steps underneath, so you can still inspect, reorder, or add advanced blocks later.</div>
+            <ul class="small">
+              <li>Pick a recipe or plain-language goal.</li>
+              <li>Review the generated chain steps.</li>
+              <li>Submit the intent.</li>
+              <li>Copy the generated frontend hookup code from the right-hand panel.</li>
+            </ul>
+            <pre id="simplePreview" class="mono">No starter workflow generated yet.</pre>
+          </div>
+        </div>
 
         <div class="grid-2">
           <div class="field">
@@ -184,6 +258,31 @@
           <div><strong>Ops</strong><pre id="viewOps" class="mono">Waiting for events.</pre></div>
           <div style="grid-column:1 / -1;"><strong>Audit</strong><pre id="viewAudit" class="mono">Waiting for events.</pre></div>
         </div>
+
+        <h3 style="margin-top:18px;">Use In Your Frontend</h3>
+        <div class="hint">These snippets are generated from the workflow you just submitted so a frontend can fetch, observe, and react to updates without hardcoding the orchestration logic.</div>
+        <div class="code-grid" style="margin-top:12px;">
+          <div class="code-card">
+            <strong>1. Start or reopen the workflow</strong>
+            <pre id="codeStart" class="mono tall">Submit a workflow first to generate ready-to-use code.</pre>
+            <button type="button" onclick="copyCode('codeStart')">Copy</button>
+          </div>
+          <div class="code-card">
+            <strong>2. Hook a frontend store to it</strong>
+            <pre id="codeConnector" class="mono tall">A connector example will appear here.</pre>
+            <button type="button" onclick="copyCode('codeConnector')">Copy</button>
+          </div>
+          <div class="code-card">
+            <strong>3. Render live UI updates</strong>
+            <pre id="codeDom" class="mono tall">A DOM subscription example will appear here.</pre>
+            <button type="button" onclick="copyCode('codeDom')">Copy</button>
+          </div>
+          <div class="code-card">
+            <strong>4. React component example</strong>
+            <pre id="codeReact" class="mono tall">A React example will appear here.</pre>
+            <button type="button" onclick="copyCode('codeReact')">Copy</button>
+          </div>
+        </div>
       </section>
     </div>
   </div>
@@ -211,6 +310,75 @@
     let esCustomer;
     let esOps;
     let esAudit;
+    const recipeTemplates = [
+      {
+        id: 'recipe-ai-summary',
+        title: 'AI summary',
+        description: 'Start from text, generate a summary, and expose it to ops.',
+        build() {
+          return {
+            name: 'AI summary workflow',
+            input: 'Summarize this request for ops.',
+            steps: [
+              { type:'transform.template', template:'Incoming request: {{input}}', outputKey:'preparedInput' },
+              { type:'prompt.generate', prompt:'Create an ops-ready summary: {{preparedInput}}', model:'demo', outputKey:'summary' },
+              { type:'output.shape', shape:{ headline:'Ops summary', summary:'{{summary}}', audience:'ops' }, setAsOutput:true, outputKey:'uiModel' },
+              { type:'session.record', kind:'ops-summary', recordName:'ops-summary', sourceKey:'uiModel', outputKey:'summaryRecord' }
+            ]
+          };
+        }
+      },
+      {
+        id: 'recipe-web-research',
+        title: 'Web research',
+        description: 'Search the web, shape the result, and keep it reusable.',
+        build() {
+          return {
+            name: 'Web research workflow',
+            input: 'runtime grid workflow orchestration patterns',
+            steps: [
+              { type:'web.search', query:'{{input}}', outputKey:'searchResult' },
+              { type:'transform.template', template:'Research brief: {{searchResult.heading}} | {{searchResult.abstract}}', outputKey:'brief' },
+              { type:'output.shape', shape:{ title:'{{searchResult.heading}}', summary:'{{brief}}' }, setAsOutput:true, outputKey:'researchView' },
+              { type:'session.record', kind:'research-feed', recordName:'research-brief', sourceKey:'researchView', outputKey:'researchRecord' }
+            ]
+          };
+        }
+      },
+      {
+        id: 'recipe-db-dashboard',
+        title: 'Dashboard feed',
+        description: 'Read from the database and create a frontend-ready table feed.',
+        build() {
+          return {
+            name: 'Dashboard feed workflow',
+            input: 'Refresh dashboard',
+            steps: [
+              { type:'db.read', query:'SELECT name, email, balance_cents FROM accounts ORDER BY name LIMIT 5', outputKey:'rows' },
+              { type:'output.shape', shape:{ headline:'Updated {{rows.length}} rows', rows:'{{rows}}' }, setAsOutput:true, outputKey:'dashboardView' },
+              { type:'session.record', kind:'dashboard-feed', recordName:'dashboard-table', sourceKey:'dashboardView', outputKey:'dashboardRecord' }
+            ]
+          };
+        }
+      },
+      {
+        id: 'recipe-api-sync',
+        title: 'API sync',
+        description: 'Call an API, shape the response, and save it.',
+        build() {
+          return {
+            name: 'API sync workflow',
+            input: 'Sync health data',
+            steps: [
+              { type:'api.call', url:'http://api:3000/health', responseType:'json', outputKey:'apiResult' },
+              { type:'output.shape', shape:{ ok:'{{apiResult.body.ok}}', checkedAt:'{{input}}' }, setAsOutput:true, outputKey:'healthView' },
+              { type:'file.write_json', sourceKey:'healthView', fileName:'health-sync.json', outputKey:'healthFile' },
+              { type:'session.record', kind:'health-feed', recordName:'health-feed', sourceKey:'healthView', outputKey:'healthRecord' }
+            ]
+          };
+        }
+      }
+    ];
 
     const blockSchemas = {
       'prompt.generate': { label:'Prompt Generate', description:'Create an AI-style response from a prompt template.', fields:[['prompt','Prompt template','textarea','Summarize for ops: {{input}}'],['model','Model label','text','demo'],['outputKey','Output key','text','summary']] },
@@ -247,6 +415,7 @@
     function escapeHtml(value) { return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     async function fetchJson(url, options) { const response = await fetch(url, options); const text = await response.text(); let data; try { data = text ? JSON.parse(text) : {}; } catch { throw new Error(`Expected JSON from ${url} but received: ${text.slice(0, 140)}`); } if (!response.ok) throw new Error(data.error || `Request failed with ${response.status}`); return data; }
     function showMessage(message, type = '') { const box = document.getElementById('messageBox'); box.innerHTML = message ? `<div class="message ${type}">${message}</div>` : ''; }
+    function setCode(id, content) { document.getElementById(id).textContent = content; }
     function getSchema(type) { return blockSchemas[type] || blockSchemas.custom; }
     function parseSelectOptions(raw) { return String(raw || '').split('|').filter(Boolean).map(item => { const [value, label] = item.split(':'); return { value, label }; }); }
     function nonEmpty(value) { return String(value || '').trim(); }
@@ -274,6 +443,16 @@
         { key:'title', label:'Title', type:'text' },
         { key:'content', label:'Content', type:'textarea', full:true }
       ]);
+    }
+
+    function renderRecipes() {
+      document.getElementById('recipeGrid').innerHTML = recipeTemplates.map(recipe => `
+        <div class="recipe-card">
+          <strong>${escapeHtml(recipe.title)}</strong>
+          <div class="hint">${escapeHtml(recipe.description)}</div>
+          <button type="button" onclick="applyRecipe('${recipe.id}')">Use this recipe</button>
+        </div>
+      `).join('');
     }
 
     function renderContextRows(rows, type, className, fields) {
@@ -388,6 +567,95 @@
       return blockSchemas[step.type]?.label || step.type;
     }
 
+    function setSimplePreview(value) {
+      document.getElementById('simplePreview').textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+    }
+
+    function buildSimpleChain() {
+      const goal = document.getElementById('simpleGoal').value.trim() || 'Create a reusable workflow';
+      const start = document.getElementById('simpleStart').value;
+      const output = document.getElementById('simpleOutput').value;
+      const audience = document.getElementById('simpleAudience').value;
+      const needAi = document.getElementById('simpleNeedAi').checked;
+      const needSave = document.getElementById('simpleNeedSave').checked;
+      const needFeed = document.getElementById('simpleNeedFeed').checked;
+
+      const nextSteps = [];
+      let currentKey = 'input';
+
+      if (start === 'api') {
+        nextSteps.push({ type:'api.call', url:'http://api:3000/health', responseType:'json', outputKey:'sourceData' });
+        currentKey = 'sourceData';
+      } else if (start === 'database') {
+        nextSteps.push({ type:'db.read', query:'SELECT name, email, balance_cents FROM accounts ORDER BY name LIMIT 5', outputKey:'sourceData' });
+        currentKey = 'sourceData';
+      } else if (start === 'file') {
+        nextSteps.push({ type:'file.read_text', path:'builder-output.txt', outputKey:'sourceData' });
+        currentKey = 'sourceData';
+      }
+
+      nextSteps.push({ type:'transform.template', template:`Goal: ${goal} | audience=${audience} | source={{${currentKey}}}`, outputKey:'preparedInput' });
+      currentKey = 'preparedInput';
+
+      if (needAi) {
+        nextSteps.push({ type:'prompt.generate', prompt:`${goal}. Produce a concise result for ${audience}: {{${currentKey}}}`, model:'demo', outputKey:'generatedResult' });
+        currentKey = 'generatedResult';
+      }
+
+      if (output === 'structured') {
+        nextSteps.push({ type:'output.shape', shape:{ headline:goal, audience, content:`{{${currentKey}}}` }, setAsOutput:true, outputKey:'uiModel' });
+        currentKey = 'uiModel';
+      } else if (output === 'summary') {
+        nextSteps.push({ type:'artifact.emit', sourceKey:currentKey, outputKey:'final' });
+      } else if (output === 'file') {
+        nextSteps.push({ type:'file.write_text', sourceKey:currentKey, fileName:'simple-workflow-output.txt', outputKey:'savedFile' });
+        currentKey = 'savedFile';
+      } else if (output === 'session') {
+        nextSteps.push({ type:'output.shape', shape:{ title:goal, audience, content:`{{${currentKey}}}` }, setAsOutput:true, outputKey:'sessionView' });
+        currentKey = 'sessionView';
+      }
+
+      if (needSave && output !== 'file') {
+        nextSteps.push({ type:'file.write_json', sourceKey:currentKey, fileName:'workflow-result.json', outputKey:'savedJson' });
+      }
+      if (needFeed) {
+        nextSteps.push({ type:'session.record', kind:`${audience}-feed`, recordName:`${audience}-view`, sourceKey:currentKey, outputKey:'sessionRecord' });
+      }
+
+      return {
+        name: goal,
+        input: document.getElementById('wfInput').value || goal,
+        steps: nextSteps
+      };
+    }
+
+    function updateGeneratedCode(workflowId, workflowName) {
+      const safeName = workflowName || 'Runtime Grid workflow';
+      setCode('codeStart', `const response = await fetch('http://localhost:3000/api/builder/run', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({\n    name: '${safeName}',\n    input: 'Describe the job here',\n    steps: [\n      { type: 'transform.template', template: 'Incoming: {{input}}', outputKey: 'preparedInput' },\n      { type: 'artifact.emit', sourceKey: 'preparedInput', outputKey: 'final' }\n    ]\n  })\n});\n\nconst { workflowId } = await response.json();\nconsole.log('Workflow started', workflowId);`);
+      setCode('codeConnector', `import { createScopedSessionStore, createRuntimeGridConnector } from '@runtime-grid/connectors';\n\nconst store = createScopedSessionStore({\n  ids: { workflowId: '${workflowId}' },\n  view: 'ops',\n  metadata: { surface: 'my-frontend' }\n});\n\nconst connector = createRuntimeGridConnector({\n  baseUrl: 'http://localhost:3000',\n  store\n});\n\nconst affordances = await connector.get('/api/workflows/${workflowId}/affordances', {\n  observerId: 'ops-ui',\n  observerRole: 'ops',\n  includeHistory: true\n});\n\nconsole.log(affordances.projection);\nconsole.log(affordances.intentSurface.intents);`);
+      setCode('codeDom', `const statusEl = document.querySelector('[data-workflow-status]');\nconst listEl = document.querySelector('[data-workflow-items]');\n\nconst stream = new EventSource('http://localhost:3000/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops');\nstream.onmessage = (event) => {\n  const payload = JSON.parse(event.data);\n  statusEl.textContent = payload.type || 'updated';\n\n  fetch('http://localhost:3000/api/workflows/${workflowId}/affordances?observerId=ops-ui&observerRole=ops')\n    .then((response) => response.json())\n    .then((data) => {\n      const blocks = data.projection?.screen?.blocks || [];\n      listEl.innerHTML = blocks.map((block) => '<li>' + (block.label || block.key || block.type) + '</li>').join('');\n    });\n};`);
+      setCode('codeReact', `import { useEffect, useState } from 'react';\n\nexport function WorkflowPanel() {\n  const [surface, setSurface] = useState(null);\n\n  useEffect(() => {\n    let active = true;\n\n    const load = () => fetch('http://localhost:3000/api/workflows/${workflowId}/affordances?observerId=ops-ui&observerRole=ops')\n      .then((response) => response.json())\n      .then((data) => { if (active) setSurface(data); });\n\n    load();\n    const stream = new EventSource('http://localhost:3000/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops');\n    stream.onmessage = load;\n\n    return () => {\n      active = false;\n      stream.close();\n    };\n  }, []);\n\n  const intents = surface?.intentSurface?.intents || [];\n\n  return (\n    <section>\n      <h2>{surface?.projection?.summary?.title || 'Workflow'}</h2>\n      <p>{surface?.projection?.summary?.status || 'loading'}</p>\n      {intents.map((intent) => (\n        <button key={intent.intentKey} disabled={intent.disabled}>\n          {intent.label}\n        </button>\n      ))}\n    </section>\n  );\n}`);
+    }
+
+    async function copyCode(id) {
+      const value = document.getElementById(id).textContent || '';
+      await navigator.clipboard.writeText(value);
+      showMessage('Copied generated code.', 'success');
+    }
+
+    window.copyCode = copyCode;
+    window.applyRecipe = (recipeId) => {
+      const recipe = recipeTemplates.find(item => item.id === recipeId);
+      if (!recipe) return;
+      const built = recipe.build();
+      document.getElementById('wfName').value = built.name;
+      document.getElementById('wfInput').value = built.input;
+      steps = built.steps.slice();
+      renderSteps();
+      setSimplePreview(built);
+      showMessage(`Loaded the "${recipe.title}" recipe.`, 'success');
+    };
+
     function renderSteps() {
       const root = document.getElementById('stepList');
       if (!steps.length) {
@@ -486,7 +754,25 @@
     document.getElementById('clearBtn').addEventListener('click', () => {
       steps = [];
       renderSteps();
+      setSimplePreview('No starter workflow generated yet.');
       showMessage('Cleared all workflow steps.');
+    });
+
+    document.getElementById('buildSimpleBtn').addEventListener('click', () => {
+      const built = buildSimpleChain();
+      document.getElementById('wfName').value = built.name;
+      steps = built.steps.slice();
+      renderSteps();
+      setSimplePreview(built);
+      showMessage('Built a plain-language starter workflow. You can submit it now or tweak the steps.', 'success');
+    });
+
+    document.getElementById('appendSimpleBtn').addEventListener('click', () => {
+      const built = buildSimpleChain();
+      steps.push(...built.steps);
+      renderSteps();
+      setSimplePreview(built);
+      showMessage('Appended the plain-language starter workflow to the current chain.', 'success');
     });
 
     document.getElementById('runBtn').addEventListener('click', async () => {
@@ -509,6 +795,7 @@
           body: JSON.stringify(payload)
         });
         connectViews(data.workflowId);
+        updateGeneratedCode(data.workflowId, payload.name);
         showMessage(`Workflow intent accepted as ${data.workflowId}. The orchestrator is now observing and processing the chain.`, 'success');
         await pollWorkflow(data.workflowId);
       } catch (error) {
@@ -522,7 +809,10 @@
         document.getElementById('addMetadataBtn').addEventListener('click', () => addContextRow('metadata'));
         document.getElementById('addReferenceBtn').addEventListener('click', () => addContextRow('references'));
         document.getElementById('addDocBtn').addEventListener('click', () => addContextRow('docs'));
+        renderRecipes();
         renderContextEditors();
+        setSimplePreview('No starter workflow generated yet.');
+        updateGeneratedCode('workflow-id-will-appear-here', 'Runtime Grid workflow');
         if (templates[0]) loadTemplateIntoEditor(templates[0]);
         renderSteps();
       })

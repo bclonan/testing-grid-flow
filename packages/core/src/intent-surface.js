@@ -204,20 +204,37 @@ function createSessionKernelProvider(sessionKernel) {
     supports(workflow) {
       return workflow.type === WORKFLOW_TYPES.SESSION_KERNEL;
     },
-    async resolveObserver({ workflowId, observerId, observerRole }) {
-      if (observerId) {
-        const ctx = await sessionKernel.getObserverContext(workflowId, observerId);
-        return observerEnvelope({
-          observerId: ctx.participant.observer_id,
-          observerRole: ctx.participant.role,
-          displayName: ctx.participant.display_name,
-          policy: ctx.participant.policy_json || {}
-        });
-      }
-      throw new Error(`observerId is required for session kernel workflow ${workflowId}${observerRole ? ` (${observerRole})` : ''}`);
+    async resolveObserver({ workflowId, observerId, observerRole, participantId, connectionId, view }) {
+      const ctx = await sessionKernel.getObserverContext(workflowId, {
+        participantId,
+        observerId,
+        observerRole,
+        connectionId,
+        view,
+        allowAnonymousRead: true
+      });
+      return observerEnvelope({
+        observerId: ctx.participant.observer_id,
+        observerRole: ctx.participant.role,
+        displayName: ctx.participant.display_name,
+        policy: {
+          ...(ctx.participant.policy_json || {}),
+          participantId: ctx.participant.id || null,
+          observerKind: ctx.participant.observer_kind || (ctx.participant.id ? 'participant' : 'anonymous'),
+          connectionId: connectionId || null,
+          view: view || null
+        }
+      });
     },
     async buildCombined({ workflow, observer, includeHistory = false }) {
-      const snapshot = await sessionKernel.getObserverSnapshot(workflow.id, observer.observerId);
+      const snapshot = await sessionKernel.getObserverSnapshot(workflow.id, {
+        participantId: observer.policy?.participantId || null,
+        observerId: observer.observerId,
+        observerRole: observer.role,
+        connectionId: observer.policy?.connectionId || null,
+        view: observer.policy?.view || null,
+        allowAnonymousRead: true
+      });
       return {
         workflowId: workflow.id,
         workflowType: workflow.type,
@@ -239,13 +256,23 @@ function createSessionKernelProvider(sessionKernel) {
       };
     },
     async executeIntent({ workflow, observer, intentKey, inputs = {}, senderId, idempotencyKey }) {
-      const surface = await sessionKernel.resolveIntentSurface(workflow.id, observer.observerId);
+      const surface = await sessionKernel.resolveIntentSurface(workflow.id, {
+        participantId: observer.policy?.participantId || null,
+        observerId: observer.observerId,
+        observerRole: observer.role,
+        connectionId: observer.policy?.connectionId || null,
+        view: observer.policy?.view || null,
+        allowAnonymousRead: true
+      });
       const descriptor = (surface.intents || []).find((intent) => intent.key === intentKey || intent.intentKey === intentKey);
       if (!descriptor) throw new Error(`Intent ${intentKey} is not visible for observer ${observer.observerId}`);
       if (!descriptor.enabled) throw new Error(descriptor.disableReason || `Intent ${intentKey} is disabled`);
       return sessionKernel.queueIntent({
         sessionId: workflow.id,
+        participantId: observer.policy?.participantId || null,
         observerId: observer.observerId,
+        observerRole: observer.role,
+        connectionId: observer.policy?.connectionId || null,
         intentKey,
         inputs,
         senderId: senderId || observer.observerId,
@@ -374,16 +401,15 @@ export class DeterministicIntentSurfaceRuntime {
     return combined.intentSurface;
   }
 
-  async getCombined({ workflowId, observerId, observerRole, includeHistory = false }) {
+  async getCombined({ workflowId, observerId, observerRole, participantId = null, connectionId = null, view = null, includeHistory = false }) {
     const { workflow, provider } = await this.getProviderForWorkflow(workflowId);
-    const observer = await provider.resolveObserver({ workflowId, workflow, observerId, observerRole });
+    const observer = await provider.resolveObserver({ workflowId, workflow, observerId, observerRole, participantId, connectionId, view });
     return provider.buildCombined({ workflow, observer, includeHistory });
   }
 
-  async executeIntent({ workflowId, observerId, observerRole, intentKey, inputs = {}, senderId, idempotencyKey }) {
+  async executeIntent({ workflowId, observerId, observerRole, participantId = null, connectionId = null, view = null, intentKey, inputs = {}, senderId, idempotencyKey }) {
     const { workflow, provider } = await this.getProviderForWorkflow(workflowId);
-    const observer = await provider.resolveObserver({ workflowId, workflow, observerId, observerRole });
+    const observer = await provider.resolveObserver({ workflowId, workflow, observerId, observerRole, participantId, connectionId, view });
     return provider.executeIntent({ workflow, observer, intentKey, inputs, senderId, idempotencyKey });
   }
 }
-

@@ -22,12 +22,15 @@ async function main() {
     const builderHtml = await fetch('http://localhost:3004/').then((r) => r.text());
     if (!builderHtml.includes('Submit workflow intents as blocks')) throw new Error('workflow builder intent-first copy missing');
     if (!builderHtml.includes('Submit intent')) throw new Error('workflow builder submit intent CTA missing');
+    if (!builderHtml.includes('Quick Start Recipes')) throw new Error('workflow builder quick start section missing');
+    if (!builderHtml.includes('Use In Your Frontend')) throw new Error('workflow builder generated code section missing');
 
     console.log('0c. docs homepage copy');
     const docsHtml = await fetch('http://localhost:3003/').then((r) => r.text());
     if (!docsHtml.includes('submit intent-ready workflow chains')) throw new Error('docs homepage builder wording missing');
     if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
+    if (!docsHtml.includes('Start Here')) throw new Error('docs homepage start-here section missing');
 
     console.log('0d. session kernel page copy');
     const sessionKernelHtml = await fetch('http://localhost:3003/session-kernel.html').then((r) => r.text());
@@ -386,6 +389,35 @@ async function main() {
     const participants = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/participants`).then((r) => r.json());
     if (!Array.isArray(participants.participants) || participants.participants.length < 2) throw new Error('session participants missing');
 
+    console.log('23b. session kernel - durable connection subscriptions and observer recovery');
+    const customerParticipant = participants.participants.find((participant) => participant.observer_id === 'customer-1');
+    const opsParticipant = participants.participants.find((participant) => participant.observer_id === 'ops-1');
+    if (!customerParticipant || !opsParticipant) throw new Error('expected customer and ops participants');
+
+    const customerConnection = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/subscriptions`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            observerId: 'customer-1',
+            observerRole: 'customer',
+            connectionId: 'browser-tab-customer-1',
+            view: 'customer-shell',
+            transport: 'sse'
+        })
+    }).then((r) => r.json());
+    if (customerConnection.connection_id !== 'browser-tab-customer-1') throw new Error('customer connection subscription missing');
+    if (customerConnection.participant_id !== customerParticipant.id) throw new Error('customer connection should attach to participant');
+
+    const recoveredCustomer = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observe?connectionId=browser-tab-customer-1&view=customer-shell`).then((r) => r.json());
+    if (recoveredCustomer.observerId !== 'customer-1') throw new Error('connection-based observer recovery failed');
+    if (recoveredCustomer.intentSurface.observer.participantId !== customerParticipant.id) throw new Error('connection-based observer should expose participantId');
+    if (recoveredCustomer.projection.screen.id !== 'customer-request') throw new Error('connection-based customer projection incorrect');
+
+    const anonymousObserver = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/observe?connectionId=wallboard-1&view=wallboard`).then((r) => r.json());
+    if (anonymousObserver.intentSurface.intents.length !== 0) throw new Error('anonymous connection should be read-only');
+    if (anonymousObserver.intentSurface.observer.observerKind !== 'connection') throw new Error('anonymous connection observer kind incorrect');
+    if (!String(anonymousObserver.observerId || '').startsWith('connection:wallboard-1')) throw new Error('anonymous connection observer id incorrect');
+
     const customerSnapshot1 = await fetch(`${API}/api/workflows/${sessionId}/affordances?observerId=customer-1&includeHistory=true`).then((r) => r.json());
     const opsSnapshot1 = await fetch(`${API}/api/workflows/${sessionId}/affordances?observerId=ops-1&includeHistory=true`).then((r) => r.json());
     if (customerSnapshot1.projection.screen.id !== 'customer-request') throw new Error('customer screen incorrect');
@@ -399,7 +431,7 @@ async function main() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            observerId: 'ops-1',
+            participantId: opsParticipant.id,
             inputs: {
                 question: 'Can you explain the business purpose?',
                 internalNote: 'Need budget clarity'
@@ -465,6 +497,8 @@ async function main() {
 
     const subscriptions = await fetch(`${API}/api/session-kernel/sessions/${sessionId}/subscriptions`).then((r) => r.json());
     if (!Array.isArray(subscriptions.subscriptions) || subscriptions.subscriptions.length < 2) throw new Error('session subscriptions missing');
+    if (!subscriptions.subscriptions.some((subscription) => subscription.connection_id === 'browser-tab-customer-1' && subscription.participant_id === customerParticipant.id)) throw new Error('customer connection subscription was not persisted');
+    if (!subscriptions.subscriptions.some((subscription) => subscription.connection_id === 'wallboard-1' && subscription.observer_kind === 'connection')) throw new Error('anonymous connection subscription was not persisted');
 
     console.log('all tests passed');
 }

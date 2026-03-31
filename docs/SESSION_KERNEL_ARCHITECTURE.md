@@ -72,6 +72,42 @@ An `Observer` is a participant in a session. Each observer has:
 
 Observers share canonical state but never share identical exposure by default.
 
+### Participant, Observer, And Connection
+
+The kernel now distinguishes three related but different identities:
+
+- `participantId`
+  A durable row in `session_participants`. This is the canonical attached identity inside the shared session.
+- `observerId`
+  The logical actor or reader name used across intent surfaces, receipts, and projections.
+- `connectionId`
+  A live browser tab, service process, worker, or other subscription endpoint attached to the same session `:id`.
+
+This lets the same shared session behave like:
+
+```text
+n observers / tabs / services -> :sessionId <- n observers / tabs / services
+```
+
+without duplicating state. Multiple connections can recover the same attached participant through durable subscription rows, while anonymous connections can still observe a least-exposure read-only surface.
+
+```js
+{
+  id: "subscription-uuid",
+  workflow_id: "session-uuid",
+  participant_id: "participant-uuid|null",
+  observer_id: "customer-1 | connection:wallboard-1",
+  connection_id: "browser-tab-1|null",
+  observer_kind: "participant | connection | anonymous",
+  view_name: "customer-shell",
+  scope_id: "session-uuid",
+  transport: "sse",
+  screen_id: "customer-request",
+  last_projection_hash: "sha256...",
+  last_event_id: 1942
+}
+```
+
 ### Projection
 
 A `Projection` is a derived observer-relative view of the session. It is UI-ready and should be deterministic from:
@@ -136,6 +172,14 @@ The minimum complete runtime uses these records:
 - `session_subscriptions`
 - `session_receipts`
 - `session_checkpoints`
+
+Additional addressing fields on `session_subscriptions` are what make `participantId`, `observerId`, and `connectionId` coexist cleanly:
+
+- `participant_id`
+- `connection_id`
+- `observer_kind`
+- `view_name`
+- `scope_id`
 
 ## End-To-End Execution Flow
 
@@ -210,6 +254,33 @@ Supported and future-compatible patterns:
 
 Transport never owns truth. Transport only ships derived updates.
 
+### Current addressing contract
+
+The current API now treats the session id as the shared tunnel anchor and accepts selector-style addressing:
+
+- `GET /api/session-kernel/sessions/:id/projection?participantId=...`
+- `GET /api/session-kernel/sessions/:id/projection?observerId=...`
+- `GET /api/session-kernel/sessions/:id/observe?connectionId=...&view=...`
+- `POST /api/session-kernel/sessions/:id/subscriptions`
+- `POST /api/session-kernel/sessions/:id/intents/:intentKey`
+
+Rules:
+
+- use `participantId` or `observerId` for mutable actions
+- use `connectionId` for durable live subscription identity
+- allow anonymous `connectionId` readers for read-only observation when least exposure is acceptable
+- recover attached participant context from a prior subscription row when a later request only has `connectionId`
+
+That is how the kernel supports:
+
+```text
+browser A -> :id <- browser B
+service X -> :id <- operator UI
+worker Y -> :id <- wallboard connection
+```
+
+while keeping one canonical session state.
+
 ## Why The Design Looks This Way
 
 ### Reuse existing workflow infrastructure
@@ -227,6 +298,17 @@ New intent types register into `SessionIntentRegistry`. New projections register
 ### Replay first
 
 Every meaningful transition generates a receipt, checkpoint, and events. That makes debugging and rehydration practical without requiring full event sourcing of every external side effect.
+
+### Why separate participant, observer, and connection
+
+If those identities collapse into one field, the runtime cannot cleanly support:
+
+- one actor with multiple tabs or devices
+- one backend process subscribing on behalf of a participant
+- anonymous read-only watchers
+- deterministic recovery of the correct observer-relative surface after reconnect
+
+Keeping them separate makes the session behave like a scoped shared document with durable identity and transient attachment records, which matches the tunnel runtime model much better.
 
 ## Projection Flow
 

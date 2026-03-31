@@ -105,6 +105,70 @@ test.describe('API: Current Runtime Endpoints', () => {
         expect(ops.data.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.request_info')).toBe(true);
     });
 
+    test('should support connection-scoped observers and participant-addressed execution on the same session id', async ({ api }) => {
+        const created = await api.post('/api/session-kernel/sessions', {
+            name: 'Connection scoped session',
+            request: {
+                customerName: 'Jordan',
+                merchant: 'Northwind',
+                amountCents: 4200,
+                requestText: 'Please review this expense.'
+            },
+            participants: [
+                { observerId: 'customer-1', role: 'customer', displayName: 'Customer Observer' },
+                { observerId: 'ops-1', role: 'ops', displayName: 'Ops Observer' }
+            ]
+        });
+
+        expect(created.status).toBe(201);
+        const sessionId = created.data.workflowId;
+
+        const participants = await api.get(`/api/session-kernel/sessions/${sessionId}/participants`);
+        expect(participants.ok).toBe(true);
+        const customerParticipant = participants.data.participants.find((participant) => participant.observer_id === 'customer-1');
+        const opsParticipant = participants.data.participants.find((participant) => participant.observer_id === 'ops-1');
+        expect(customerParticipant?.id).toBeTruthy();
+        expect(opsParticipant?.id).toBeTruthy();
+
+        const connection = await api.post(`/api/session-kernel/sessions/${sessionId}/subscriptions`, {
+            observerId: 'customer-1',
+            observerRole: 'customer',
+            connectionId: 'playwright-customer-tab',
+            view: 'customer-shell',
+            transport: 'sse'
+        });
+        expect(connection.status).toBe(201);
+        expect(connection.data.connection_id).toBe('playwright-customer-tab');
+        expect(connection.data.participant_id).toBe(customerParticipant.id);
+
+        const recovered = await api.get(`/api/session-kernel/sessions/${sessionId}/observe?connectionId=playwright-customer-tab&view=customer-shell`);
+        expect(recovered.ok).toBe(true);
+        expect(recovered.data.observerId).toBe('customer-1');
+        expect(recovered.data.intentSurface.observer.participantId).toBe(customerParticipant.id);
+        expect(recovered.data.projection.screen.id).toBe('customer-request');
+
+        const anonymous = await api.get(`/api/session-kernel/sessions/${sessionId}/observe?connectionId=public-wallboard&view=wallboard`);
+        expect(anonymous.ok).toBe(true);
+        expect(anonymous.data.intentSurface.intents).toEqual([]);
+        expect(anonymous.data.intentSurface.observer.observerKind).toBe('connection');
+
+        const requestInfo = await api.post(`/api/session-kernel/sessions/${sessionId}/intents/session.approval.request_info`, {
+            participantId: opsParticipant.id,
+            inputs: {
+                question: 'What project is this for?',
+                internalNote: 'Validate business context'
+            }
+        });
+        expect(requestInfo.status).toBe(202);
+        expect(requestInfo.data.intentId).toBeTruthy();
+
+        const customerWaiting = await waitFor(async () => {
+            const snapshot = await api.get(`/api/session-kernel/sessions/${sessionId}/observe?connectionId=playwright-customer-tab&view=customer-shell`);
+            return snapshot.data?.projection?.summary?.status === 'waiting_for_customer' ? snapshot.data : null;
+        });
+        expect(customerWaiting.intentSurface.intents.some((intent) => intent.intentKey === 'session.approval.provide_info')).toBe(true);
+    });
+
     test('should handle concurrent transaction creation', async ({ api, workflow }) => {
         const accountId = await workflow.getAccountId();
         const results = await Promise.all(

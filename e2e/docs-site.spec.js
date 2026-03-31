@@ -5,6 +5,7 @@ test.describe('Docs Site', () => {
         await page.goto('/', { waitUntil: 'domcontentloaded' });
 
         await expect(page.getByRole('heading', { name: /Runtime Grid/i }).first()).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Start Here', exact: true })).toBeVisible();
         await expect(page.getByRole('link', { name: /AI Task Bot/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Workflow Builder/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Session Kernel Demo/i }).first()).toBeVisible();
@@ -28,15 +29,23 @@ test.describe('Docs Site', () => {
         await expect(page.locator('body')).toContainText('Workflow Storage');
     });
 
-    test('should render scoped channel demo outputs for all panes', async ({ page }) => {
+    test('should render scoped channel demo outputs for all panes', async ({ page }, testInfo) => {
         await page.goto('/', { waitUntil: 'domcontentloaded' });
 
-        await page.locator('#channelName').fill('playwright-channel');
-        await page.getByRole('button', { name: /Bootstrap channel demo/i }).click();
-        await expect(page.locator('#channelMeta')).toContainText('playwright-channel', { timeout: 15000 });
+        const channelName = `playwright-channel-${testInfo.project.name}-${Date.now()}`.replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase();
+        const bootstrapButton = page.getByRole('button', { name: /Bootstrap channel demo/i });
+        const publishButton = page.getByRole('button', { name: /Publish scoped message/i });
+
+        await page.locator('#channelName').fill(channelName);
+        await bootstrapButton.scrollIntoViewIfNeeded();
+        await expect(bootstrapButton).toBeVisible();
+        await bootstrapButton.click({ force: true });
+        await expect.poll(async () => (await page.locator('#channelMeta').textContent()) || '', { timeout: 15000 }).toContain(channelName);
 
         await page.locator('#channelMsg').fill('Playwright channel demo message');
-        await page.getByRole('button', { name: /Publish scoped message/i }).click();
+        await publishButton.scrollIntoViewIfNeeded();
+        await expect(publishButton).toBeVisible();
+        await publishButton.click({ force: true });
 
         await expect(page.locator('#subRaw')).toContainText('Playwright channel demo message', { timeout: 15000 });
         await expect(page.locator('#subCustomer')).toContainText('Playwright channel demo message', { timeout: 15000 });

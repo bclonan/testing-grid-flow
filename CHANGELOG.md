@@ -2,6 +2,42 @@
 
 ## 2026-03-30
 
+### Shared session addressing pass
+
+- Formalized the shared-session addressing model so the same `:id` can be observed by many browsers, services, and processes without splitting canonical state
+- Extended the session kernel to distinguish:
+  - `participantId` for durable attached session identity
+  - `observerId` for logical actor/view identity
+  - `connectionId` for live browser/service/process subscriptions
+- Added durable subscription metadata on `session_subscriptions` for:
+  - `participant_id`
+  - `connection_id`
+  - `observer_kind`
+  - `view_name`
+  - `scope_id`
+- Added read-only synthetic observer support so anonymous or unattached `connectionId` subscribers can observe a least-exposure surface without gaining mutable intents
+- Added `POST /api/session-kernel/sessions/:id/subscriptions` and `GET /api/session-kernel/sessions/:id/observe` to make subscription and observe semantics explicit
+- Updated the generic workflow affordance routes so `participantId`, `connectionId`, and `view` selectors flow through the deterministic intent surface runtime
+- Fixed participant subscription creation during session bootstrap and ensured `participantId`-addressed intent execution preserves the real observer identity in queued intents
+- Expanded smoke and Playwright API coverage to verify:
+  - connection-based observer recovery
+  - anonymous read-only observers
+  - participant-addressed session intent execution
+  - durable subscription records for connection-scoped listeners
+
+### Simpler builder and frontend hookup pass
+
+- Reworked the workflow builder so it now offers:
+  - quick-start recipe cards
+  - a plain-language starter workflow builder
+  - generated frontend hookup snippets for fetch, connector, DOM, and React usage
+- Updated the docs homepage with a new `Start Here` section that explains the shortest path:
+  - pick a recipe
+  - fill plain-language fields
+  - submit the intent
+  - copy the generated frontend code
+- Expanded smoke and Playwright coverage so the simpler builder and docs entry points are now validated too
+
 ### Testing and operator tooling pass
 
 - Replaced the loose `npm test` setup with a repo-scoped unit harness:
