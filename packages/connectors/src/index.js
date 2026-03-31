@@ -259,6 +259,30 @@ export class RuntimeGridConnector {
     return this.get(resolveTemplatePath('/api/workflows/:workflowId', { workflowId }));
   }
 
+  listMachineTemplates() {
+    return this.get('/api/machines/templates');
+  }
+
+  startMachineRun(payload) {
+    return this.post('/api/machines/runs', payload);
+  }
+
+  getMachineRun(workflowId) {
+    return this.get(resolveTemplatePath('/api/machines/runs/:workflowId', { workflowId }));
+  }
+
+  observeMachineRun(workflowId, query = {}) {
+    return this.get(resolveTemplatePath('/api/machines/runs/:workflowId/observe', { workflowId }), query);
+  }
+
+  getMachineAffordances(workflowId, query = {}) {
+    return this.get(resolveTemplatePath('/api/machines/runs/:workflowId/affordances', { workflowId }), query);
+  }
+
+  executeMachineIntent(workflowId, intentKey, body = {}) {
+    return this.post(resolveTemplatePath('/api/machines/runs/:workflowId/intents/:intentKey', { workflowId, intentKey }), body);
+  }
+
   runBuilderWorkflow(payload) {
     return this.post('/api/builder/run', payload);
   }

@@ -40,6 +40,27 @@
 
 ## 2026-03-31
 
+### Machine runner surface pass
+
+- Added a clean machine-facing runtime surface with:
+  - `GET /api/machines/templates`
+  - `POST /api/machines/runs`
+  - `GET /api/machines/runs/:id`
+  - `GET /api/machines/runs/:id/observe`
+  - `GET /api/machines/runs/:id/affordances`
+  - `POST /api/machines/runs/:id/intents/:intentKey`
+- Added deterministic machine-run idempotency so the same machine run key reopens the same workflow instead of creating duplicates
+- Added connector helpers for services and frontends:
+  - `listMachineTemplates()`
+  - `startMachineRun()`
+  - `getMachineRun()`
+  - `observeMachineRun()`
+  - `getMachineAffordances()`
+  - `executeMachineIntent()`
+- Added the docs-side `machine-runner.html` page so teams can submit idempotent machine jobs, inspect observer-ready output, and copy working integration code
+- Linked the new machine side from the main docs homepage
+- Added connector unit coverage and smoke coverage for machine templates, idempotent machine runs, and machine observe/affordance payloads
+
 ### Professional starter workflow seeding pass
 
 - Moved the builder starter library into a shared module at `apps/api/src/builder-library.js`

@@ -29,6 +29,13 @@ test.describe('Docs Site', () => {
         await expect(page.locator('body')).toContainText('Workflow Storage');
     });
 
+    test('should load machine runner page', async ({ page }) => {
+        await page.goto('/machine-runner.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Idempotent Machine Runner' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Submit Machine Run' })).toBeVisible();
+        await expect(page.getByText('Re-submit Same Run Key')).toBeVisible();
+    });
+
     test('should render scoped channel demo outputs for all panes', async ({ page }, testInfo) => {
         await page.goto('/', { waitUntil: 'domcontentloaded' });
 

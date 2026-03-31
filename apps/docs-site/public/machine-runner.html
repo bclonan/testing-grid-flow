@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Machine Runner</title>
+  <style>
+    :root {
+      --bg: #f4efe7;
+      --card: #fffaf3;
+      --ink: #14213d;
+      --muted: #5b6475;
+      --line: #d8cfc0;
+      --accent: #c26d2d;
+      --accent-2: #204e5a;
+      --success: #20603d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: linear-gradient(180deg, #efe4d3 0%, var(--bg) 45%, #f8f3ec 100%);
+      color: var(--ink);
+    }
+    .page {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+    .hero, .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 22px;
+      box-shadow: 0 18px 45px rgba(20, 33, 61, 0.08);
+    }
+    .hero {
+      display: grid;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+    .hero h1, .panel h2, .panel h3 { margin: 0 0 8px; }
+    .hero p, .panel p { color: var(--muted); line-height: 1.55; }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+    }
+    .grid {
+      display: grid;
+      gap: 14px;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    label {
+      display: grid;
+      gap: 6px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    input, select, textarea, button {
+      font: inherit;
+    }
+    input, select, textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+    }
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 8px;
+    }
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 11px 16px;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+    button.secondary {
+      background: var(--accent-2);
+    }
+    .cards {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      margin-top: 8px;
+    }
+    .card {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 14px;
+      background: rgba(255,255,255,0.72);
+      cursor: pointer;
+    }
+    .card.selected {
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
+    }
+    .subtle {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      padding: 6px 10px;
+      border-radius: 999px;
+      background: #efe3d4;
+      color: #5f4028;
+      font-size: 12px;
+    }
+    pre {
+      margin: 0;
+      padding: 14px;
+      border-radius: 14px;
+      overflow: auto;
+      background: #131826;
+      color: #f8f8f2;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .status {
+      padding: 12px 14px;
+      border-radius: 14px;
+      background: #fff2e6;
+      color: #7a4a25;
+      margin-bottom: 14px;
+    }
+    .ok {
+      background: #e8f6ee;
+      color: var(--success);
+    }
+    .block-list {
+      display: grid;
+      gap: 10px;
+    }
+    .block {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: #fff;
+      padding: 12px;
+    }
+    .block strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+    @media (max-width: 980px) {
+      .layout, .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <div>
+        <p class="subtle">Machine-Side Surface</p>
+        <h1>Idempotent Machine Runner</h1>
+        <p>
+          Use this side when another service, cron, worker, or frontend process needs to submit work once, reopen the same run by key, and observe durable workflow output without hand-building runtime calls.
+        </p>
+      </div>
+      <div class="pill-row">
+        <span class="pill">submit once</span>
+        <span class="pill">same key reopens same run</span>
+        <span class="pill">observer-friendly output</span>
+        <span class="pill">copyable frontend code</span>
+      </div>
+    </section>
+
+    <div class="layout">
+      <section class="panel">
+        <h2>Start A Machine Run</h2>
+        <p>Pick a starter recipe, give the run a machine id and optional run key, then submit. Re-submit with the same key to prove idempotent behavior.</p>
+
+        <div id="templateCards" class="cards"></div>
+
+        <div class="grid" style="margin-top:16px;">
+          <label>Machine ID
+            <input id="machineId" value="nightly-sync-machine">
+          </label>
+          <label>Scope Key
+            <input id="scopeKey" value="ops/nightly">
+          </label>
+          <label>Run Name
+            <input id="runName" value="Nightly API to session feed">
+          </label>
+          <label>Idempotency Key
+            <input id="runKey" value="machine-demo:nightly-sync:001">
+          </label>
+        </div>
+
+        <label style="margin-top:14px;">Prompt / Input
+          <textarea id="runInput">Fetch the health payload, turn it into a clean ops summary, and persist a session-style record for subscribers.</textarea>
+        </label>
+
+        <label style="margin-top:14px;">Variables (JSON object)
+          <textarea id="runVariables">{ "apiUrl": "http://api:3000/health", "recordName": "nightly-health" }</textarea>
+        </label>
+
+        <div class="actions">
+          <button id="submitRun">Submit Machine Run</button>
+          <button id="resubmitRun" class="secondary">Re-submit Same Run Key</button>
+          <button id="refreshRun" class="secondary">Refresh Current Run</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Run Output</h2>
+        <div id="statusBox" class="status">No machine run submitted yet.</div>
+        <div class="block-list">
+          <div class="block">
+            <strong>Current run</strong>
+            <pre id="runSummary">{}</pre>
+          </div>
+          <div class="block">
+            <strong>Observer-ready output</strong>
+            <pre id="runObserve">{}</pre>
+          </div>
+          <div class="block">
+            <strong>Use In Your Frontend Or Service</strong>
+            <pre id="frontendCode">// Submit a run to generate code here.</pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const API = 'http://localhost:3000';
+    const state = {
+      templates: [],
+      selectedTemplateId: null,
+      workflowId: null
+    };
+
+    const templateCards = document.getElementById('templateCards');
+    const machineIdInput = document.getElementById('machineId');
+    const scopeKeyInput = document.getElementById('scopeKey');
+    const runNameInput = document.getElementById('runName');
+    const runKeyInput = document.getElementById('runKey');
+    const runInput = document.getElementById('runInput');
+    const runVariables = document.getElementById('runVariables');
+    const runSummary = document.getElementById('runSummary');
+    const runObserve = document.getElementById('runObserve');
+    const frontendCode = document.getElementById('frontendCode');
+    const statusBox = document.getElementById('statusBox');
+
+    function setStatus(message, ok = false) {
+      statusBox.textContent = message;
+      statusBox.className = ok ? 'status ok' : 'status';
+    }
+
+    function pretty(value) {
+      return JSON.stringify(value, null, 2);
+    }
+
+    function parseVariables() {
+      try {
+        const parsed = JSON.parse(runVariables.value || '{}');
+        return parsed && typeof parsed === 'object' ? parsed : {};
+      } catch (error) {
+        throw new Error('Variables must be valid JSON.');
+      }
+    }
+
+    function renderFrontendCode(workflowId, machineRunKey) {
+      frontendCode.textContent = `import { createRuntimeGridConnector } from '@runtime-grid/connectors';
+
+const client = createRuntimeGridConnector({ baseUrl: 'http://localhost:3000' });
+
+const started = await client.startMachineRun({
+  machineId: '${machineIdInput.value}',
+  scopeKey: '${scopeKeyInput.value}',
+  templateId: '${state.selectedTemplateId || ''}',
+  name: '${runNameInput.value.replace(/'/g, "\\'")}',
+  input: ${JSON.stringify(runInput.value)},
+  variables: ${pretty(parseVariables())},
+  idempotencyKey: '${machineRunKey}'
+});
+
+const run = await client.getMachineRun('${workflowId}');
+const observe = await client.observeMachineRun('${workflowId}', {
+  observerId: 'frontend-panel',
+  observerRole: 'machine'
+});
+
+console.log(started, run, observe);`;
+    }
+
+    function selectedTemplate() {
+      return state.templates.find((template) => template.id === state.selectedTemplateId) || null;
+    }
+
+    function applyTemplate(templateId) {
+      state.selectedTemplateId = templateId;
+      const template = selectedTemplate();
+      document.querySelectorAll('.card').forEach((card) => {
+        card.classList.toggle('selected', card.dataset.templateId === templateId);
+      });
+      if (!template) return;
+      runNameInput.value = template.name;
+      runInput.value = template.outcome || template.description || runInput.value;
+      setStatus(`Selected "${template.name}". Submit once, then re-submit the same run key to prove idempotent machine behavior.`);
+    }
+
+    async function loadTemplates() {
+      const response = await fetch(`${API}/api/machines/templates`);
+      const payload = await response.json();
+      state.templates = payload.templates || [];
+      templateCards.innerHTML = state.templates.slice(0, 8).map((template) => `
+        <article class="card" data-template-id="${template.id}">
+          <strong>${template.name}</strong>
+          <p>${template.description}</p>
+          <div class="pill-row">
+            <span class="pill">${template.category}</span>
+            <span class="pill">${template.readiness}</span>
+          </div>
+        </article>
+      `).join('');
+      templateCards.querySelectorAll('.card').forEach((card) => {
+        card.addEventListener('click', () => applyTemplate(card.dataset.templateId));
+      });
+      if (state.templates[0]) applyTemplate(state.templates[0].id);
+    }
+
+    function currentPayload() {
+      return {
+        machineId: machineIdInput.value.trim() || 'default-machine',
+        scopeKey: scopeKeyInput.value.trim() || null,
+        templateId: state.selectedTemplateId,
+        name: runNameInput.value.trim() || 'Machine Run',
+        input: runInput.value,
+        variables: parseVariables(),
+        idempotencyKey: runKeyInput.value.trim() || null
+      };
+    }
+
+    async function submitRun() {
+      const payload = currentPayload();
+      const response = await fetch(`${API}/api/machines/runs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Machine run failed');
+      state.workflowId = data.workflowId;
+      runSummary.textContent = pretty(data);
+      setStatus(data.reused ? 'Re-opened the same run from its idempotency key.' : 'Machine run submitted and queued in the background.', true);
+      await refreshRun();
+      renderFrontendCode(data.workflowId, data.machineRunKey || payload.idempotencyKey || '');
+    }
+
+    async function refreshRun() {
+      if (!state.workflowId) {
+        setStatus('Submit a run first, then refresh the durable machine view.');
+        return;
+      }
+      const [runResponse, observeResponse] = await Promise.all([
+        fetch(`${API}/api/machines/runs/${state.workflowId}`),
+        fetch(`${API}/api/machines/runs/${state.workflowId}/observe?observerId=machine-runner-ui&observerRole=machine`)
+      ]);
+      const runData = await runResponse.json();
+      const observeData = await observeResponse.json();
+      if (!runResponse.ok) throw new Error(runData.error || 'Could not load machine run');
+      if (!observeResponse.ok) throw new Error(observeData.error || 'Could not observe machine run');
+      runSummary.textContent = pretty(runData);
+      runObserve.textContent = pretty(observeData);
+      const summary = runData.summary || {};
+      setStatus(`Run ${state.workflowId.slice(0, 8)} is ${summary.status || runData.status || 'running'} with ${summary.timelineSteps || 0} timeline steps and ${summary.sessionRecords || 0} session records.`, true);
+    }
+
+    document.getElementById('submitRun').addEventListener('click', async () => {
+      try {
+        await submitRun();
+      } catch (error) {
+        setStatus(error.message);
+      }
+    });
+
+    document.getElementById('resubmitRun').addEventListener('click', async () => {
+      try {
+        await submitRun();
+      } catch (error) {
+        setStatus(error.message);
+      }
+    });
+
+    document.getElementById('refreshRun').addEventListener('click', async () => {
+      try {
+        await refreshRun();
+      } catch (error) {
+        setStatus(error.message);
+      }
+    });
+
+    loadTemplates().catch((error) => setStatus(error.message));
+  </script>
+</body>
+</html>

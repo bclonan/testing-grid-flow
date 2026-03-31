@@ -41,6 +41,11 @@ async function main() {
     if (!storageManagerHtml.includes('Runtime Storage Manager')) throw new Error('storage manager page missing');
     if (!storageManagerHtml.includes('Workflow Storage')) throw new Error('storage manager workflow section missing');
 
+    console.log('0f. machine runner page copy');
+    const machineRunnerHtml = await fetch('http://localhost:3003/machine-runner.html').then((r) => r.text());
+    if (!machineRunnerHtml.includes('Idempotent Machine Runner')) throw new Error('machine runner page missing');
+    if (!machineRunnerHtml.includes('Re-submit Same Run Key')) throw new Error('machine runner resubmit flow missing');
+
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());
     console.log('health', health);
@@ -138,6 +143,52 @@ async function main() {
     if (!blockTypes.includes('db.test_connection')) throw new Error('db.test_connection block missing');
     if (!blockTypes.includes('session.record')) throw new Error('session.record block missing');
     if (!blockTypes.includes('prompt.provider')) throw new Error('prompt.provider block missing');
+
+    console.log('6c. machine templates');
+    const machineTemplates = await fetch(`${API}/api/machines/templates`).then(r => r.json());
+    const machineTemplateIds = machineTemplates.templates.map((template) => template.id);
+    if (!machineTemplateIds.includes('api-health-call-to-output')) throw new Error('machine templates missing api-health-call-to-output');
+    if (!machineTemplateIds.includes('dom-table-feed')) throw new Error('machine templates missing dom-table-feed');
+
+    console.log('6d. idempotent machine run');
+    const machineRunKey = `smoke-machine-run-${Date.now()}`;
+    const machineStart = await fetch(`${API}/api/machines/runs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            machineId: 'smoke-machine',
+            scopeKey: 'smoke/tests',
+            templateId: 'api-file-session-broadcast',
+            name: 'Smoke machine run',
+            input: 'health check',
+            idempotencyKey: machineRunKey
+        })
+    }).then(r => r.json());
+    if (!machineStart.workflowId) throw new Error('machine run did not create workflow');
+    const machineRepeat = await fetch(`${API}/api/machines/runs`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            machineId: 'smoke-machine',
+            scopeKey: 'smoke/tests',
+            templateId: 'api-file-session-broadcast',
+            name: 'Smoke machine run',
+            input: 'health check',
+            idempotencyKey: machineRunKey
+        })
+    }).then(r => r.json());
+    if (!machineRepeat.reused) throw new Error('machine run should have reused the same idempotency key');
+    if (machineRepeat.workflowId !== machineStart.workflowId) throw new Error('machine run idempotency returned a different workflow id');
+    const machineCompleted = await waitFor(async () => {
+        const workflow = await fetch(`${API}/api/workflows/${machineStart.workflowId}`).then(r => r.json());
+        return workflow.status === 'completed' ? workflow : null;
+    }, { label: 'completed machine workflow' });
+    if (machineCompleted.status !== 'completed') throw new Error('machine workflow did not complete');
+    const machineObserve = await fetch(`${API}/api/machines/runs/${machineStart.workflowId}/observe?observerId=smoke-panel&observerRole=machine`).then(r => r.json());
+    if (machineObserve.resourceKind !== 'machine_run') throw new Error('machine observe payload shape incorrect');
+    const machineAffordances = await fetch(`${API}/api/machines/runs/${machineStart.workflowId}/affordances?observerId=smoke-panel&observerRole=machine&includeHistory=true`).then(r => r.json());
+    if (!machineAffordances.projection) throw new Error('machine affordances missing projection');
+    if (!machineAffordances.projection.machine?.machineRunKey) throw new Error('machine affordances missing machineRunKey');
 
     console.log('7. builder workflow - simple uppercase');
     const chain1 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'smoke', input: 'hello', steps: [{ type: 'transform.uppercase', sourceKey: 'input', outputKey: 'out' }] }) }).then(r => r.json());

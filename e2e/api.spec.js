@@ -189,6 +189,47 @@ test.describe('API: Current Runtime Endpoints', () => {
         expect(ids.size).toBe(results.length);
     });
 
+    test('should create idempotent machine runs and expose observer-friendly machine payloads', async ({ api }) => {
+        const idempotencyKey = `playwright-machine-${Date.now()}`;
+        const first = await api.post('/api/machines/runs', {
+            machineId: 'playwright-machine',
+            scopeKey: 'playwright/tests',
+            templateId: 'api-file-session-broadcast',
+            name: 'Playwright machine run',
+            input: 'health check',
+            idempotencyKey
+        });
+        expect(first.status).toBe(202);
+        expect(first.data.workflowId).toBeTruthy();
+
+        const second = await api.post('/api/machines/runs', {
+            machineId: 'playwright-machine',
+            scopeKey: 'playwright/tests',
+            templateId: 'api-file-session-broadcast',
+            name: 'Playwright machine run',
+            input: 'health check',
+            idempotencyKey
+        });
+        expect(second.status).toBe(200);
+        expect(second.data.reused).toBe(true);
+        expect(second.data.workflowId).toBe(first.data.workflowId);
+
+        const completed = await waitFor(async () => {
+            const current = await api.get(`/api/workflows/${first.data.workflowId}`);
+            return current.data?.status === 'completed' ? current.data : null;
+        });
+        expect(completed.status).toBe('completed');
+
+        const observe = await api.get(`/api/machines/runs/${first.data.workflowId}/observe?observerId=machine-panel&observerRole=machine`);
+        expect(observe.ok).toBe(true);
+        expect(observe.data.resourceKind).toBe('machine_run');
+        expect(observe.data.projection.machine.machineRunKey).toBe(idempotencyKey);
+
+        const affordances = await api.get(`/api/machines/runs/${first.data.workflowId}/affordances?observerId=machine-panel&observerRole=machine&includeHistory=true`);
+        expect(affordances.ok).toBe(true);
+        expect(affordances.data.projection.machine.machineRunKey).toBe(idempotencyKey);
+    });
+
     test('should return errors for invalid workflow ids', async ({ api }) => {
         const invalid = await api.get('/api/workflows/not-a-uuid');
         expect(invalid.status).toBeGreaterThanOrEqual(400);

@@ -67,6 +67,125 @@ function deriveIdempotencyKey(prefix, req) {
   return req.body.idempotencyKey || `${prefix}:${hashJson(req.body || {})}`;
 }
 
+function buildMachineRunIdempotencyKey(body = {}) {
+  if (body.idempotencyKey) return String(body.idempotencyKey);
+  return `machine.run:${String(body.machineId || 'default-machine')}:${hashJson({
+    templateId: body.templateId || null,
+    name: body.name || null,
+    input: body.input || '',
+    steps: Array.isArray(body.steps) ? body.steps : [],
+    variables: body.variables && typeof body.variables === 'object' ? body.variables : {},
+    references: Array.isArray(body.references) ? body.references : [],
+    docs: Array.isArray(body.docs) ? body.docs : [],
+    metadata: body.metadata && typeof body.metadata === 'object' ? body.metadata : {},
+    scopeKey: body.scopeKey || null
+  })}`;
+}
+
+async function findMachineRunByIdempotencyKey(idempotencyKey) {
+  const { rows } = await getPool().query(
+    `SELECT id, current_head_id, status
+       FROM workflows
+      WHERE type = 'workflow_chain'
+        AND context_json->'metadata'->>'machineRunKey' = $1
+      ORDER BY created_at DESC
+      LIMIT 1`,
+    [idempotencyKey]
+  );
+  return rows[0] || null;
+}
+
+function resolveMachineTemplate(templateId) {
+  if (!templateId) return null;
+  return getBuilderTemplates().find((template) => template.id === templateId) || null;
+}
+
+function buildMachineRunPayload(body = {}) {
+  const template = resolveMachineTemplate(body.templateId);
+  if (body.templateId && !template) {
+    const error = new Error(`Unknown machine template "${body.templateId}"`);
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const machineRunKey = buildMachineRunIdempotencyKey(body);
+  const steps = Array.isArray(body.steps) && body.steps.length ? body.steps : (template?.steps || []);
+  const metadata = {
+    ...(template?.metadata || {}),
+    ...(body.metadata && typeof body.metadata === 'object' ? body.metadata : {}),
+    runMode: 'machine_run',
+    machineId: body.machineId || 'default-machine',
+    scopeKey: body.scopeKey || null,
+    templateId: template?.id || null,
+    machineRunKey,
+    submittedVia: body.submittedVia || 'machine-runner'
+  };
+
+  return {
+    machineRunKey,
+    name: body.name || template?.name || 'Machine Run',
+    input: body.input ?? template?.input ?? '',
+    steps,
+    senderId: body.senderId || body.machineId || 'machine-runner',
+    variables: {
+      ...(template?.variables && typeof template.variables === 'object' ? template.variables : {}),
+      ...(body.variables && typeof body.variables === 'object' ? body.variables : {})
+    },
+    references: Array.isArray(body.references) ? body.references : [],
+    docs: Array.isArray(body.docs) ? body.docs : [],
+    metadata,
+    template
+  };
+}
+
+function summarizeMachineWorkflow(workflow) {
+  const context = workflow?.context_json || {};
+  return {
+    workflowId: workflow.id,
+    workflowType: workflow.type,
+    machine: {
+      machineId: context.metadata?.machineId || null,
+      scopeKey: context.metadata?.scopeKey || null,
+      machineRunKey: context.metadata?.machineRunKey || null,
+      templateId: context.metadata?.templateId || null
+    },
+    status: workflow.status,
+    projectionVersion: workflow.current_head_id,
+    stateHash: hashJson(context || {}),
+    summary: {
+      title: context.name || 'Machine Run',
+      status: workflow.status,
+      output: context.output,
+      files: Array.isArray(context.files) ? context.files.length : 0,
+      sessionRecords: Array.isArray(context.sessionRecords) ? context.sessionRecords.length : 0,
+      timelineSteps: Array.isArray(context.timeline) ? context.timeline.length : 0
+    },
+    context: {
+      input: context.input,
+      variables: context.variables || {},
+      output: context.output,
+      files: context.files || [],
+      sessionRecords: context.sessionRecords || [],
+      references: context.references || [],
+      sharedDocs: context.sharedDocs || [],
+      metadata: context.metadata || {},
+      timeline: context.timeline || []
+    },
+    history: {
+      heads: workflow.history || [],
+      notes: workflow.notes || [],
+      artifacts: workflow.artifacts || [],
+      schedules: workflow.schedules || []
+    },
+    links: {
+      workflow: `/api/workflows/${workflow.id}`,
+      observe: `/api/machines/runs/${workflow.id}/observe`,
+      affordances: `/api/machines/runs/${workflow.id}/affordances`,
+      intentBase: `/api/machines/runs/${workflow.id}/intents`
+    }
+  };
+}
+
 app.get('/', (_req, res) => {
   res.json({
     service: 'runtime-grid-api',
@@ -82,6 +201,8 @@ app.get('/', (_req, res) => {
       '/api/workflows/:id/affordances',
       '/api/builder/templates',
       '/api/builder/block-catalog',
+      '/api/machines/templates',
+      '/api/machines/runs',
       '/api/channel-demo/bootstrap',
       '/api/events/stream'
     ]
@@ -401,6 +522,169 @@ app.get('/api/builder/templates', asyncHandler(async (_req, res) => {
 
 app.get('/api/builder/block-catalog', asyncHandler(async (_req, res) => {
   res.json(getBuilderBlockCatalog());
+}));
+
+app.get('/api/machines/templates', asyncHandler(async (_req, res) => {
+  const templates = getBuilderTemplates().map((template) => ({
+    id: template.id,
+    name: template.name,
+    category: template.category,
+    readiness: template.readiness,
+    description: template.description,
+    whenToUse: template.whenToUse,
+    outcome: template.outcome,
+    tags: template.tags || []
+  }));
+  res.json({ templates });
+}));
+
+app.post('/api/machines/runs', asyncHandler(async (req, res) => {
+  const payload = buildMachineRunPayload(req.body || {});
+  const existing = await findMachineRunByIdempotencyKey(payload.machineRunKey);
+  if (existing) {
+    return res.status(200).json({
+      workflowId: existing.id,
+      headId: existing.current_head_id,
+      status: existing.status,
+      reused: true,
+      machineRunKey: payload.machineRunKey,
+      links: {
+        workflow: `/api/workflows/${existing.id}`,
+        observe: `/api/machines/runs/${existing.id}/observe`,
+        affordances: `/api/machines/runs/${existing.id}/affordances`
+      }
+    });
+  }
+
+  const workflow = await runtime.createChainWorkflow({
+    senderId: payload.senderId,
+    name: payload.name,
+    input: payload.input,
+    steps: payload.steps,
+    variables: payload.variables,
+    references: payload.references,
+    docs: payload.docs,
+    metadata: payload.metadata
+  });
+  res.status(202).json({
+    ...workflow,
+    status: 'pending',
+    reused: false,
+    machineRunKey: payload.machineRunKey,
+    templateId: payload.template?.id || null,
+    links: {
+      workflow: `/api/workflows/${workflow.workflowId}`,
+      observe: `/api/machines/runs/${workflow.workflowId}/observe`,
+      affordances: `/api/machines/runs/${workflow.workflowId}/affordances`
+    }
+  });
+}));
+
+app.get('/api/machines/runs/:id', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+  const workflow = await runtime.getWorkflow(id);
+  if (!workflow) return res.status(404).json({ error: 'Not found' });
+  res.json(summarizeMachineWorkflow(workflow));
+}));
+
+app.get('/api/machines/runs/:id/observe', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+  const workflow = await runtime.getWorkflow(id);
+  if (!workflow) return res.status(404).json({ error: 'Not found' });
+  res.json({
+    resourceKind: 'machine_run',
+    observer: {
+      observerId: String(req.query.observerId || req.query.machineId || 'machine-observer'),
+      role: String(req.query.observerRole || 'machine'),
+      scopeKey: String(req.query.scopeKey || workflow.context_json?.metadata?.scopeKey || '')
+    },
+    projection: summarizeMachineWorkflow(workflow),
+    intentSurface: {
+      workflowId: workflow.id,
+      observerId: String(req.query.observerId || req.query.machineId || 'machine-observer'),
+      projectionVersion: workflow.current_head_id,
+      stateHash: hashJson(workflow.context_json || {}),
+      intents: []
+    }
+  });
+}));
+
+app.get('/api/machines/runs/:id/affordances', asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+
+  try {
+    const payload = await intentSurfaces.getCombined({
+      workflowId: id,
+      observerId: String(req.query.observerId || req.query.machineId || ''),
+      observerRole: String(req.query.observerRole || 'machine'),
+      participantId: String(req.query.participantId || ''),
+      connectionId: String(req.query.connectionId || ''),
+      view: String(req.query.view || ''),
+      includeHistory: ['1', 'true', 'yes'].includes(String(req.query.includeHistory || '').toLowerCase())
+    });
+    return res.json(payload);
+  } catch (_error) {
+    const workflow = await runtime.getWorkflow(id);
+    if (!workflow) return res.status(404).json({ error: 'Not found' });
+    return res.json({
+      workflowId: workflow.id,
+      workflowType: workflow.type,
+      resourceKind: 'machine_run',
+      feature: 'Machine Run Surface',
+      observer: {
+        observerId: String(req.query.observerId || req.query.machineId || 'machine-observer'),
+        role: String(req.query.observerRole || 'machine'),
+        displayName: 'Machine Observer'
+      },
+      projectionVersion: workflow.current_head_id,
+      stateHash: hashJson(workflow.context_json || {}),
+      generatedAt: new Date().toISOString(),
+      projection: summarizeMachineWorkflow(workflow),
+      intentSurface: {
+        workflowId: workflow.id,
+        observerId: String(req.query.observerId || req.query.machineId || 'machine-observer'),
+        projectionVersion: workflow.current_head_id,
+        stateHash: hashJson(workflow.context_json || {}),
+        generatedAt: new Date().toISOString(),
+        intents: []
+      },
+      history: req.query.includeHistory ? summarizeMachineWorkflow(workflow).history : undefined,
+      links: {
+        self: `/api/machines/runs/${workflow.id}/affordances`,
+        workflow: `/api/workflows/${workflow.id}`,
+        observe: `/api/machines/runs/${workflow.id}/observe`
+      }
+    });
+  }
+}));
+
+app.post('/api/machines/runs/:id/intents/:intentKey', asyncHandler(async (req, res) => {
+  const { id, intentKey } = req.params;
+  if (!validateUuid(id)) {
+    return res.status(400).json({ error: 'Invalid workflow ID format' });
+  }
+  const result = await intentSurfaces.executeIntent({
+    workflowId: id,
+    observerId: String(req.body.observerId || req.body.machineId || 'machine-runner'),
+    observerRole: String(req.body.observerRole || 'machine'),
+    participantId: String(req.body.participantId || ''),
+    connectionId: String(req.body.connectionId || ''),
+    view: String(req.body.view || ''),
+    intentKey,
+    inputs: req.body.inputs || {},
+    senderId: req.body.senderId || req.body.machineId || 'machine-runner',
+    idempotencyKey: req.body.idempotencyKey || null
+  });
+  res.status(202).json(result);
 }));
 
 app.post('/api/builder/run', asyncHandler(async (req, res) => {

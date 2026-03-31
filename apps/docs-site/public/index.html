@@ -617,6 +617,10 @@
         <h3>Storage Manager</h3>
         <p>Inspect workflow storage, observer snapshots, scenario records, codebase records, and generated builder files from one runtime-backed page.</p>
       </a>
+      <a class="nav-card" href="./machine-runner.html">
+        <h3>Machine Runner</h3>
+        <p>Submit idempotent machine jobs, reopen the same run by key, and inspect observer-ready output for services or frontend code.</p>
+      </a>
       <a class="nav-card" href="./session-kernel.html">
         <h3>Session Kernel Demo</h3>
         <p>Watch one shared session produce different customer and ops projections, intent surfaces, receipts, and checkpoints.</p>
@@ -661,10 +665,15 @@
           <h3>Copy the hookup code</h3>
           <p>The builder generates fetch, connector, DOM, and React examples so a frontend can subscribe to the workflow without hardcoding branching logic.</p>
         </article>
+        <article class="workflow-step">
+          <div class="num">5</div>
+          <h3>Or use the machine side</h3>
+          <p>If the caller is another service, cron, or worker, open Machine Runner and submit an idempotent run key instead of wiring low-level runtime calls yourself.</p>
+        </article>
       </div>
       <div class="hero-actions" style="margin-top:18px;">
         <a class="primary" href="http://localhost:3004" target="_blank">Open The Simple Builder</a>
-        <a class="secondary" href="./observer-backend.html">See Observer Runtime Details</a>
+        <a class="secondary" href="./machine-runner.html">Open Machine Runner</a>
       </div>
     </section>
 
@@ -695,6 +704,7 @@ AI Task Bot        http://localhost:3003/ai-task-bot.html
 Workflow Builder   http://localhost:3004
 Storage Manager    http://localhost:3003/storage-manager.html
 Observer Studio    http://localhost:3003/observer-backend.html
+Machine Runner     http://localhost:3003/machine-runner.html
 Session Kernel     http://localhost:3003/session-kernel.html
 Customer UI        http://localhost:3001
 Bank Ops UI        http://localhost:3002</pre>
