@@ -122,7 +122,15 @@ async function main() {
     console.log('6. builder templates');
     const templates = await fetch(`${API}/api/builder/templates`).then(r => r.json());
     console.log(' templates count', templates.templates.length);
-    if (templates.templates.length < 10) throw new Error('Expected expanded template library');
+    if (templates.templates.length < 20) throw new Error('Expected expanded professional template library');
+    const templateIds = templates.templates.map((template) => template.id);
+    if (!templateIds.includes('ops-executive-brief')) throw new Error('ops-executive-brief template missing');
+    if (!templateIds.includes('db-connection-test')) throw new Error('db-connection-test template missing');
+    if (!templateIds.includes('api-health-call-to-output')) throw new Error('api-health-call-to-output template missing');
+    if (!templateIds.includes('generic-ai-provider')) throw new Error('generic-ai-provider template missing');
+    if (!templateIds.includes('parallel-review-compare')) throw new Error('parallel-review-compare template missing');
+    const readiness = new Set(templates.templates.map((template) => template.readiness));
+    if (!readiness.has('local') || !readiness.has('network') || !readiness.has('credentials')) throw new Error('template readiness coverage missing');
 
     console.log('6b. builder block catalog');
     const blockCatalog = await fetch(`${API}/api/builder/block-catalog`).then(r => r.json());

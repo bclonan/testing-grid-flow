@@ -38,6 +38,27 @@
   - copy the generated frontend code
 - Expanded smoke and Playwright coverage so the simpler builder and docs entry points are now validated too
 
+## 2026-03-31
+
+### Professional starter workflow seeding pass
+
+- Moved the builder starter library into a shared module at `apps/api/src/builder-library.js`
+- Expanded the starter set into a broader professional catalog covering:
+  - prompt-driven briefs and handoffs
+  - database health, reads, and execute flows
+  - API checks and API-to-session projections
+  - file intake and file output flows
+  - regex, math, conditional, and aggregation transforms
+  - parallel review and delayed follow-up control flows
+  - frontend/session feed bootstrap patterns
+  - network and credential-backed templates for web research and provider calls
+- Added readiness metadata so teams can distinguish:
+  - `local`
+  - `network`
+  - `credentials`
+- Added unit coverage for the seeded builder library in `tests/api/builder-library.test.js`
+- Tightened smoke validation so the API now asserts the expanded professional template coverage and readiness mix
+
 ### Testing and operator tooling pass
 
 - Replaced the loose `npm test` setup with a repo-scoped unit harness:
