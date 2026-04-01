@@ -10,6 +10,7 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('link', { name: /Workflow Builder/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Session Kernel Demo/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Storage Manager/i }).first()).toBeVisible();
+        await expect(page.getByRole('link', { name: /Runtime Metrics/i }).first()).toBeVisible();
     });
 
     test('should load session kernel demo page', async ({ page }) => {
@@ -34,6 +35,13 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('heading', { name: 'Idempotent Machine Runner' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Submit Machine Run' })).toBeVisible();
         await expect(page.getByText('Re-submit Same Run Key')).toBeVisible();
+    });
+
+    test('should load runtime metrics page', async ({ page }) => {
+        await page.goto('/runtime-metrics.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Runtime Metrics And Grid Topology' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'How The Grid Communicates' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Live Stream Connections' })).toBeVisible();
     });
 
     test('should render scoped channel demo outputs for all panes', async ({ page }, testInfo) => {

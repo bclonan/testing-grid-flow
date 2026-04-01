@@ -22,6 +22,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Prompt decomposition and deterministic intent composition | [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md) |
 | Local setup, Docker, DB, and extension notes | [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md) |
 | Testing scripts, where to add tests, and validation flow | [TESTING.md](TESTING.md) |
+| Observability, runtime metrics, grid topology, and DB growth reading guide | [OBSERVABILITY_AND_METRICS.md](OBSERVABILITY_AND_METRICS.md) |
 | API routes and request shapes | [API_REFERENCE.md](API_REFERENCE.md) |
 | Troubleshooting | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Production gaps and hardening notes | [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) |
@@ -56,6 +57,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 - A session-kernel demo at `http://localhost:3003/session-kernel.html`.
 - Observer snapshot support at `GET /api/workflows/:id/observer` for inspecting workflow state, intents, claims, events, context, shared docs, references, and session records.
 - A docs-site observer studio at `http://localhost:3003/observer-backend.html`.
+- A live runtime metrics page at `http://localhost:3003/runtime-metrics.html`.
 - A block-based workflow builder at `http://localhost:3004`.
 - A machine-runner surface at `http://localhost:3003/machine-runner.html`.
 

@@ -40,6 +40,22 @@
 
 ## 2026-03-31
 
+### Runtime metrics and observability pass
+
+- Added `GET /api/runtime/metrics` so the API now exposes:
+  - active SSE stream connections
+  - workflow fan-out by workflow id
+  - database size and connection pressure
+  - core table counts
+  - workflow counts by status and type
+  - recent activity and durable session subscription rows
+- Added the docs-side operator page at `apps/docs-site/public/runtime-metrics.html`
+- Linked runtime metrics from the homepage, observer backend studio, and storage manager
+- Added the observability guide in `docs/OBSERVABILITY_AND_METRICS.md`
+- Extended the architecture docs to describe runtime observability and metrics surfaces
+- Fixed the observer backend studio to listen to named SSE events instead of only generic `onmessage`
+- Added smoke and browser coverage for the runtime metrics page and metrics endpoint
+
 ### Scoped channel demo concurrency fix
 
 - Fixed the docs-site scoped channel demo so it no longer opens four SSE connections per tab

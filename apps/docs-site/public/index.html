@@ -554,6 +554,7 @@
             <a class="secondary" href="http://localhost:3004" target="_blank">Open Workflow Builder</a>
             <a class="secondary" href="./workflows.html">Open Live Workflows</a>
             <a class="secondary" href="./storage-manager.html">Open Storage Manager</a>
+            <a class="secondary" href="./runtime-metrics.html">Open Runtime Metrics</a>
           </div>
         </div>
         <div class="hero-side">
@@ -616,6 +617,10 @@
       <a class="nav-card" href="./storage-manager.html">
         <h3>Storage Manager</h3>
         <p>Inspect workflow storage, observer snapshots, scenario records, codebase records, and generated builder files from one runtime-backed page.</p>
+      </a>
+      <a class="nav-card" href="./runtime-metrics.html">
+        <h3>Runtime Metrics</h3>
+        <p>See live stream connections, workflow fan-out, database growth, and the current grid topology from one operator surface.</p>
       </a>
       <a class="nav-card" href="./machine-runner.html">
         <h3>Machine Runner</h3>
@@ -956,6 +961,11 @@ input + variables + references + sharedDocs
           <p class="subtle" style="margin-top:10px;"><code>docs/TESTING.md</code></p>
         </div>
         <div class="doc-card">
+          <h3>Observability And Metrics</h3>
+          <p>Explains runtime metrics, stream fan-out, DB growth, subscription topology, and how to read the live grid operator surface.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/OBSERVABILITY_AND_METRICS.md</code></p>
+        </div>
+        <div class="doc-card">
           <h3>Troubleshooting</h3>
           <p>Known issues, compose checks, and recovery flow when a local service drifts or stalls.</p>
           <p class="subtle" style="margin-top:10px;"><code>docs/TROUBLESHOOTING.md</code></p>
@@ -982,6 +992,15 @@ input + variables + references + sharedDocs
             <li>Query workflow and observer storage side by side</li>
             <li>Load scenario and codebase records by key</li>
             <li>Inspect generated files written by builder flows</li>
+          </ul>
+        </article>
+        <article class="tool-card">
+          <h3>Runtime Metrics</h3>
+          <p>Observe the live grid: active stream connections, workflow fan-out, session subscriptions, DB growth, and recent workflow pressure.</p>
+          <ul>
+            <li>See what is actively subscribed right now</li>
+            <li>Track table growth and event volume</li>
+            <li>Understand how one workflow id fans out to many observers</li>
           </ul>
         </article>
         <article class="tool-card">

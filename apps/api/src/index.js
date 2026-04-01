@@ -21,6 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const outputsDir = path.resolve(__dirname, '../../../runtime-data/outputs');
 await fs.mkdir(outputsDir, { recursive: true });
 await sessionKernel.ensureSchema();
+const activeStreamConnections = new Map();
 
 // Simple UUID validation function
 const validateUuid = (str) => {
@@ -204,6 +205,203 @@ function summarizeBenchmarkWorkflow(workflow) {
   };
 }
 
+function registerStreamConnection(req, meta = {}) {
+  const connectionId = String(req.query.connectionId || uuid());
+  activeStreamConnections.set(connectionId, {
+    connectionId,
+    workflowId: meta.workflowId || null,
+    subscriptionType: meta.subscriptionType || SUBSCRIPTION_TYPES.FIREHOSE,
+    workflowView: meta.workflowView || 'raw',
+    requestedTypes: Array.isArray(meta.requestedTypes) ? meta.requestedTypes : [],
+    observerId: String(req.query.observerId || ''),
+    participantId: String(req.query.participantId || ''),
+    remoteAddress: req.headers['x-forwarded-for'] || req.socket?.remoteAddress || req.ip || '',
+    userAgent: String(req.headers['user-agent'] || ''),
+    connectedAt: new Date().toISOString()
+  });
+  return connectionId;
+}
+
+function unregisterStreamConnection(connectionId) {
+  if (!connectionId) return;
+  activeStreamConnections.delete(connectionId);
+}
+
+function summarizeActiveStreams() {
+  const connections = [...activeStreamConnections.values()].map((item) => ({
+    ...item,
+    ageSeconds: Math.max(0, Math.round((Date.now() - new Date(item.connectedAt).getTime()) / 1000))
+  }));
+  const bySubscriptionType = Object.values(connections.reduce((acc, item) => {
+    const key = item.subscriptionType || SUBSCRIPTION_TYPES.FIREHOSE;
+    acc[key] = acc[key] || { subscriptionType: key, count: 0 };
+    acc[key].count += 1;
+    return acc;
+  }, {})).sort((a, b) => b.count - a.count);
+  const byWorkflow = Object.values(connections.reduce((acc, item) => {
+    const key = item.workflowId || 'global';
+    if (!acc[key]) {
+      acc[key] = {
+        workflowId: item.workflowId,
+        count: 0,
+        views: new Set(),
+        subscriptionTypes: new Set(),
+        connectionIds: []
+      };
+    }
+    acc[key].count += 1;
+    if (item.workflowView) acc[key].views.add(item.workflowView);
+    if (item.subscriptionType) acc[key].subscriptionTypes.add(item.subscriptionType);
+    acc[key].connectionIds.push(item.connectionId);
+    return acc;
+  }, {})).map((item) => ({
+    workflowId: item.workflowId,
+    count: item.count,
+    views: [...item.views].sort(),
+    subscriptionTypes: [...item.subscriptionTypes].sort(),
+    connectionIds: item.connectionIds
+  })).sort((a, b) => b.count - a.count);
+
+  return {
+    activeConnections: connections.length,
+    bySubscriptionType,
+    byWorkflow,
+    connections
+  };
+}
+
+async function collectRuntimeMetrics() {
+  const pool = getPool();
+  const [
+    tableCountsResult,
+    workflowStatusResult,
+    workflowTypeResult,
+    dbSizeResult,
+    dbConnectionsResult,
+    relationSizesResult,
+    recentActivityResult,
+    sessionSubscriptionRows,
+    recentWorkflowRows
+  ] = await Promise.all([
+    pool.query(`
+      SELECT
+        (SELECT COUNT(*) FROM workflows) AS workflows,
+        (SELECT COUNT(*) FROM heads) AS heads,
+        (SELECT COUNT(*) FROM intents) AS intents,
+        (SELECT COUNT(*) FROM claims) AS claims,
+        (SELECT COUNT(*) FROM patch_bundles) AS patch_bundles,
+        (SELECT COUNT(*) FROM artifacts) AS artifacts,
+        (SELECT COUNT(*) FROM events) AS events,
+        (SELECT COUNT(*) FROM schedules) AS schedules,
+        (SELECT COUNT(*) FROM notes) AS notes,
+        (SELECT COUNT(*) FROM session_participants) AS session_participants,
+        (SELECT COUNT(*) FROM session_subscriptions) AS session_subscriptions,
+        (SELECT COUNT(*) FROM session_receipts) AS session_receipts,
+        (SELECT COUNT(*) FROM session_checkpoints) AS session_checkpoints
+    `),
+    pool.query(`SELECT status, COUNT(*)::int AS count FROM workflows GROUP BY status ORDER BY count DESC, status ASC`),
+    pool.query(`SELECT type, COUNT(*)::int AS count FROM workflows GROUP BY type ORDER BY count DESC, type ASC`),
+    pool.query(`SELECT pg_database_size(current_database()) AS bytes, pg_size_pretty(pg_database_size(current_database())) AS pretty`),
+    pool.query(`
+      SELECT
+        COUNT(*) FILTER (WHERE datname = current_database())::int AS active,
+        current_setting('max_connections')::int AS max
+      FROM pg_stat_activity
+    `),
+    pool.query(`
+      SELECT
+        c.relname AS table_name,
+        pg_total_relation_size(c.oid) AS bytes,
+        pg_size_pretty(pg_total_relation_size(c.oid)) AS pretty,
+        COALESCE(s.n_live_tup, 0)::bigint AS estimated_rows
+      FROM pg_class c
+      LEFT JOIN pg_stat_user_tables s ON s.relid = c.oid
+      WHERE c.relname = ANY($1)
+      ORDER BY pg_total_relation_size(c.oid) DESC, c.relname ASC
+    `, [[
+      'workflows',
+      'heads',
+      'intents',
+      'claims',
+      'patch_bundles',
+      'artifacts',
+      'events',
+      'schedules',
+      'notes',
+      'session_participants',
+      'session_subscriptions',
+      'session_receipts',
+      'session_checkpoints'
+    ]]),
+    pool.query(`
+      SELECT
+        (SELECT COUNT(*)::int FROM events WHERE created_at > NOW() - INTERVAL '1 hour') AS events_last_hour,
+        (SELECT COUNT(*)::int FROM events WHERE created_at > NOW() - INTERVAL '1 day') AS events_last_day,
+        (SELECT COUNT(*)::int FROM workflows WHERE updated_at > NOW() - INTERVAL '1 hour') AS workflows_updated_last_hour,
+        (SELECT COUNT(*)::int FROM intents WHERE created_at > NOW() - INTERVAL '1 hour') AS intents_created_last_hour,
+        (SELECT COUNT(*)::int FROM intents WHERE status = 'pending') AS intents_pending,
+        (SELECT COUNT(*)::int FROM intents WHERE status = 'claimed') AS intents_claimed,
+        (SELECT COUNT(*)::int FROM intents WHERE status = 'failed') AS intents_failed,
+        (SELECT COUNT(*)::int FROM session_subscriptions WHERE status = 'active') AS active_session_subscriptions
+    `),
+    pool.query(`
+      SELECT
+        workflow_id,
+        observer_id,
+        participant_id,
+        connection_id,
+        observer_kind,
+        transport,
+        view_name,
+        scope_id,
+        status,
+        updated_at
+      FROM session_subscriptions
+      ORDER BY updated_at DESC
+      LIMIT 30
+    `),
+    pool.query(`
+      SELECT id, type, status, updated_at
+      FROM workflows
+      ORDER BY updated_at DESC
+      LIMIT 20
+    `)
+  ]);
+
+  const tableCounts = Object.fromEntries(Object.entries(tableCountsResult.rows[0] || {}).map(([key, value]) => [key, Number(value)]));
+  const recentActivity = Object.fromEntries(Object.entries(recentActivityResult.rows[0] || {}).map(([key, value]) => [key, Number(value)]));
+  const streams = summarizeActiveStreams();
+
+  return {
+    generatedAt: new Date().toISOString(),
+    service: 'runtime-grid-api',
+    process: {
+      pid: process.pid,
+      uptimeSeconds: Math.round(process.uptime()),
+      memory: process.memoryUsage()
+    },
+    grid: {
+      workflowAnchors: tableCounts.workflows || 0,
+      activeWorkflowStreams: streams.byWorkflow.filter((item) => item.workflowId).length,
+      activeStreamConnections: streams.activeConnections,
+      activeSessionSubscriptions: recentActivity.active_session_subscriptions || 0,
+      description: 'A workflow id is the shared grid anchor. Browsers, services, workers, and scoped observers attach to that anchor through connection-specific or observer-specific subscriptions.'
+    },
+    streams,
+    database: {
+      size: dbSizeResult.rows[0] || { bytes: 0, pretty: '0 bytes' },
+      connections: dbConnectionsResult.rows[0] || { active: 0, max: 0 },
+      tableCounts,
+      workflowStatusCounts: workflowStatusResult.rows,
+      workflowTypeCounts: workflowTypeResult.rows,
+      recentActivity,
+      relationSizes: relationSizesResult.rows,
+      sessionSubscriptions: sessionSubscriptionRows.rows,
+      recentWorkflows: recentWorkflowRows.rows
+    }
+  };
+}
+
 app.get('/', (_req, res) => {
   res.json({
     service: 'runtime-grid-api',
@@ -217,6 +415,7 @@ app.get('/', (_req, res) => {
     keyEndpoints: [
       '/api/workflows',
       '/api/workflows/:id/affordances',
+      '/api/runtime/metrics',
       '/api/builder/templates',
       '/api/builder/block-catalog',
       '/api/machines/templates',
@@ -230,6 +429,10 @@ app.get('/', (_req, res) => {
 app.get('/health', asyncHandler(async (_req, res) => {
   await getPool().query('SELECT 1');
   res.json({ ok: true });
+}));
+
+app.get('/api/runtime/metrics', asyncHandler(async (_req, res) => {
+  res.json(await collectRuntimeMetrics());
 }));
 
 app.get('/api/accounts', asyncHandler(async (_req, res) => {
@@ -824,17 +1027,19 @@ app.get('/api/codebase/:projectId/:fileId', asyncHandler(async (req, res) => {
 }));
 
 app.get('/api/events/stream', asyncHandler(async (req, res) => {
-  res.writeHead(200, {
-    'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache',
-    Connection: 'keep-alive'
-  });
-
-  let lastId = Number(req.query.lastId || 0);
   const workflowId = req.query.workflowId || null;
   const requestedTypes = req.query.types ? String(req.query.types).split(',').map((x) => x.trim()).filter(Boolean) : [];
   const subscriptionType = req.query.subscriptionType || SUBSCRIPTION_TYPES.FIREHOSE;
   const workflowView = String(req.query.view || 'raw');
+  const connectionId = registerStreamConnection(req, { workflowId, requestedTypes, subscriptionType, workflowView });
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive',
+    'X-Runtime-Connection-Id': connectionId
+  });
+
+  let lastId = Number(req.query.lastId || 0);
 
   const sendEvents = async () => {
     let query = 'SELECT * FROM events WHERE id > $1';
@@ -885,6 +1090,7 @@ app.get('/api/events/stream', asyncHandler(async (req, res) => {
 
   req.on('close', () => {
     clearInterval(interval);
+    unregisterStreamConnection(connectionId);
     res.end();
   });
 

@@ -30,6 +30,7 @@ async function main() {
     if (!docsHtml.includes('submit intent-ready workflow chains')) throw new Error('docs homepage builder wording missing');
     if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
+    if (!docsHtml.includes('Runtime Metrics')) throw new Error('docs homepage runtime metrics link missing');
     if (!docsHtml.includes('Start Here')) throw new Error('docs homepage start-here section missing');
 
     console.log('0d. session kernel page copy');
@@ -46,9 +47,21 @@ async function main() {
     if (!machineRunnerHtml.includes('Idempotent Machine Runner')) throw new Error('machine runner page missing');
     if (!machineRunnerHtml.includes('Re-submit Same Run Key')) throw new Error('machine runner resubmit flow missing');
 
+    console.log('0g. runtime metrics page copy');
+    const metricsHtml = await fetch('http://localhost:3003/runtime-metrics.html').then((r) => r.text());
+    if (!metricsHtml.includes('Runtime Metrics And Grid Topology')) throw new Error('runtime metrics page missing');
+    if (!metricsHtml.includes('How The Grid Communicates')) throw new Error('runtime metrics communication explainer missing');
+
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());
     console.log('health', health);
+
+    console.log('1b. runtime metrics');
+    const runtimeMetrics = await fetch(`${API}/api/runtime/metrics`).then((r) => r.json());
+    if (!runtimeMetrics.grid) throw new Error('runtime metrics grid missing');
+    if (!runtimeMetrics.streams) throw new Error('runtime metrics streams missing');
+    if (!runtimeMetrics.database?.tableCounts?.workflows && runtimeMetrics.database?.tableCounts?.workflows !== 0) throw new Error('runtime metrics workflow counts missing');
+    if (!Array.isArray(runtimeMetrics.database?.relationSizes)) throw new Error('runtime metrics relation sizes missing');
 
     console.log('2. accounts');
     const accounts = await fetch(`${API}/api/accounts`).then((r) => r.json());

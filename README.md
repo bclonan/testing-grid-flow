@@ -90,6 +90,7 @@ npm run test:verify
 - [AI task bot details](docs/AI_TASK_BOT.md)
 - [Production readiness](docs/PRODUCTION_READINESS.md)
 - [Testing and validation guide](docs/TESTING.md)
+- [Observability, live grid metrics, and DB growth guide](docs/OBSERVABILITY_AND_METRICS.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Changelog](CHANGELOG.md)
 

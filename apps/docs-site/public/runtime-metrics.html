@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Runtime Metrics And Grid Topology</title>
+  <style>
+    :root { --bg:#08111d; --panel:#101b2d; --panel2:#0c1422; --line:#31435f; --ink:#edf3fb; --muted:#97a8c0; --accent:#38bdf8; --ok:#22c55e; --warn:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:linear-gradient(180deg,#05101b 0%, var(--bg) 100%); color:var(--ink); }
+    .page { max-width:1520px; margin:0 auto; padding:24px; }
+    .top, .hero, .panel { background:rgba(16,27,45,.94); border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 42px rgba(0,0,0,.22); }
+    .top { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:14px 16px; margin-bottom:18px; flex-wrap:wrap; }
+    .top a, button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; font:inherit; }
+    button { cursor:pointer; }
+    .hero, .panel { padding:20px; }
+    .hero { margin-bottom:18px; }
+    .hero h1 { margin:0 0 10px; font-size:2.5rem; }
+    .hero p, .hint, .empty { color:var(--muted); line-height:1.6; }
+    .layout, .cards, .grid2, .controls, .topology, .mini-grid { display:grid; gap:16px; }
+    .layout { grid-template-columns:1.15fr .85fr; align-items:start; }
+    .cards, .mini-grid { grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); }
+    .grid2, .topology { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .controls { grid-template-columns:auto auto 1fr; align-items:center; margin-top:16px; }
+    .card { border:1px solid var(--line); border-radius:16px; background:var(--panel2); padding:14px; }
+    .metric { border:1px solid var(--line); border-radius:18px; background:linear-gradient(180deg, rgba(10,18,32,.95), rgba(17,24,39,.92)); padding:16px; }
+    .metric .label { color:var(--muted); text-transform:uppercase; font-size:.74rem; letter-spacing:.08em; margin-bottom:8px; }
+    .metric .value { font-size:1.8rem; font-weight:700; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; }
+    .badge { display:inline-flex; padding:7px 10px; border-radius:999px; background:#0b1220; border:1px solid var(--line); font-size:.82rem; }
+    .badge.ok { color:#dcfce7; background:#123622; border-color:#20573a; }
+    .badge.warn { color:#fef3c7; background:#3b2a06; border-color:#7c5b12; }
+    .mono { font-family:Consolas, "Courier New", monospace; white-space:pre-wrap; word-break:break-word; font-size:.84rem; line-height:1.45; }
+    table { width:100%; border-collapse:collapse; font-size:.9rem; }
+    th, td { border-bottom:1px solid var(--line); padding:10px 8px; text-align:left; vertical-align:top; }
+    th { color:var(--muted); text-transform:uppercase; font-size:.76rem; letter-spacing:.06em; }
+    .topology-step { border:1px solid var(--line); border-radius:18px; background:var(--panel2); padding:14px; min-height:100%; }
+    .topology-step strong { display:block; margin-bottom:8px; }
+    @media (max-width: 1100px) { .layout, .grid2, .topology { grid-template-columns:1fr; } }
+    @media (max-width: 760px) { .controls { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/">Back to Hub</a>
+        <a href="/observer-backend.html">Observer Backend</a>
+        <a href="/storage-manager.html">Storage Manager</a>
+      </div>
+      <div class="badge-row">
+        <span class="badge">Live stream metrics</span>
+        <span class="badge">DB growth</span>
+        <span class="badge">Workflow topology</span>
+        <span class="badge">Subscription fan-out</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <h1>Runtime Metrics And Grid Topology</h1>
+      <p>This page explains how the grid communicates and shows what is active right now: workflow anchors, browser and service stream connections, session subscriptions, database growth, event volume, and the current fan-out shape of the observer fabric.</p>
+      <div class="controls">
+        <button id="refreshBtn" type="button">Refresh Metrics</button>
+        <button id="toggleAutoBtn" type="button">Pause Auto Refresh</button>
+        <div id="statusRow" class="badge-row"><span class="badge">Loading runtime metrics…</span></div>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-bottom:18px;">
+      <h2>How The Grid Communicates</h2>
+      <div class="topology">
+        <div class="topology-step">
+          <strong>1. Client or service submits intent</strong>
+          <p class="hint">A browser, worker, cron, or machine creates a workflow or executes an intent against an existing workflow id.</p>
+        </div>
+        <div class="topology-step">
+          <strong>2. API writes canonical state</strong>
+          <p class="hint">The API stores workflow context, heads, intents, artifacts, and events in PostgreSQL. The workflow id becomes the shared grid anchor.</p>
+        </div>
+        <div class="topology-step">
+          <strong>3. Worker observes and executes</strong>
+          <p class="hint">The worker claims pending intents, performs the transition, commits new heads, and emits immutable events.</p>
+        </div>
+        <div class="topology-step">
+          <strong>4. Observers subscribe relatively</strong>
+          <p class="hint">Browsers and services subscribe by workflow id plus observer or connection identity, then receive scoped projections and intent surfaces.</p>
+        </div>
+      </div>
+      <pre class="mono" style="margin-top:16px;">client/service -> API -> workflows/intents/events
+worker -> claim -> execute -> heads/artifacts/events
+observers -> /api/events/stream or snapshot endpoints
+same workflow id -> many relative observers -> different projections</pre>
+    </section>
+
+    <div class="layout">
+      <div style="display:grid; gap:18px;">
+        <section class="panel">
+          <h2>Grid Snapshot</h2>
+          <div id="metricCards" class="cards"></div>
+          <div id="gridSummary" class="card empty" style="margin-top:16px;">Waiting for metrics…</div>
+        </section>
+
+        <section class="panel">
+          <h2>Live Stream Connections</h2>
+          <p class="hint">These are the currently attached SSE connections known to the API process. In local single-process mode, this is the live browser/service stream picture.</p>
+          <div id="streamConnections"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Workflow Fan-Out</h2>
+          <p class="hint">A workflow id is the shared anchor. Each row below shows how many active stream listeners are currently attached to the same workflow.</p>
+          <div id="workflowFanout"></div>
+        </section>
+
+        <section class="panel">
+          <h2>DB Growth And Storage Pressure</h2>
+          <p class="hint">These relation sizes are the quickest way to see whether the event log, artifacts, or workflow tables are growing faster than expected.</p>
+          <div id="relationSizes"></div>
+        </section>
+      </div>
+
+      <div style="display:grid; gap:18px;">
+        <section class="panel">
+          <h2>Workflow Volume</h2>
+          <div class="grid2">
+            <div class="card">
+              <strong>By status</strong>
+              <div id="workflowStatusCounts"></div>
+            </div>
+            <div class="card">
+              <strong>By type</strong>
+              <div id="workflowTypeCounts"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Session Subscriptions</h2>
+          <p class="hint">These are durable subscription rows in the database. They show who a session thinks is attached, even if a browser tab or process reconnects later.</p>
+          <div id="sessionSubscriptions"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Recent Workflow Activity</h2>
+          <div id="recentWorkflows"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Operator Reading Guide</h2>
+          <div class="mini-grid">
+            <div class="card"><strong>High event growth</strong><p class="hint">Watch the <code>events</code> relation size and events-per-hour. Growth without matching business value usually points to duplicate emissions or too-chatty builder steps.</p></div>
+            <div class="card"><strong>High stream count</strong><p class="hint">A lot of active connections with only a few workflow ids usually means heavy shared observation. Many workflow ids with one connection each usually means broad fan-out across demos or machines.</p></div>
+            <div class="card"><strong>Session subscription drift</strong><p class="hint">If live streams are low but durable session subscriptions stay high, reconnect or cleanup behavior may need attention.</p></div>
+            <div class="card"><strong>DB connection pressure</strong><p class="hint">Use the database connection count to spot when local clients, workers, or browser-triggered polling are driving more load than expected.</p></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000';
+    let refreshTimer = null;
+    let autoRefreshEnabled = true;
+
+    function escapeHtml(value) {
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    async function fetchJson(url) {
+      const response = await fetch(url);
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(text || `Request failed with ${response.status}`);
+      }
+      if (!response.ok) {
+        throw new Error(data.error || `Request failed with ${response.status}`);
+      }
+      return data;
+    }
+
+    function setStatus(message, tone = 'ok') {
+      document.getElementById('statusRow').innerHTML = `<span class="badge ${tone === 'warn' ? 'warn' : 'ok'}">${escapeHtml(message)}</span>`;
+    }
+
+    function renderMetricCards(metrics) {
+      const cards = [
+        ['Workflow anchors', metrics.grid.workflowAnchors],
+        ['Active stream connections', metrics.grid.activeStreamConnections],
+        ['Live workflow anchors', metrics.grid.activeWorkflowStreams],
+        ['Active session subscriptions', metrics.grid.activeSessionSubscriptions],
+        ['DB size', metrics.database.size.pretty],
+        ['DB connections', `${metrics.database.connections.active}/${metrics.database.connections.max}`],
+        ['Events last hour', metrics.database.recentActivity.events_last_hour],
+        ['Intents pending', metrics.database.recentActivity.intents_pending]
+      ];
+      document.getElementById('metricCards').innerHTML = cards.map(([label, value]) => `
+        <div class="metric">
+          <div class="label">${escapeHtml(label)}</div>
+          <div class="value">${escapeHtml(value)}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderGridSummary(metrics) {
+      document.getElementById('gridSummary').innerHTML = `
+        <div class="badge-row">
+          <span class="badge">generated ${escapeHtml(metrics.generatedAt)}</span>
+          <span class="badge">pid ${escapeHtml(metrics.process.pid)}</span>
+          <span class="badge">uptime ${escapeHtml(metrics.process.uptimeSeconds)}s</span>
+        </div>
+        <p class="hint" style="margin-top:12px;">${escapeHtml(metrics.grid.description)}</p>
+        <pre class="mono" style="margin-top:12px;">process memory = ${escapeHtml(JSON.stringify(metrics.process.memory, null, 2))}</pre>
+      `;
+    }
+
+    function renderTable(hostId, headers, rows, emptyMessage) {
+      const host = document.getElementById(hostId);
+      if (!rows.length) {
+        host.innerHTML = `<div class="empty">${escapeHtml(emptyMessage)}</div>`;
+        return;
+      }
+      host.innerHTML = `
+        <table>
+          <thead><tr>${headers.map((header) => `<th>${escapeHtml(header)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join('')}</tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function renderMetrics(metrics) {
+      renderMetricCards(metrics);
+      renderGridSummary(metrics);
+      renderTable('streamConnections', ['Connection', 'Workflow', 'Subscription', 'View', 'Age', 'Observer'], (metrics.streams.connections || []).map((item) => [
+        `<code>${escapeHtml(item.connectionId)}</code>`,
+        item.workflowId ? `<code>${escapeHtml(item.workflowId)}</code>` : '<span class="empty">global</span>',
+        escapeHtml(item.subscriptionType || 'firehose'),
+        escapeHtml(item.workflowView || 'raw'),
+        `${escapeHtml(item.ageSeconds)}s`,
+        escapeHtml(item.observerId || item.remoteAddress || 'n/a')
+      ]), 'No active SSE connections right now.');
+      renderTable('workflowFanout', ['Workflow', 'Connections', 'Views', 'Subscription types'], (metrics.streams.byWorkflow || []).map((item) => [
+        item.workflowId ? `<code>${escapeHtml(item.workflowId)}</code>` : '<span class="empty">global</span>',
+        escapeHtml(item.count),
+        escapeHtml((item.views || []).join(', ') || 'raw'),
+        escapeHtml((item.subscriptionTypes || []).join(', ') || 'workflow')
+      ]), 'No workflow-scoped streams right now.');
+      renderTable('relationSizes', ['Table', 'Estimated rows', 'Size'], (metrics.database.relationSizes || []).map((item) => [
+        `<code>${escapeHtml(item.table_name)}</code>`,
+        escapeHtml(item.estimated_rows),
+        escapeHtml(item.pretty)
+      ]), 'No relation size data available.');
+      renderTable('workflowStatusCounts', ['Status', 'Count'], (metrics.database.workflowStatusCounts || []).map((item) => [
+        escapeHtml(item.status),
+        escapeHtml(item.count)
+      ]), 'No workflow status counts yet.');
+      renderTable('workflowTypeCounts', ['Type', 'Count'], (metrics.database.workflowTypeCounts || []).map((item) => [
+        `<code>${escapeHtml(item.type)}</code>`,
+        escapeHtml(item.count)
+      ]), 'No workflow type counts yet.');
+      renderTable('sessionSubscriptions', ['Workflow', 'Observer', 'Connection', 'Transport', 'View', 'Status'], (metrics.database.sessionSubscriptions || []).map((item) => [
+        `<code>${escapeHtml(item.workflow_id)}</code>`,
+        escapeHtml(item.observer_id || item.participant_id || 'n/a'),
+        escapeHtml(item.connection_id || 'observer-base'),
+        escapeHtml(item.transport || 'n/a'),
+        escapeHtml(item.view_name || item.scope_id || 'n/a'),
+        escapeHtml(item.status || 'unknown')
+      ]), 'No durable session subscriptions yet.');
+      renderTable('recentWorkflows', ['Workflow', 'Type', 'Status', 'Updated'], (metrics.database.recentWorkflows || []).map((item) => [
+        `<code>${escapeHtml(item.id)}</code>`,
+        `<code>${escapeHtml(item.type)}</code>`,
+        escapeHtml(item.status),
+        escapeHtml(item.updated_at)
+      ]), 'No recent workflows yet.');
+    }
+
+    async function loadMetrics() {
+      try {
+        const metrics = await fetchJson(`${API}/api/runtime/metrics`);
+        renderMetrics(metrics);
+        setStatus(`Runtime metrics updated at ${metrics.generatedAt}`);
+      } catch (error) {
+        setStatus(`Metrics failed: ${error.message}`, 'warn');
+      }
+    }
+
+    function syncAutoRefresh() {
+      if (refreshTimer) clearInterval(refreshTimer);
+      if (autoRefreshEnabled) {
+        refreshTimer = setInterval(() => {
+          loadMetrics().catch(() => {});
+        }, 5000);
+      }
+      document.getElementById('toggleAutoBtn').textContent = autoRefreshEnabled ? 'Pause Auto Refresh' : 'Resume Auto Refresh';
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', () => {
+      loadMetrics().catch(() => {});
+    });
+    document.getElementById('toggleAutoBtn').addEventListener('click', () => {
+      autoRefreshEnabled = !autoRefreshEnabled;
+      syncAutoRefresh();
+    });
+
+    loadMetrics().catch(() => {});
+    syncAutoRefresh();
+  </script>
+</body>
+</html>

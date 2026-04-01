@@ -44,6 +44,7 @@
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <a href="/">Back to Hub</a>
         <a href="/storage-manager.html">Open Storage Manager</a>
+        <a href="/runtime-metrics.html">Open Runtime Metrics</a>
       </div>
       <div class="badge-row">
         <span class="badge">Intent -> observe</span>
@@ -112,10 +113,13 @@
             </div>
           </div>
           <pre class="mono">const stream = new EventSource(`/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
-stream.onmessage = (event) => {
+const refresh = (event) => {
   const payload = JSON.parse(event.data);
   document.querySelector('#statusPill').textContent = payload.status || 'processing';
-};</pre>
+};
+stream.addEventListener('head.updated', refresh);
+stream.addEventListener('channel.message', refresh);
+stream.addEventListener('note.added', refresh);</pre>
         </section>
       </div>
 
@@ -257,9 +261,14 @@ stream.onmessage = (event) => {
       if (!workflowId) return;
       if (stream) stream.close();
       stream = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
-      stream.onmessage = async () => {
+      const refresh = async () => {
         await loadSnapshot();
       };
+      stream.addEventListener('head.updated', refresh);
+      stream.addEventListener('channel.message', refresh);
+      stream.addEventListener('note.added', refresh);
+      stream.addEventListener('chain.step', refresh);
+      stream.addEventListener('chain.completed', refresh);
     }
 
     document.getElementById('loadBtn').addEventListener('click', () => {

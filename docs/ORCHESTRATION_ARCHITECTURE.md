@@ -69,6 +69,7 @@ graph TD
 | Event stream | Publish immutable events for observers and projectors | workflow events + SSE |
 | Projection layer | Produce scoped views, artifacts, and session-friendly outputs | runtime commits + view projection |
 | Observer interfaces | Deliver workflow-relative state to clients and other machines | `/api/events/stream`, workflow queries, observer snapshot |
+| Runtime metrics | Show live stream fan-out, DB growth, workflow pressure, and current grid topology | `/api/runtime/metrics`, `apps/docs-site/public/runtime-metrics.html` |
 
 ### Optional components
 
@@ -258,6 +259,49 @@ sequenceDiagram
     participant API as API Gateway
     participant DB as Workflow Store
     participant W as Orchestrator Worker
+
+## 5. Observability And Runtime Metrics
+
+The platform should be observable at both the workflow layer and the system layer.
+
+### Workflow-layer observability
+
+- workflow snapshots
+- observer snapshots
+- intent surfaces
+- event history
+- receipts and checkpoints
+- artifacts
+
+### System-layer observability
+
+- live SSE stream connections
+- workflow fan-out by workflow id
+- durable session subscriptions
+- workflow counts by type and status
+- recent event and intent volume
+- database relation sizes
+- database connection pressure
+
+The current runtime surfaces this through:
+
+- `GET /api/runtime/metrics`
+- `http://localhost:3003/runtime-metrics.html`
+- `http://localhost:3003/observer-backend.html`
+- `http://localhost:3003/storage-manager.html`
+
+Operationally, this lets an engineer answer:
+
+- what is attached to the grid right now
+- which workflow ids are hot
+- whether the runtime is mostly idle, broad, or high-fan-out
+- whether event, artifact, or workflow tables are growing faster than expected
+
+The important distinction is:
+
+- live stream connections are API-process local
+- session subscription rows are durable
+- workflow state remains canonical in PostgreSQL
     participant PX as Projector
     participant OBS as Observer Client
 
