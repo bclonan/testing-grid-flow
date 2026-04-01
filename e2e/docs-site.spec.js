@@ -60,6 +60,80 @@ test.describe('Docs Site', () => {
         await expect(page.locator('#subAudit')).toContainText('redactedBody', { timeout: 15000 });
     });
 
+    test('should allow two browser pages to run independent channel demos concurrently', async ({ browser }, testInfo) => {
+        const pageA = await browser.newPage();
+        const pageB = await browser.newPage();
+        const docsUrl = 'http://localhost:3003/';
+
+        const channelA = `pw-channel-a-${testInfo.project.name}-${Date.now()}`.replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase();
+        const channelB = `pw-channel-b-${testInfo.project.name}-${Date.now()}`.replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase();
+
+        await pageA.goto(docsUrl, { waitUntil: 'domcontentloaded' });
+        await pageB.goto(docsUrl, { waitUntil: 'domcontentloaded' });
+
+        await pageA.locator('#channelIdentityKey').fill('browser-a');
+        await pageB.locator('#channelIdentityKey').fill('browser-b');
+        await pageA.locator('#channelName').fill(channelA);
+        await pageB.locator('#channelName').fill(channelB);
+
+        await pageA.getByRole('button', { name: /Bootstrap channel demo/i }).click({ force: true });
+        await pageB.getByRole('button', { name: /Bootstrap channel demo/i }).click({ force: true });
+
+        await expect.poll(async () => (await pageA.locator('#channelMeta').textContent()) || '', { timeout: 15000 }).toContain(channelA);
+        await expect.poll(async () => (await pageB.locator('#channelMeta').textContent()) || '', { timeout: 15000 }).toContain(channelB);
+
+        const workflowA = await pageA.locator('#channelExistingWorkflowId').inputValue();
+        const workflowB = await pageB.locator('#channelExistingWorkflowId').inputValue();
+        expect(workflowA).not.toBe(workflowB);
+
+        await pageA.locator('#channelMsg').fill('message from browser a');
+        await pageB.locator('#channelMsg').fill('message from browser b');
+        await pageA.getByRole('button', { name: /Publish scoped message/i }).click({ force: true });
+        await pageB.getByRole('button', { name: /Publish scoped message/i }).click({ force: true });
+
+        await expect(pageA.locator('#subRaw')).toContainText('message from browser a', { timeout: 15000 });
+        await expect(pageB.locator('#subRaw')).toContainText('message from browser b', { timeout: 15000 });
+        await expect(pageA.locator('#subRaw')).not.toContainText('message from browser b');
+        await expect(pageB.locator('#subRaw')).not.toContainText('message from browser a');
+
+        await pageA.close();
+        await pageB.close();
+    });
+
+    test('should keep a shared channel workflow in sync across two browser pages', async ({ browser }, testInfo) => {
+        const pageA = await browser.newPage();
+        const pageB = await browser.newPage();
+        const docsUrl = 'http://localhost:3003/';
+        const channelName = `pw-shared-${testInfo.project.name}-${Date.now()}`.replace(/[^a-zA-Z0-9-]/g, '-').toLowerCase();
+
+        await pageA.goto(docsUrl, { waitUntil: 'domcontentloaded' });
+        await pageB.goto(docsUrl, { waitUntil: 'domcontentloaded' });
+
+        await pageA.locator('#channelIdentityKey').fill('shared-actor');
+        await pageA.locator('#channelConnectionKey').fill('tab-a');
+        await pageA.locator('#channelName').fill(channelName);
+        await pageA.getByRole('button', { name: /Bootstrap channel demo/i }).click({ force: true });
+
+        await expect.poll(async () => (await pageA.locator('#channelMeta').textContent()) || '', { timeout: 15000 }).toContain(channelName);
+        const workflowId = await pageA.locator('#channelExistingWorkflowId').inputValue();
+
+        await pageB.locator('#channelIdentityKey').fill('shared-actor');
+        await pageB.locator('#channelConnectionKey').fill('tab-b');
+        await pageB.locator('#channelExistingWorkflowId').fill(workflowId);
+        await pageB.getByRole('button', { name: /Open existing workflow/i }).click({ force: true });
+
+        await expect.poll(async () => (await pageB.locator('#channelMeta').textContent()) || '', { timeout: 15000 }).toContain(workflowId);
+
+        await pageA.locator('#channelMsg').fill('shared message from tab a');
+        await pageA.getByRole('button', { name: /Publish scoped message/i }).click({ force: true });
+
+        await expect(pageA.locator('#subRaw')).toContainText('shared message from tab a', { timeout: 15000 });
+        await expect(pageB.locator('#subRaw')).toContainText('shared message from tab a', { timeout: 15000 });
+
+        await pageA.close();
+        await pageB.close();
+    });
+
     test('should keep homepage readable on mobile', async ({ page }) => {
         await page.goto('/', { waitUntil: 'domcontentloaded' });
         await page.setViewportSize({ width: 390, height: 844 });

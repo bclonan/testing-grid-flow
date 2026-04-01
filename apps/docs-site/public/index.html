@@ -1054,7 +1054,22 @@ npm run test:verify</pre>
             Channel name
             <input id="channelName" value="shared-grid-channel" />
           </label>
-          <button id="channelBootstrapBtn" type="button">Bootstrap channel demo</button>
+          <label>
+            Browser identity key
+            <input id="channelIdentityKey" value="" />
+          </label>
+          <label>
+            Browser connection key
+            <input id="channelConnectionKey" value="" />
+          </label>
+          <label>
+            Existing workflow id
+            <input id="channelExistingWorkflowId" value="" />
+          </label>
+          <div class="toolbar-grid">
+            <button id="channelBootstrapBtn" type="button">Bootstrap channel demo</button>
+            <button id="channelOpenBtn" type="button">Open existing workflow</button>
+          </div>
 
           <label>
             Message
@@ -1088,7 +1103,7 @@ npm run test:verify</pre>
             <button id="channelRefreshBtn" type="button">Refresh snapshot</button>
           </div>
 
-          <p class="hint">Bootstrap first, then publish a few audience-scoped messages. The snapshot and live panes should diverge in exactly the way the projections define.</p>
+          <p class="hint">Bootstrap first, then publish a few audience-scoped messages. Use the same workflow id to share one channel across browsers, but keep a different browser connection key per tab. Identity is the actor. Connection is the live browser attachment.</p>
 
           <div id="channelStatus" class="status-row">
             <span class="status-pill">idle</span>
@@ -1144,10 +1159,9 @@ npm run test:verify</pre>
   <script>
     const API = 'http://localhost:3000';
     let channelWorkflowId = null;
-    let rawES;
-    let customerES;
-    let opsES;
-    let auditES;
+    let channelStream = null;
+    let channelRefreshTimer = null;
+    let lastChannelSnapshotSignature = '';
 
     async function fetchJson(url, options = {}) {
       const response = await fetch(url, options);
@@ -1167,6 +1181,34 @@ npm run test:verify</pre>
     function setChannelStatus(messages = [], tone = 'info') {
       const host = document.getElementById('channelStatus');
       host.innerHTML = messages.map((message) => `<span class="status-pill${tone === 'error' ? ' error' : tone === 'ready' ? ' ready' : ''}">${message}</span>`).join('');
+    }
+
+    function ensureChannelIdentityKey() {
+      const host = document.getElementById('channelIdentityKey');
+      const existing = host.value.trim() || sessionStorage.getItem('runtime-grid-channel-identity');
+      if (existing) {
+        host.value = existing;
+        sessionStorage.setItem('runtime-grid-channel-identity', existing);
+        return existing;
+      }
+      const generated = `browser-${Math.random().toString(36).slice(2, 8)}`;
+      host.value = generated;
+      sessionStorage.setItem('runtime-grid-channel-identity', generated);
+      return generated;
+    }
+
+    function ensureChannelConnectionKey() {
+      const host = document.getElementById('channelConnectionKey');
+      const existing = host.value.trim() || sessionStorage.getItem('runtime-grid-channel-connection');
+      if (existing) {
+        host.value = existing;
+        sessionStorage.setItem('runtime-grid-channel-connection', existing);
+        return existing;
+      }
+      const generated = `tab-${Math.random().toString(36).slice(2, 8)}`;
+      host.value = generated;
+      sessionStorage.setItem('runtime-grid-channel-connection', generated);
+      return generated;
     }
 
     function clearChannelLogs() {
@@ -1223,11 +1265,18 @@ npm run test:verify</pre>
       renderChannelPaneSnapshot('audit', projections.audit || [], snapshot);
     }
 
-    function appendChannelEvent(targetId, label, payload) {
-      const host = document.getElementById(targetId);
-      const stamp = new Date().toLocaleTimeString();
-      host.textContent += `\n\n[live ${stamp}] ${label}\n${JSON.stringify(payload, null, 2)}`;
-      host.scrollTop = host.scrollHeight;
+    function updateChannelWorkflowInputs(workflowId, channelName = null) {
+      channelWorkflowId = workflowId;
+      document.getElementById('channelExistingWorkflowId').value = workflowId || '';
+      if (channelName) document.getElementById('channelName').value = channelName;
+    }
+
+    function startChannelAutoRefresh() {
+      if (channelRefreshTimer) clearInterval(channelRefreshTimer);
+      channelRefreshTimer = setInterval(() => {
+        if (!channelWorkflowId) return;
+        refreshChannelSnapshot({ silent: true }).catch(() => {});
+      }, 2000);
     }
 
     function applyChannelPaneMode() {
@@ -1238,10 +1287,13 @@ npm run test:verify</pre>
     }
 
     function closeChannelSubscribers() {
-      [rawES, customerES, opsES, auditES].forEach((stream) => stream && stream.close());
+      if (channelStream) channelStream.close();
+      channelStream = null;
+      if (channelRefreshTimer) clearInterval(channelRefreshTimer);
+      channelRefreshTimer = null;
     }
 
-    async function refreshChannelSnapshot() {
+    async function refreshChannelSnapshot(options = {}) {
       if (!channelWorkflowId) {
         document.getElementById('channelMeta').textContent = 'Bootstrap the channel demo to load workflow state.';
         return;
@@ -1249,10 +1301,24 @@ npm run test:verify</pre>
 
       const snapshot = await fetchJson(`${API}/api/channel-demo/${channelWorkflowId}`);
       const projections = snapshot.projections || {};
-      document.getElementById('channelMeta').textContent = JSON.stringify(snapshot, null, 2);
-      renderChannelPanesFromSnapshot(snapshot);
+      updateChannelWorkflowInputs(snapshot.workflowId, snapshot.channelName || null);
+      const identityKey = ensureChannelIdentityKey();
+      const connectionKey = ensureChannelConnectionKey();
+      const signature = JSON.stringify({
+        workflowId: snapshot.workflowId,
+        messageCount: (snapshot.messages || []).length,
+        lastMessage: snapshot.messages?.[snapshot.messages.length - 1]?.id || null
+      });
+      if (signature !== lastChannelSnapshotSignature || !options.silent) {
+        document.getElementById('channelMeta').textContent = JSON.stringify(snapshot, null, 2);
+        renderChannelPanesFromSnapshot(snapshot);
+        lastChannelSnapshotSignature = signature;
+      }
       setChannelStatus([
         `workflow ${channelWorkflowId.slice(0, 8)}`,
+        `identity ${identityKey}`,
+        `connection ${connectionKey}`,
+        `channel ${snapshot.channelName || 'n/a'}`,
         `messages ${(snapshot.messages || []).length}`,
         `customer ${(projections.customer || []).length}`,
         `ops ${(projections.ops || []).length}`,
@@ -1263,26 +1329,30 @@ npm run test:verify</pre>
     function attachChannelSubscribers(workflowId) {
       closeChannelSubscribers();
       clearChannelLogs();
-      setChannelStatus(['connecting raw', 'connecting customer', 'connecting ops', 'connecting audit']);
-
-      rawES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=raw`);
-      customerES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=customer`);
-      opsES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=ops`);
-      auditES = new EventSource(`${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${workflowId}&view=audit`);
-
-      rawES.onopen = () => setChannelStatus(['raw connected', 'customer connecting', 'ops connecting', 'audit connecting']);
-      customerES.onopen = () => setChannelStatus(['raw connected', 'customer connected', 'ops connecting', 'audit connecting']);
-      opsES.onopen = () => setChannelStatus(['raw connected', 'customer connected', 'ops connected', 'audit connecting']);
-      auditES.onopen = () => setChannelStatus(['raw connected', 'customer connected', 'ops connected', 'audit connected'], 'ready');
-
-      rawES.onmessage = (event) => appendChannelEvent('subRaw', 'raw', JSON.parse(event.data));
-      customerES.onmessage = (event) => appendChannelEvent('subCustomer', 'customer', JSON.parse(event.data));
-      opsES.onmessage = (event) => appendChannelEvent('subOps', 'ops', JSON.parse(event.data));
-      auditES.onmessage = (event) => appendChannelEvent('subAudit', 'audit', JSON.parse(event.data));
-
-      [rawES, customerES, opsES, auditES].forEach((stream) => {
-        stream.onerror = () => setChannelStatus(['stream error'], 'error');
-      });
+      updateChannelWorkflowInputs(workflowId);
+      lastChannelSnapshotSignature = '';
+      setChannelStatus([`connecting ${workflowId.slice(0, 8)}`, `identity ${ensureChannelIdentityKey()}`, `connection ${ensureChannelConnectionKey()}`, '1 shared stream']);
+      const connectionKey = encodeURIComponent(ensureChannelConnectionKey());
+      channelStream = new EventSource(`${API}/api/events/stream?subscriptionType=workflow&workflowId=${workflowId}&types=head.updated,channel.message&connectionId=${connectionKey}`);
+      channelStream.onopen = () => setChannelStatus([`workflow ${workflowId.slice(0, 8)}`, `identity ${ensureChannelIdentityKey()}`, `connection ${ensureChannelConnectionKey()}`, 'live stream connected'], 'ready');
+      const handleChannelEvent = async (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          await refreshChannelSnapshot();
+          setChannelStatus([
+            `workflow ${workflowId.slice(0, 8)}`,
+            `identity ${ensureChannelIdentityKey()}`,
+            `connection ${ensureChannelConnectionKey()}`,
+            `last event ${payload.eventType || 'event'}`
+          ], 'ready');
+        } catch (error) {
+          setChannelStatus([`stream refresh failed: ${error.message}`], 'error');
+        }
+      };
+      channelStream.addEventListener('channel.message', handleChannelEvent);
+      channelStream.addEventListener('head.updated', handleChannelEvent);
+      channelStream.onerror = () => setChannelStatus(['stream error'], 'error');
+      startChannelAutoRefresh();
     }
 
     async function loadSubs() {
@@ -1314,18 +1384,35 @@ npm run test:verify</pre>
 
     document.getElementById('channelBootstrapBtn').addEventListener('click', async () => {
       try {
-        const channelName = document.getElementById('channelName').value.trim() || 'shared-grid-channel';
+        const identityKey = ensureChannelIdentityKey();
+        const channelName = document.getElementById('channelName').value.trim() || `shared-grid-channel-${identityKey}`;
         const data = await fetchJson(`${API}/api/channel-demo/bootstrap`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ channelName })
+          body: JSON.stringify({ channelName, senderId: identityKey })
         });
-        channelWorkflowId = data.workflowId;
+        updateChannelWorkflowInputs(data.workflowId, channelName);
         attachChannelSubscribers(channelWorkflowId);
         await refreshChannelSnapshot();
       } catch (error) {
         document.getElementById('channelMeta').textContent = `Error: ${error.message}`;
         setChannelStatus([`bootstrap failed: ${error.message}`], 'error');
+      }
+    });
+
+    document.getElementById('channelOpenBtn').addEventListener('click', async () => {
+      try {
+        const workflowId = document.getElementById('channelExistingWorkflowId').value.trim();
+        if (!workflowId) {
+          alert('Enter a workflow id to open');
+          return;
+        }
+        updateChannelWorkflowInputs(workflowId);
+        attachChannelSubscribers(workflowId);
+        await refreshChannelSnapshot();
+      } catch (error) {
+        document.getElementById('channelMeta').textContent = `Error: ${error.message}`;
+        setChannelStatus([`open failed: ${error.message}`], 'error');
       }
     });
 
@@ -1337,10 +1424,11 @@ npm run test:verify</pre>
         }
         const body = document.getElementById('channelMsg').value;
         const audience = document.getElementById('channelAudience').value;
+        const identityKey = ensureChannelIdentityKey();
         await fetchJson(`${API}/api/channel-demo/${channelWorkflowId}/publish`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ senderId: 'docs-site', body, audience, tags: ['demo', audience] })
+          body: JSON.stringify({ senderId: identityKey, body, audience, tags: ['demo', audience, `identity:${identityKey}`] })
         });
         await refreshChannelSnapshot();
       } catch (error) {
@@ -1357,8 +1445,17 @@ npm run test:verify</pre>
     });
 
     document.getElementById('channelPaneMode').addEventListener('change', applyChannelPaneMode);
+    document.getElementById('channelIdentityKey').addEventListener('change', ensureChannelIdentityKey);
+    document.getElementById('channelConnectionKey').addEventListener('change', ensureChannelConnectionKey);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && channelWorkflowId) {
+        refreshChannelSnapshot().catch(() => {});
+      }
+    });
     window.addEventListener('beforeunload', closeChannelSubscribers);
 
+    ensureChannelIdentityKey();
+    ensureChannelConnectionKey();
     applyChannelPaneMode();
     loadSubs();
     loadDecisions();

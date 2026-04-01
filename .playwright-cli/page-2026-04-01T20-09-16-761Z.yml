@@ -1,0 +1,530 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - generic [ref=e6]:
+      - heading "Runtime Grid" [level=1] [ref=e7]
+      - paragraph [ref=e8]: Event-sourced workflow orchestration, shared context chains, and scoped subscriber views.
+    - generic [ref=e9]:
+      - link "Start Here" [ref=e10] [cursor=pointer]:
+        - /url: "#start-here"
+      - link "System" [ref=e11] [cursor=pointer]:
+        - /url: "#system"
+      - link "Architecture" [ref=e12] [cursor=pointer]:
+        - /url: "#architecture"
+      - link "Build Workflows" [ref=e13] [cursor=pointer]:
+        - /url: "#build"
+      - link "Tooling" [ref=e14] [cursor=pointer]:
+        - /url: "#tooling"
+      - link "Tests" [ref=e15] [cursor=pointer]:
+        - /url: "#tests"
+      - link "Scoped Channel Demo" [ref=e16] [cursor=pointer]:
+        - /url: "#channel-demo"
+  - generic [ref=e18]:
+    - generic [ref=e19]:
+      - generic [ref=e20]: Workflow Runtime And Orchestrator
+      - heading "Build almost any workflow from prompts, variables, DB state, files, or APIs, then carry context forward step by step." [level=2] [ref=e21]
+      - paragraph [ref=e22]: Runtime Grid is a stateful orchestration surface backed by PostgreSQL, workflow heads, artifacts, intents, streaming events, and context-aware chain execution. If you just want the easy path, start in the builder, pick a plain-language recipe, submit it, then copy the generated frontend hookup code. If you need more control, the same runtime still supports prompts, references, database pulls, APIs, files, parallel branches, and scoped subscriber views.
+      - generic [ref=e23]:
+        - link "Open AI Task Bot" [ref=e24] [cursor=pointer]:
+          - /url: http://localhost:3003/ai-task-bot.html
+        - link "Open Workflow Builder" [ref=e25] [cursor=pointer]:
+          - /url: http://localhost:3004
+        - link "Open Live Workflows" [ref=e26] [cursor=pointer]:
+          - /url: ./workflows.html
+        - link "Open Storage Manager" [ref=e27] [cursor=pointer]:
+          - /url: ./storage-manager.html
+    - generic [ref=e28]:
+      - generic [ref=e29]:
+        - strong [ref=e30]: Core Idea
+        - text: Workflows store evolving context in the database so every step and subscriber can reason from the same durable state.
+      - generic [ref=e31]:
+        - strong [ref=e32]: Why It Feels Different
+        - text: It combines orchestration, event streaming, artifacts, workflow views, and chain execution instead of treating each tool run as isolated.
+      - generic [ref=e33]:
+        - strong [ref=e34]: What You Can Model
+        - text: DB pulls, API fan-out, structured transforms, scoped messages, file generation, doc updates, and cross-step context carry.
+  - generic [ref=e35]:
+    - generic [ref=e36]:
+      - generic [ref=e37]: Services
+      - generic [ref=e38]: 6 + worker
+      - paragraph [ref=e39]: PostgreSQL, API, docs site, workflow builder, customer UI, bank ops UI, plus the worker loop.
+    - generic [ref=e40]:
+      - generic [ref=e41]: Workflow Inputs
+      - generic [ref=e42]: Prompt + vars + refs + docs
+      - paragraph [ref=e43]: Chains can start from freeform text, variables, database references, shared docs, and metadata.
+    - generic [ref=e44]:
+      - generic [ref=e45]: Execution Model
+      - generic [ref=e46]: Sequential + parallel
+      - paragraph [ref=e47]: Steps can run in order, branch in parallel, merge results back, and emit artifacts or channel events.
+    - generic [ref=e48]:
+      - generic [ref=e49]: Visibility
+      - generic [ref=e50]: Raw / customer / ops / audit
+      - paragraph [ref=e51]: The same workflow can be projected into multiple subscriber views without duplicating business logic.
+  - generic [ref=e52]:
+    - link "AI Task Bot Use the richer orchestration surface with prompts, variables, references, docs, and custom chain JSON." [ref=e53] [cursor=pointer]:
+      - /url: http://localhost:3003/ai-task-bot.html
+      - heading "AI Task Bot" [level=3] [ref=e54]
+      - paragraph [ref=e55]: Use the richer orchestration surface with prompts, variables, references, docs, and custom chain JSON.
+    - link "Workflow Builder Use the lighter builder UI to submit intent-ready workflow chains, then observe the orchestrator process them." [ref=e56] [cursor=pointer]:
+      - /url: http://localhost:3004
+      - heading "Workflow Builder" [level=3] [ref=e57]
+      - paragraph [ref=e58]: Use the lighter builder UI to submit intent-ready workflow chains, then observe the orchestrator process them.
+    - link "Live Workflows Inspect workflow status, watch transitions, and confirm heads, intents, and outputs are moving." [ref=e59] [cursor=pointer]:
+      - /url: ./workflows.html
+      - heading "Live Workflows" [level=3] [ref=e60]
+      - paragraph [ref=e61]: Inspect workflow status, watch transitions, and confirm heads, intents, and outputs are moving.
+    - link "Observer Backend Studio Inspect intents, claims, events, context usage, session records, and client-side DOM or table projection patterns." [ref=e62] [cursor=pointer]:
+      - /url: ./observer-backend.html
+      - heading "Observer Backend Studio" [level=3] [ref=e63]
+      - paragraph [ref=e64]: Inspect intents, claims, events, context usage, session records, and client-side DOM or table projection patterns.
+    - link "Storage Manager Inspect workflow storage, observer snapshots, scenario records, codebase records, and generated builder files from one runtime-backed page." [ref=e65] [cursor=pointer]:
+      - /url: ./storage-manager.html
+      - heading "Storage Manager" [level=3] [ref=e66]
+      - paragraph [ref=e67]: Inspect workflow storage, observer snapshots, scenario records, codebase records, and generated builder files from one runtime-backed page.
+    - link "Machine Runner Submit idempotent machine jobs, reopen the same run by key, and inspect observer-ready output for services or frontend code." [ref=e68] [cursor=pointer]:
+      - /url: ./machine-runner.html
+      - heading "Machine Runner" [level=3] [ref=e69]
+      - paragraph [ref=e70]: Submit idempotent machine jobs, reopen the same run by key, and inspect observer-ready output for services or frontend code.
+    - link "Session Kernel Demo Watch one shared session produce different customer and ops projections, intent surfaces, receipts, and checkpoints." [ref=e71] [cursor=pointer]:
+      - /url: ./session-kernel.html
+      - heading "Session Kernel Demo" [level=3] [ref=e72]
+      - paragraph [ref=e73]: Watch one shared session produce different customer and ops projections, intent surfaces, receipts, and checkpoints.
+    - link "Customer App See a user-facing workflow surface with scoped projection and transaction-driven events." [ref=e74] [cursor=pointer]:
+      - /url: http://localhost:3001
+      - heading "Customer App" [level=3] [ref=e75]
+      - paragraph [ref=e76]: See a user-facing workflow surface with scoped projection and transaction-driven events.
+    - link "Bank Ops App See the operational side of the same system with notes, approvals, and higher-fidelity workflow controls." [ref=e77] [cursor=pointer]:
+      - /url: http://localhost:3002
+      - heading "Bank Ops App" [level=3] [ref=e78]
+      - paragraph [ref=e79]: See the operational side of the same system with notes, approvals, and higher-fidelity workflow controls.
+    - link "Raw API Inspect the underlying data directly when you need exact workflow payloads and context state." [ref=e80] [cursor=pointer]:
+      - /url: http://localhost:3000/api/workflows
+      - heading "Raw API" [level=3] [ref=e81]
+      - paragraph [ref=e82]: Inspect the underlying data directly when you need exact workflow payloads and context state.
+  - generic [ref=e83]:
+    - heading "Start Here" [level=2] [ref=e84]
+    - paragraph [ref=e85]: "The simplest way to use the platform is: choose a recipe, submit a workflow, then paste the generated frontend code into your app. You do not need to understand the lower-level orchestration model before you can get value from it."
+    - generic [ref=e86]:
+      - article [ref=e87]:
+        - generic [ref=e88]: "1"
+        - heading "Pick a recipe" [level=3] [ref=e89]
+        - paragraph [ref=e90]: Open the builder and choose something like AI summary, dashboard feed, API sync, or web research. The page creates the starter chain for you.
+      - article [ref=e91]:
+        - generic [ref=e92]: "2"
+        - heading "Fill plain-language fields" [level=3] [ref=e93]
+        - paragraph [ref=e94]: Describe what you want, where the data starts, what the output should look like, and who needs to see it.
+      - article [ref=e95]:
+        - generic [ref=e96]: "3"
+        - heading "Submit the intent" [level=3] [ref=e97]
+        - paragraph [ref=e98]: The API creates the workflow and queues the background work. The worker observes, executes, and keeps state current.
+      - article [ref=e99]:
+        - generic [ref=e100]: "4"
+        - heading "Copy the hookup code" [level=3] [ref=e101]
+        - paragraph [ref=e102]: The builder generates fetch, connector, DOM, and React examples so a frontend can subscribe to the workflow without hardcoding branching logic.
+      - article [ref=e103]:
+        - generic [ref=e104]: "5"
+        - heading "Or use the machine side" [level=3] [ref=e105]
+        - paragraph [ref=e106]: If the caller is another service, cron, or worker, open Machine Runner and submit an idempotent run key instead of wiring low-level runtime calls yourself.
+    - generic [ref=e107]:
+      - link "Open The Simple Builder" [ref=e108] [cursor=pointer]:
+        - /url: http://localhost:3004
+      - link "Open Machine Runner" [ref=e109] [cursor=pointer]:
+        - /url: ./machine-runner.html
+  - generic [ref=e110]:
+    - generic [ref=e111]:
+      - heading "What The System Is" [level=2] [ref=e112]
+      - paragraph [ref=e113]: Runtime Grid is a local event-sourced workflow runtime. The API owns workflow creation, context mutation, event publication, intent submission, scoped projections, and file or artifact output. PostgreSQL stores the workflow state and event history. The worker observes and executes background intents and schedules. The docs site and other UIs are clients of the same orchestrator rather than separate systems.
+      - generic [ref=e114]:
+        - generic [ref=e115]: input
+        - generic [ref=e116]: workflow created
+        - generic [ref=e117]: step runs
+        - generic [ref=e118]: context updated
+        - generic [ref=e119]: artifact emitted
+        - generic [ref=e120]: views streamed
+      - generic [ref=e121]: The important design choice is that the workflow owns durable context. Tools and steps do not need to guess what happened before them, because the current state, references, docs, outputs, and timeline are already in the workflow record.
+    - complementary [ref=e122]:
+      - heading "Core URLs" [level=2] [ref=e123]
+      - generic [ref=e124]: API http://localhost:3000 Docs / homepage http://localhost:3003 AI Task Bot http://localhost:3003/ai-task-bot.html Workflow Builder http://localhost:3004 Storage Manager http://localhost:3003/storage-manager.html Observer Studio http://localhost:3003/observer-backend.html Machine Runner http://localhost:3003/machine-runner.html Session Kernel http://localhost:3003/session-kernel.html Customer UI http://localhost:3001 Bank Ops UI http://localhost:3002
+      - paragraph [ref=e125]:
+        - text: "Fastest local start:"
+        - code [ref=e126]: .\START.ps1
+      - paragraph [ref=e127]:
+        - text: "Fast verification:"
+        - code [ref=e128]: npm test
+        - text: then
+        - code [ref=e129]: npm run test:smoke
+  - generic [ref=e130]:
+    - heading "Architecture" [level=2] [ref=e131]
+    - paragraph [ref=e132]: The platform is arranged around durable workflow state and append-only events. Instead of calling tools in isolation and losing reasoning state, Runtime Grid persists a workflow context that can be inspected, patched, projected, and continued.
+    - generic [ref=e133]:
+      - article [ref=e134]:
+        - heading "API" [level=3] [ref=e135]
+        - paragraph [ref=e136]: Creates workflows, runs builder chains, streams events, exposes projections, writes artifacts, and mediates all main orchestration actions.
+        - list [ref=e137]:
+          - listitem [ref=e138]:
+            - code [ref=e139]: POST /api/builder/run
+            - text: starts chain workflows
+          - listitem [ref=e140]:
+            - code [ref=e141]: GET /api/events/stream
+            - text: streams SSE updates
+          - listitem [ref=e142]:
+            - code [ref=e143]: POST /api/channel-demo/*
+            - text: powers scoped channel projection
+      - article [ref=e144]:
+        - heading "PostgreSQL" [level=3] [ref=e145]
+        - paragraph [ref=e146]: Stores workflows, heads, patch bundles, artifacts, intents, schedules, and events as the durable source of truth.
+        - list [ref=e147]:
+          - listitem [ref=e148]:
+            - text: Current workflow context lives in
+            - code [ref=e149]: context_json
+          - listitem [ref=e150]: Events provide replayable change history
+          - listitem [ref=e151]: Artifacts provide named outputs and snapshots
+      - article [ref=e152]:
+        - heading "Worker" [level=3] [ref=e153]
+        - paragraph [ref=e154]: Claims intents, processes background work, and drives scheduled execution without blocking the request path.
+        - list [ref=e155]:
+          - listitem [ref=e156]: Waits for DB readiness on startup
+          - listitem [ref=e157]: Reduces cold-boot noise
+          - listitem [ref=e158]: Handles async workflow progression
+      - article [ref=e159]:
+        - heading "UIs" [level=3] [ref=e160]
+        - paragraph [ref=e161]: The docs hub, AI Task Bot, builder, customer app, and ops app are all thin clients over the same orchestration layer.
+        - list [ref=e162]:
+          - listitem [ref=e163]: Shared workflows, different views
+          - listitem [ref=e164]: No duplicated orchestration logic per UI
+          - listitem [ref=e165]: Easy to add more surfaces later
+  - generic [ref=e166]:
+    - heading "How It Works" [level=2] [ref=e167]
+    - generic [ref=e168]:
+      - article [ref=e169]:
+        - generic [ref=e170]: "1"
+        - heading "Seed a workflow" [level=3] [ref=e171]
+        - paragraph [ref=e172]: Start from a prompt, manual input, DB references, shared docs, metadata, or all of them together.
+      - article [ref=e173]:
+        - generic [ref=e174]: "2"
+        - heading "Attach executable steps" [level=3] [ref=e175]
+        - paragraph [ref=e176]:
+          - text: Add transforms like
+          - code [ref=e177]: db.read
+          - text: ","
+          - code [ref=e178]: transform.template
+          - text: ","
+          - code [ref=e179]: transform.math
+          - text: ","
+          - code [ref=e180]: file.write_text
+          - text: ", or"
+          - code [ref=e181]: parallel.group
+          - text: .
+      - article [ref=e182]:
+        - generic [ref=e183]: "3"
+        - heading "Carry context forward" [level=3] [ref=e184]
+        - paragraph [ref=e185]: Each step writes outputs into workflow variables so later steps can reuse them without having to recompute or refetch.
+      - article [ref=e186]:
+        - generic [ref=e187]: "4"
+        - heading "Merge back into shared docs or references" [level=3] [ref=e188]
+        - paragraph [ref=e189]:
+          - text: Use
+          - code [ref=e190]: context.merge
+          - text: to update shared docs, references, or metadata so branches can enrich the main workflow state.
+      - article [ref=e191]:
+        - generic [ref=e192]: "5"
+        - heading "Emit artifacts and views" [level=3] [ref=e193]
+        - paragraph [ref=e194]: Final outputs can be files, workflow artifacts, or subscriber-visible messages projected into different views.
+      - article [ref=e195]:
+        - generic [ref=e196]: "6"
+        - heading "Observe everything live" [level=3] [ref=e197]
+        - paragraph [ref=e198]: SSE streams let raw, customer, ops, and audit subscribers watch the same workflow through different projections.
+  - generic [ref=e199]:
+    - heading "What Makes It Different" [level=2] [ref=e200]
+    - generic [ref=e201]:
+      - article [ref=e202]:
+        - heading "Typical single-run automation" [level=3] [ref=e203]
+        - paragraph [ref=e204]: Inputs are posted, a tool runs once, and the result is returned. Cross-step state is fragile, subscriber-specific views are bolted on later, and orchestration context is easy to lose.
+      - article [ref=e205]:
+        - heading "Runtime Grid" [level=3] [ref=e206]
+        - paragraph [ref=e207]: Workflows persist context, state transitions, references, docs, outputs, and events. New steps, branches, and views can all reason from the same durable workflow record.
+  - generic [ref=e208]:
+    - heading "Scoped Sessions, Scoped Views, And Databases" [level=2] [ref=e209]
+    - paragraph [ref=e210]: A scoped session in this system is really a workflow-centered state boundary. One workflow can have a customer-safe view, an ops-heavy view, and an audit-friendly view without changing the underlying source workflow. The workflow stays singular; the projections change.
+    - generic [ref=e211]:
+      - article [ref=e212]:
+        - heading "Shared DB-backed context" [level=3] [ref=e213]
+        - paragraph [ref=e214]: Workflow context is stored centrally in PostgreSQL and can include variables, references, docs, files, timeline entries, and metadata.
+      - article [ref=e215]:
+        - heading "Scoped subscribers" [level=3] [ref=e216]
+        - paragraph [ref=e217]:
+          - text: Subscribers connect to the same workflow stream but request a projection like
+          - code [ref=e218]: raw
+          - text: ","
+          - code [ref=e219]: customer
+          - text: ","
+          - code [ref=e220]: ops
+          - text: ", or"
+          - code [ref=e221]: audit
+          - text: .
+      - article [ref=e222]:
+        - heading "Scoped outputs" [level=3] [ref=e223]
+        - paragraph [ref=e224]: A message or output can be intended for all, for customer, for ops, or for audit-specific interpretation while remaining part of the same workflow history.
+      - article [ref=e225]:
+        - heading "No fake duplication" [level=3] [ref=e226]
+        - paragraph [ref=e227]: You do not have to fork the workflow just to show different stakeholders different levels of detail.
+  - generic [ref=e228]:
+    - heading "How To Build Or Support Almost Any Workflow" [level=2] [ref=e229]
+    - paragraph [ref=e230]: The builder runtime is already set up for richer orchestration. A workflow can pull rows from a DB, transform them, call helper steps, branch in parallel, merge updates into shared docs, and generate files or artifacts as final outputs.
+    - generic [ref=e231]:
+      - article [ref=e232]:
+        - heading "Database pull" [level=3] [ref=e233]
+        - paragraph [ref=e234]:
+          - text: Use
+          - code [ref=e235]: db.read
+          - text: to fetch counts, records, or context needed by later steps.
+        - list [ref=e236]:
+          - listitem [ref=e237]: Load supporting state before analysis
+          - listitem [ref=e238]: Branch differently based on live DB conditions
+          - listitem [ref=e239]: Store results in workflow variables
+      - article [ref=e240]:
+        - heading "API call support" [level=3] [ref=e241]
+        - paragraph [ref=e242]: Add a new step type for outbound API work in the builder executor when you want the workflow to enrich itself from external services.
+        - list [ref=e243]:
+          - listitem [ref=e244]:
+            - text: Implement in
+            - code [ref=e245]: executeBuilderAtomicStep(...)
+          - listitem [ref=e246]: Write results back into variables or docs
+          - listitem [ref=e247]: Smoke test it after adding the step
+      - article [ref=e248]:
+        - heading "File formatting" [level=3] [ref=e249]
+        - paragraph [ref=e250]:
+          - text: Generate reports, payload snapshots, or transformed outputs using templates and
+          - code [ref=e251]: file.write_text
+          - text: .
+        - list [ref=e252]:
+          - listitem [ref=e253]: Create run outputs in a stable location
+          - listitem [ref=e254]: Store references in workflow context
+          - listitem [ref=e255]: Keep artifacts inspectable after execution
+      - article [ref=e256]:
+        - heading "Carry context chains" [level=3] [ref=e257]
+        - paragraph [ref=e258]: Every step can consume values from earlier steps, which means workflows can progressively accumulate context instead of overwriting it.
+        - list [ref=e259]:
+          - listitem [ref=e260]:
+            - text: Use
+            - code [ref=e261]: "{{var}}"
+            - text: style templating
+          - listitem [ref=e262]:
+            - text: Reuse
+            - code [ref=e263]: step_n
+            - text: outputs
+          - listitem [ref=e264]: Preserve docs, refs, and metadata across the chain
+      - article [ref=e265]:
+        - heading "Parallel orchestration" [level=3] [ref=e266]
+        - paragraph [ref=e267]:
+          - text: Use
+          - code [ref=e268]: parallel.group
+          - text: when separate branches can run against the same seed context and later merge into the parent workflow.
+        - list [ref=e269]:
+          - listitem [ref=e270]: Run analysis and formatting together
+          - listitem [ref=e271]: Merge outputs back into shared docs
+          - listitem [ref=e272]: Keep branch state visible in the workflow
+      - article [ref=e273]:
+        - heading "Custom steps" [level=3] [ref=e274]
+        - paragraph [ref=e275]: New workflow capabilities are added at the step layer, not by inventing a whole new orchestration subsystem each time.
+        - list [ref=e276]:
+          - listitem [ref=e277]: Extend the API executor
+          - listitem [ref=e278]: Add smoke coverage
+          - listitem [ref=e279]: Document the step in the builder docs
+    - generic [ref=e280]: "Example pattern input + variables + references + sharedDocs -> db.read -> transform.template -> parallel.group -> branch A: analyze -> branch B: format -> context.merge -> file.write_text or artifact.emit -> stream scoped updates to subscribers"
+  - generic [ref=e281]:
+    - heading "Docs And Operating Guides" [level=2] [ref=e282]
+    - generic [ref=e283]:
+      - generic [ref=e284]:
+        - heading "README" [level=3] [ref=e285]
+        - paragraph [ref=e286]: Top-level orientation, local URLs, quick start, and the current stack shape.
+        - paragraph [ref=e287]:
+          - code [ref=e288]: README.md
+      - generic [ref=e289]:
+        - heading "Local Setup And Extension" [level=3] [ref=e290]
+        - paragraph [ref=e291]: Canonical local runbook covering startup, validation, worker behavior, and how to extend the builder runtime.
+        - paragraph [ref=e292]:
+          - code [ref=e293]: docs/LOCAL_SETUP_AND_EXTENSION.md
+      - generic [ref=e294]:
+        - heading "Session Kernel" [level=3] [ref=e295]
+        - paragraph [ref=e296]: Defines the observer-relative tunnel runtime, session state model, projection flow, intent surfaces, replay, and plugin seams.
+        - paragraph [ref=e297]:
+          - code [ref=e298]: docs/SESSION_KERNEL_ARCHITECTURE.md
+      - generic [ref=e299]:
+        - heading "AI Task Bot" [level=3] [ref=e300]
+        - paragraph [ref=e301]: Explains the richer orchestration UI and how JSON chain steps define the real workflow.
+        - paragraph [ref=e302]:
+          - code [ref=e303]: docs/AI_TASK_BOT.md
+      - generic [ref=e304]:
+        - heading "Builder Transforms" [level=3] [ref=e305]
+        - paragraph [ref=e306]: Reference for step types, transforms, and runtime behavior.
+        - paragraph [ref=e307]:
+          - code [ref=e308]: docs/BUILDER_TRANSFORMS.md
+      - generic [ref=e309]:
+        - heading "API Reference" [level=3] [ref=e310]
+        - paragraph [ref=e311]: Endpoints, request shapes, and response surfaces.
+        - paragraph [ref=e312]:
+          - code [ref=e313]: docs/API_REFERENCE.md
+      - generic [ref=e314]:
+        - heading "Multi-Server And Arbitrary Sources" [level=3] [ref=e315]
+        - paragraph [ref=e316]: Instructions for wiring multiple servers, databases, APIs, files, hashed file names, and subscription checkpoints into one workflow.
+        - paragraph [ref=e317]:
+          - code [ref=e318]: docs/MULTI_SERVER_AND_SOURCE_WORKFLOWS.md
+      - generic [ref=e319]:
+        - heading "Production Readiness" [level=3] [ref=e320]
+        - paragraph [ref=e321]: Honest status of what is already hardened, what is still local-only, and which controls should be added before production.
+        - paragraph [ref=e322]:
+          - code [ref=e323]: docs/PRODUCTION_READINESS.md
+      - generic [ref=e324]:
+        - heading "Testing And Validation" [level=3] [ref=e325]
+        - paragraph [ref=e326]: Where unit, smoke, and browser checks live, how to write more, and which scripts to run for quick or full validation.
+        - paragraph [ref=e327]:
+          - code [ref=e328]: docs/TESTING.md
+      - generic [ref=e329]:
+        - heading "Troubleshooting" [level=3] [ref=e330]
+        - paragraph [ref=e331]: Known issues, compose checks, and recovery flow when a local service drifts or stalls.
+        - paragraph [ref=e332]:
+          - code [ref=e333]: docs/TROUBLESHOOTING.md
+  - generic [ref=e334]:
+    - heading "Operator Tooling" [level=2] [ref=e335]
+    - generic [ref=e336]:
+      - article [ref=e337]:
+        - heading "Observer Backend Studio" [level=3] [ref=e338]
+        - paragraph [ref=e339]: "Inspect the orchestrator view of one workflow: intents, claims, events, context, session records, and UI projection patterns."
+        - list [ref=e340]:
+          - listitem [ref=e341]: Load one workflow snapshot at a time
+          - listitem [ref=e342]: Stream scoped updates from the event fabric
+          - listitem [ref=e343]: See DOM and table binding examples
+      - article [ref=e344]:
+        - heading "Storage Manager" [level=3] [ref=e345]
+        - paragraph [ref=e346]: "Inspect the durable storage surfaces behind the orchestrator: workflow state, observer overlays, scenarios, codebase records, and builder files."
+        - list [ref=e347]:
+          - listitem [ref=e348]: Query workflow and observer storage side by side
+          - listitem [ref=e349]: Load scenario and codebase records by key
+          - listitem [ref=e350]: Inspect generated files written by builder flows
+      - article [ref=e351]:
+        - heading "Main Project Mode" [level=3] [ref=e352]
+        - paragraph [ref=e353]: The docs hub is now the main operator surface for system understanding, runtime inspection, testing entrypoints, and demo routing.
+        - list [ref=e354]:
+          - listitem [ref=e355]: Architecture and runbooks stay discoverable
+          - listitem [ref=e356]: Observer and storage tools are one click away
+          - listitem [ref=e357]: Tests and demos use the same live runtime
+  - generic [ref=e358]:
+    - heading "Tests And Guardrails" [level=2] [ref=e359]
+    - paragraph [ref=e360]: The repo now has a repo-scoped unit harness plus the existing smoke suite and browser coverage. That gives us a fast place to add runtime tests without accidentally running dependency tests, and it keeps the full orchestration demos covered end to end.
+    - generic [ref=e361]:
+      - article [ref=e362]:
+        - heading "Unit runtime tests" [level=3] [ref=e363]
+        - paragraph [ref=e364]: Focused Jest coverage for deterministic intent surfaces, runtime contracts, and other code we want to verify quickly while iterating.
+      - article [ref=e365]:
+        - heading "Health and seeded data" [level=3] [ref=e366]
+        - paragraph [ref=e367]: Confirms the API is up, core accounts exist, and the grid engine is responsive.
+      - article [ref=e368]:
+        - heading "Workflow chains" [level=3] [ref=e369]
+        - paragraph [ref=e370]: Validates uppercase, templating, DB reads, conditionals, regex extraction, file writes, and parallel groups.
+      - article [ref=e371]:
+        - heading "Scoped channel demo" [level=3] [ref=e372]
+        - paragraph [ref=e373]: Bootstraps a channel workflow, publishes a message, and confirms customer, ops, and audit projections all update.
+      - article [ref=e374]:
+        - heading "Knowledge workflows" [level=3] [ref=e375]
+        - paragraph [ref=e376]: Covers scenario storage, code analysis, GitHub repo ingestion, and codebase analysis APIs.
+    - generic [ref=e377]: Run locally .\START.ps1 npm test npm run test:smoke npm run test:e2e:chromium npm run test:verify
+  - generic [ref=e378]:
+    - heading "Subscription Types" [level=2] [ref=e379]
+    - generic [ref=e380]:
+      - generic [ref=e381]:
+        - article [ref=e382]:
+          - heading "firehose" [level=3] [ref=e383]
+          - paragraph [ref=e384]: All runtime events, useful for debugging and demos.
+        - article [ref=e385]:
+          - heading "workflow" [level=3] [ref=e386]
+          - paragraph [ref=e387]: Events for a specific workflow id.
+        - article [ref=e388]:
+          - heading "event_type" [level=3] [ref=e389]
+          - paragraph [ref=e390]: Only selected event types such as head.updated or note.added.
+        - article [ref=e391]:
+          - heading "session_view" [level=3] [ref=e392]
+          - paragraph [ref=e393]: Observer-relative session projection refresh events for a session kernel workflow.
+        - article [ref=e394]:
+          - heading "schedules" [level=3] [ref=e395]
+          - paragraph [ref=e396]: Only schedule-related events.
+        - article [ref=e397]:
+          - heading "artifacts" [level=3] [ref=e398]
+          - paragraph [ref=e399]: Only artifact/head publication events.
+        - article [ref=e400]:
+          - heading "benchmarks" [level=3] [ref=e401]
+          - paragraph [ref=e402]: Benchmark completion and summary events.
+        - article [ref=e403]:
+          - heading "workflow_view" [level=3] [ref=e404]
+          - paragraph [ref=e405]: Same workflow channel with different scoped projections such as raw, customer, ops, or audit.
+      - paragraph [ref=e406]: "Event types: head.updated, artifact.updated, session.created, session.participant_attached, session.transitioned, session.receipt.created, session.checkpoint.created, session.subscription.updated, session.closed, intent.status, schedule.status, note.added, benchmark.completed, channel.message, chain.step, chain.completed, scenario.stored, codebase.analyzed, scenario.learned, code.analyzed, github.ingested, assistant.response"
+  - generic [ref=e407]:
+    - heading "Architecture Decision Notes" [level=2] [ref=e408]
+    - generic [ref=e409]:
+      - group [ref=e410]:
+        - generic "ADR-001-foundation.md" [ref=e411] [cursor=pointer]
+      - group [ref=e412]:
+        - generic "ADR-002-artifacts.md" [ref=e413] [cursor=pointer]
+      - group [ref=e414]:
+        - generic "ADR-003-subscriptions.md" [ref=e415] [cursor=pointer]
+      - group [ref=e416]:
+        - generic "ADR-004-grid-encoding.md" [ref=e417] [cursor=pointer]
+      - group [ref=e418]:
+        - generic "ADR-005-builder-and-channel.md" [ref=e419] [cursor=pointer]
+  - generic [ref=e420]:
+    - heading "Scoped Multi-Subscriber Channel Demo" [level=2] [ref=e421]
+    - paragraph [ref=e422]: This is the best place to see scoped views working in practice. One workflow is created. Four subscribers attach. Messages are published once, but the customer, ops, audit, and raw panes each receive their own projection.
+    - generic [ref=e423]:
+      - generic [ref=e424]:
+        - generic [ref=e425]:
+          - text: Channel name
+          - textbox "Channel name" [ref=e426]: shared-grid-channel
+        - button "Bootstrap channel demo" [ref=e427] [cursor=pointer]
+        - generic [ref=e428]:
+          - text: Message
+          - textbox "Message" [ref=e429]: Transaction approved but audit should see extra metadata
+        - generic [ref=e430]:
+          - generic [ref=e431]:
+            - text: Audience
+            - combobox "Audience" [ref=e432]:
+              - option "all" [selected]
+              - option "customer"
+              - option "ops"
+              - option "audit"
+          - generic [ref=e433]:
+            - text: Visible pane
+            - combobox "Visible pane" [ref=e434]:
+              - option "show all panes" [selected]
+              - option "raw only"
+              - option "customer only"
+              - option "ops only"
+              - option "audit only"
+        - generic [ref=e435]:
+          - button "Publish scoped message" [ref=e436] [cursor=pointer]
+          - button "Refresh snapshot" [ref=e437] [cursor=pointer]
+        - paragraph [ref=e438]: Bootstrap first, then publish a few audience-scoped messages. The snapshot and live panes should diverge in exactly the way the projections define.
+        - generic [ref=e440]: idle
+        - heading "Workflow Snapshot" [level=3] [ref=e441]
+        - generic [ref=e442]: Bootstrap the channel demo to load workflow state.
+      - generic [ref=e443]:
+        - heading "Raw Events" [level=3] [ref=e445]
+        - heading "Customer View" [level=3] [ref=e448]
+        - heading "Ops View" [level=3] [ref=e451]
+        - heading "Audit View" [level=3] [ref=e454]
+  - generic [ref=e456]:
+    - heading "Start Here If You Want To Extend It" [level=2] [ref=e457]
+    - generic [ref=e458]:
+      - article [ref=e459]:
+        - heading "Add a new step type" [level=3] [ref=e460]
+        - paragraph [ref=e461]:
+          - text: Extend the builder executor in
+          - code [ref=e462]: apps/api/src/index.js
+          - text: ", then add smoke coverage and docs."
+      - article [ref=e463]:
+        - heading "Keep state inside the workflow" [level=3] [ref=e464]
+        - paragraph [ref=e465]: Prefer writing outputs into workflow variables, shared docs, or references rather than hiding them in UI-only state.
+      - article [ref=e466]:
+        - heading "Design projections, not copies" [level=3] [ref=e467]
+        - paragraph [ref=e468]: When different audiences need different payloads, add a projection strategy instead of forking the workflow model.
+      - article [ref=e469]:
+        - heading "Validate after every runtime change" [level=3] [ref=e470]
+        - paragraph [ref=e471]: Run the smoke suite and inspect the docs-site demos so runtime changes stay observable and safe.

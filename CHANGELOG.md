@@ -40,6 +40,13 @@
 
 ## 2026-03-31
 
+### Scoped channel demo concurrency fix
+
+- Fixed the docs-site scoped channel demo so it no longer opens four SSE connections per tab
+- Switched the demo to one shared workflow stream per page and snapshot refreshes on live events, which avoids browser per-origin SSE connection limits
+- Added browser identity keys and workflow-id reopen support to the channel demo so multiple tabs can run independent demos or reopen the same workflow intentionally
+- Added Chromium coverage proving two browser pages can bootstrap, publish, and observe separate channel workflows concurrently without cross-talk
+
 ### Runtime cleanup and benchmark durability pass
 
 - Moved benchmark tracking off the API-local `Map` and into workflow-backed `benchmark_run` records executed through the worker intent path
