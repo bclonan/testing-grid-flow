@@ -47,6 +47,15 @@
 - Linked the universal substrate material from the docs-site homepage, top-level README, and docs index
 - Added smoke and docs-site browser coverage for the new page and homepage links
 
+### Grid collapse and expansion demo pass
+
+- Added the docs-site page at `apps/docs-site/public/grid-collapse-expansion.html`
+- Added a live operator/demo surface showing:
+  - one workflow anchor expanding into observers, projections, fan-out, and subscriptions
+  - the same runtime collapsing back into canonical DB-backed workflow, intent, event, artifact, and subscription records
+- Linked the page from the docs-site homepage, runtime metrics, storage manager, and universal substrate pages
+- Added smoke and docs-site browser coverage for the new page
+
 ### Runtime metrics and observability pass
 
 - Added `GET /api/runtime/metrics` so the API now exposes:

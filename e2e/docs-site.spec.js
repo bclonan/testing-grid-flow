@@ -12,6 +12,7 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('link', { name: /Storage Manager/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Runtime Metrics/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Universal Substrate/i }).first()).toBeVisible();
+        await expect(page.getByRole('link', { name: /Grid Collapse Demo/i }).first()).toBeVisible();
     });
 
     test('should load session kernel demo page', async ({ page }) => {
@@ -54,6 +55,14 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('heading', { name: 'Canonical Envelope' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'IRS-Style Domain Coverage' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Observer-Relative Views Over The Same Record' })).toBeVisible();
+    });
+
+    test('should load grid collapse and expansion page', async ({ page }) => {
+        await page.goto('/grid-collapse-expansion.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Grid Collapse And Expansion Demo' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'How To Read It' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Expanded Grid Surface' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Collapsed DB Core' })).toBeVisible();
     });
 
     test('should render scoped channel demo outputs for all panes', async ({ page }, testInfo) => {

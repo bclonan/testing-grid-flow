@@ -24,6 +24,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Testing scripts, where to add tests, and validation flow | [TESTING.md](TESTING.md) |
 | Observability, runtime metrics, grid topology, and DB growth reading guide | [OBSERVABILITY_AND_METRICS.md](OBSERVABILITY_AND_METRICS.md) |
 | Universal substrate, canonical envelopes, refs, artifacts, and transfer packs | [UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md](UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md) |
+| Live demo of grid expansion into observers and collapse back into canonical DB-backed records | `http://localhost:3003/grid-collapse-expansion.html` |
 | API routes and request shapes | [API_REFERENCE.md](API_REFERENCE.md) |
 | Troubleshooting | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Production gaps and hardening notes | [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) |

@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Collapse And Expansion Demo</title>
+  <style>
+    :root { --bg:#09111d; --panel:#101b2d; --panel2:#0c1422; --line:#31435f; --ink:#edf3fb; --muted:#97a8c0; --accent:#2dd4bf; --warm:#f59e0b; --ok:#22c55e; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:linear-gradient(180deg,#05101a 0%, var(--bg) 100%); color:var(--ink); }
+    .page { max-width:1540px; margin:0 auto; padding:24px; }
+    .top, .hero, .panel { background:rgba(16,27,45,.95); border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 42px rgba(0,0,0,.24); }
+    .top { display:flex; justify-content:space-between; gap:12px; align-items:center; padding:14px 16px; margin-bottom:18px; flex-wrap:wrap; }
+    .top a, button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; font:inherit; }
+    button { cursor:pointer; }
+    .hero, .panel { padding:20px; }
+    .hero { margin-bottom:18px; }
+    .hero h1 { margin:0 0 10px; font-size:clamp(2.1rem, 4vw, 3.4rem); }
+    .hero p, .hint, .empty { color:var(--muted); line-height:1.65; }
+    .layout, .two, .cards, .controls, .diagram, .command-grid { display:grid; gap:16px; }
+    .layout { grid-template-columns:1.2fr .8fr; align-items:start; }
+    .two { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .cards, .command-grid { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+    .controls { grid-template-columns:1fr auto auto; align-items:end; margin-top:16px; }
+    .diagram { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    .card { border:1px solid var(--line); border-radius:18px; background:var(--panel2); padding:14px; }
+    .step { border:1px solid var(--line); border-radius:18px; background:linear-gradient(180deg, rgba(12,20,34,.96), rgba(16,27,45,.92)); padding:14px; min-height:100%; }
+    .step strong { display:block; margin-bottom:8px; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; }
+    .badge { display:inline-flex; padding:7px 10px; border-radius:999px; border:1px solid var(--line); background:#0b1220; font-size:.82rem; }
+    .badge.ok { color:#dcfce7; background:#123622; border-color:#20573a; }
+    .badge.warn { color:#fef3c7; background:#3b2a06; border-color:#7c5b12; }
+    .mono { font-family:Consolas, "Courier New", monospace; white-space:pre-wrap; word-break:break-word; font-size:.84rem; line-height:1.45; }
+    input { width:100%; border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--ink); padding:12px 14px; font:inherit; }
+    .metric { border:1px solid var(--line); border-radius:18px; background:linear-gradient(180deg, rgba(12,20,34,.96), rgba(16,27,45,.9)); padding:16px; }
+    .metric .label { color:var(--muted); text-transform:uppercase; font-size:.74rem; letter-spacing:.08em; margin-bottom:8px; }
+    .metric .value { font-size:1.7rem; font-weight:700; }
+    table { width:100%; border-collapse:collapse; font-size:.9rem; }
+    th, td { border-bottom:1px solid var(--line); padding:10px 8px; text-align:left; vertical-align:top; }
+    th { color:var(--muted); text-transform:uppercase; font-size:.76rem; letter-spacing:.06em; }
+    @media (max-width: 1200px) { .layout, .two, .diagram { grid-template-columns:1fr; } }
+    @media (max-width: 760px) { .controls { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/">Back to Hub</a>
+        <a href="/runtime-metrics.html">Runtime Metrics</a>
+        <a href="/storage-manager.html">Storage Manager</a>
+        <a href="/observer-backend.html">Observer Backend</a>
+      </div>
+      <div class="badge-row">
+        <span class="badge">Collapse to one anchor</span>
+        <span class="badge">Expand to many observers</span>
+        <span class="badge">DB-backed indexing</span>
+        <span class="badge">Live topology</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <h1>Grid Collapse And Expansion Demo</h1>
+      <p>This page shows the whole grid two ways at once. Expansion means one workflow id blooms outward into observers, projections, subscriptions, intents, artifacts, and UI surfaces. Collapse means all of that reduces back into one canonical anchor and a small set of indexed durable records in the underlying database. If by RGBD you mean the DB-backed grid core, this is the operator view of exactly that.</p>
+      <div class="controls">
+        <input id="workflowId" placeholder="Paste a workflow id or session/workflow anchor" />
+        <button id="loadWorkflowBtn" type="button">Load Grid View</button>
+        <button id="loadHotBtn" type="button">Use Hottest Active Workflow</button>
+      </div>
+      <div id="statusRow" class="badge-row" style="margin-top:14px;">
+        <span class="badge">Waiting for workflow id</span>
+      </div>
+    </section>
+
+    <div class="panel" style="margin-bottom:18px;">
+      <h2>How To Read It</h2>
+      <div class="diagram">
+        <div class="step">
+          <strong>1. Canonical anchor</strong>
+          <p class="hint">A single workflow id or session id is the center of gravity. It owns canonical state, heads, events, intents, artifacts, and checkpoints.</p>
+        </div>
+        <div class="step">
+          <strong>2. Expansion</strong>
+          <p class="hint">From that one anchor the runtime derives observer-relative projections, intent surfaces, UI states, subscriptions, and transfer payloads.</p>
+        </div>
+        <div class="step">
+          <strong>3. Collapse</strong>
+          <p class="hint">No matter how many views exist, they collapse back to one DB-backed truth: indexed workflow rows, event rows, intent rows, artifact refs, and optional session subscription rows.</p>
+        </div>
+      </div>
+      <pre class="mono" style="margin-top:16px;">canonical workflow/session id
+  -> expand to: observers, projections, affordances, subscriptions, artifacts, transfer packs
+  -> collapse to: workflows + heads + intents + events + artifacts + session_subscriptions</pre>
+    </div>
+
+    <div class="layout">
+      <div style="display:grid; gap:18px;">
+        <section class="panel">
+          <h2>Expanded Grid Surface</h2>
+          <div class="cards">
+            <div class="metric">
+              <div class="label">Shared anchor</div>
+              <div id="anchorMetric" class="value">n/a</div>
+              <div class="hint">One workflow id at the center.</div>
+            </div>
+            <div class="metric">
+              <div class="label">Live fan-out</div>
+              <div id="fanoutMetric" class="value">0</div>
+              <div class="hint">API-process live stream listeners on this anchor.</div>
+            </div>
+            <div class="metric">
+              <div class="label">Durable subscriptions</div>
+              <div id="subscriptionMetric" class="value">0</div>
+              <div class="hint">Persisted session subscription rows, if this anchor is a session.</div>
+            </div>
+            <div class="metric">
+              <div class="label">Projection fields</div>
+              <div id="projectionMetric" class="value">0</div>
+              <div class="hint">Top-level projection groups visible in observer snapshot.</div>
+            </div>
+          </div>
+          <div class="two" style="margin-top:16px;">
+            <div class="card">
+              <strong>Observer snapshot</strong>
+              <pre id="observerBox" class="mono empty">Load a workflow to see the expanded observer surface.</pre>
+            </div>
+            <div class="card">
+              <strong>Live fan-out and stream picture</strong>
+              <pre id="fanoutBox" class="mono empty">Load a workflow to inspect active stream listeners and view fan-out.</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Expansion Path</h2>
+          <div class="diagram">
+            <div class="step">
+              <strong>Anchor</strong>
+              <p class="hint">The runtime loads one workflow row and current head.</p>
+            </div>
+            <div class="step">
+              <strong>Projection</strong>
+              <p class="hint">Observer snapshot and affordance logic derive view-safe data and next-valid actions.</p>
+            </div>
+            <div class="step">
+              <strong>Surface</strong>
+              <p class="hint">Browsers, machines, and other processes subscribe, render, or transfer from that derived surface.</p>
+            </div>
+          </div>
+          <pre class="mono" id="expansionBox" style="margin-top:16px;">No workflow loaded yet.</pre>
+        </section>
+      </div>
+
+      <div style="display:grid; gap:18px;">
+        <section class="panel">
+          <h2>Collapsed DB Core</h2>
+          <div class="two">
+            <div class="card">
+              <strong>Canonical workflow record</strong>
+              <pre id="workflowBox" class="mono empty">Load a workflow to see the canonical row shape.</pre>
+            </div>
+            <div class="card">
+              <strong>Index map</strong>
+              <pre id="indexMapBox" class="mono empty">Load a workflow to see the underlying table and index paths.</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Collapse Path</h2>
+          <div class="diagram">
+            <div class="step">
+              <strong>Views collapse first</strong>
+              <p class="hint">Customer, ops, audit, machine, and raw views are not separate truths. They reduce into one anchor.</p>
+            </div>
+            <div class="step">
+              <strong>Receipts and events remain</strong>
+              <p class="hint">Transitions are preserved as events, receipts, heads, and artifacts rather than UI-local state.</p>
+            </div>
+            <div class="step">
+              <strong>DB-backed indexing</strong>
+              <p class="hint">The anchor is addressable through indexed ids such as workflow id, event workflow id, intent workflow id, and session subscription session id.</p>
+            </div>
+          </div>
+          <pre id="collapseBox" class="mono" style="margin-top:16px;">No workflow loaded yet.</pre>
+        </section>
+
+        <section class="panel">
+          <h2>Underlying Commands</h2>
+          <div class="command-grid">
+            <div class="card">
+              <strong>Observer-level view</strong>
+              <pre id="observerCommandBox" class="mono">curl http://localhost:3000/api/workflows/&lt;workflow-id&gt;/observer</pre>
+            </div>
+            <div class="card">
+              <strong>Canonical workflow row</strong>
+              <pre id="workflowCommandBox" class="mono">curl http://localhost:3000/api/workflows/&lt;workflow-id&gt;</pre>
+            </div>
+            <div class="card">
+              <strong>Runtime metrics</strong>
+              <pre class="mono">curl http://localhost:3000/api/runtime/metrics</pre>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000';
+
+    async function fetchJson(url) {
+      const response = await fetch(url);
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(text || `Request failed with ${response.status}`);
+      }
+      if (!response.ok) {
+        throw new Error(data.error || `Request failed with ${response.status}`);
+      }
+      return data;
+    }
+
+    function setStatus(messages, tone = 'normal') {
+      document.getElementById('statusRow').innerHTML = messages.map((message) => {
+        const cls = tone === 'ok' ? 'badge ok' : tone === 'warn' ? 'badge warn' : 'badge';
+        return `<span class="${cls}">${message}</span>`;
+      }).join('');
+    }
+
+    function countProjectionGroups(observer) {
+      const root = observer?.projection || observer?.snapshot || observer || {};
+      return Object.keys(root).length;
+    }
+
+    function formatFanout(metrics, workflowId) {
+      const byWorkflow = metrics?.streams?.byWorkflow || {};
+      const workflowView = metrics?.streams?.connections?.filter((item) => item.workflowId === workflowId) || [];
+      return {
+        total: byWorkflow[workflowId]?.connections || workflowView.length || 0,
+        workflowView,
+        workflowEntry: byWorkflow[workflowId] || null
+      };
+    }
+
+    function buildIndexMap(workflow, metrics, sessionSubscriptions) {
+      const relationSizes = metrics?.database?.relationSizes || [];
+      const coreRelations = relationSizes
+        .filter((item) => ['workflows', 'events', 'intents', 'heads', 'artifacts', 'session_subscriptions'].includes(item.relation))
+        .map((item) => `${item.relation}: ${item.sizePretty || item.sizeBytes || 'n/a'}`)
+        .join('\n');
+
+      return [
+        `workflow_id -> workflows.id -> ${workflow?.id || 'n/a'}`,
+        `current_head_id -> heads.id -> ${workflow?.current_head_id || 'n/a'}`,
+        `events.workflow_id -> append-only history for ${workflow?.id || 'n/a'}`,
+        `intents.workflow_id -> pending/completed transitions for ${workflow?.id || 'n/a'}`,
+        `artifacts.workflow_id -> files, packets, OCR, generated outputs`,
+        `session_subscriptions.session_id -> ${sessionSubscriptions.length} row(s) if this anchor is also a session`,
+        '',
+        'Core relation sizes:',
+        coreRelations || 'no relation size data returned'
+      ].join('\n');
+    }
+
+    function buildExpansionSummary(workflowId, observer, fanout, sessionSubscriptions) {
+      const projectionKeys = Object.keys(observer?.projection || {});
+      return [
+        `anchor ${workflowId}`,
+        `-> observer snapshot keys: ${projectionKeys.length ? projectionKeys.join(', ') : 'none returned'}`,
+        `-> live stream listeners: ${fanout.total}`,
+        `-> durable session subscriptions: ${sessionSubscriptions.length}`,
+        `-> expand into customer / ops / audit / machine / raw style views as the runtime chooses`,
+        `-> any frontend should read this as one anchor expanding into many relative surfaces`
+      ].join('\n');
+    }
+
+    function buildCollapseSummary(workflow, fanout, sessionSubscriptions) {
+      const contextKeys = Object.keys(workflow?.context_json || {});
+      return [
+        'customer view + ops view + audit view + machine view',
+        '  -> collapse into one canonical workflow row',
+        `  -> workflow.id = ${workflow?.id || 'n/a'}`,
+        `  -> workflow.type = ${workflow?.type || 'n/a'}`,
+        `  -> workflow.status = ${workflow?.status || 'n/a'}`,
+        `  -> workflow.context_json keys = ${contextKeys.length ? contextKeys.join(', ') : 'none'}`,
+        `  -> live stream fan-out is metadata, not truth (${fanout.total} connection(s))`,
+        `  -> session subscriptions are durable overlays, not separate records of truth (${sessionSubscriptions.length} row(s))`
+      ].join('\n');
+    }
+
+    async function loadGridView(workflowId) {
+      setStatus([`loading ${workflowId}`]);
+
+      const [workflow, observer, metrics] = await Promise.all([
+        fetchJson(`${API}/api/workflows/${workflowId}`),
+        fetchJson(`${API}/api/workflows/${workflowId}/observer`).catch(() => ({})),
+        fetchJson(`${API}/api/runtime/metrics`)
+      ]);
+
+      let sessionSubscriptions = [];
+      try {
+        const sessionData = await fetchJson(`${API}/api/session-kernel/sessions/${workflowId}/subscriptions`);
+        sessionSubscriptions = Array.isArray(sessionData.subscriptions) ? sessionData.subscriptions : [];
+      } catch {
+        sessionSubscriptions = [];
+      }
+
+      const fanout = formatFanout(metrics, workflowId);
+      const projectionCount = countProjectionGroups(observer);
+
+      document.getElementById('anchorMetric').textContent = workflowId.slice(0, 8);
+      document.getElementById('fanoutMetric').textContent = String(fanout.total);
+      document.getElementById('subscriptionMetric').textContent = String(sessionSubscriptions.length);
+      document.getElementById('projectionMetric').textContent = String(projectionCount);
+
+      document.getElementById('workflowBox').textContent = JSON.stringify(workflow, null, 2);
+      document.getElementById('observerBox').textContent = JSON.stringify(observer, null, 2);
+      document.getElementById('fanoutBox').textContent = JSON.stringify({
+        workflow: fanout.workflowEntry,
+        connections: fanout.workflowView
+      }, null, 2);
+      document.getElementById('indexMapBox').textContent = buildIndexMap(workflow, metrics, sessionSubscriptions);
+      document.getElementById('expansionBox').textContent = buildExpansionSummary(workflowId, observer, fanout, sessionSubscriptions);
+      document.getElementById('collapseBox').textContent = buildCollapseSummary(workflow, fanout, sessionSubscriptions);
+
+      document.getElementById('observerCommandBox').textContent = `curl http://localhost:3000/api/workflows/${workflowId}/observer`;
+      document.getElementById('workflowCommandBox').textContent = `curl http://localhost:3000/api/workflows/${workflowId}`;
+
+      setStatus([
+        `anchor ${workflowId.slice(0, 8)}`,
+        `type ${workflow.type || 'n/a'}`,
+        `status ${workflow.status || 'n/a'}`,
+        `${fanout.total} live listener(s)`,
+        `${sessionSubscriptions.length} durable session subscription(s)`
+      ], 'ok');
+    }
+
+    async function loadHottestWorkflow() {
+      const metrics = await fetchJson(`${API}/api/runtime/metrics`);
+      const entries = Object.entries(metrics?.streams?.byWorkflow || {});
+      const hottest = entries.sort((a, b) => (b[1]?.connections || 0) - (a[1]?.connections || 0))[0];
+      if (hottest?.[0]) {
+        document.getElementById('workflowId').value = hottest[0];
+        await loadGridView(hottest[0]);
+        return;
+      }
+      const workflows = await fetchJson(`${API}/api/workflows`);
+      const latest = Array.isArray(workflows) ? workflows[0] : Array.isArray(workflows.workflows) ? workflows.workflows[0] : null;
+      if (!latest?.id) throw new Error('No active workflow was found');
+      document.getElementById('workflowId').value = latest.id;
+      await loadGridView(latest.id);
+    }
+
+    document.getElementById('loadWorkflowBtn').addEventListener('click', async () => {
+      const workflowId = document.getElementById('workflowId').value.trim();
+      if (!workflowId) {
+        setStatus(['enter a workflow id first'], 'warn');
+        return;
+      }
+      try {
+        await loadGridView(workflowId);
+      } catch (error) {
+        setStatus([`load failed: ${error.message}`], 'warn');
+      }
+    });
+
+    document.getElementById('loadHotBtn').addEventListener('click', async () => {
+      try {
+        await loadHottestWorkflow();
+      } catch (error) {
+        setStatus([`could not find active workflow: ${error.message}`], 'warn');
+      }
+    });
+  </script>
+</body>
+</html>

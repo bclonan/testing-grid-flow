@@ -32,6 +32,7 @@ async function main() {
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
     if (!docsHtml.includes('Runtime Metrics')) throw new Error('docs homepage runtime metrics link missing');
     if (!docsHtml.includes('Universal Substrate')) throw new Error('docs homepage universal substrate link missing');
+    if (!docsHtml.includes('Grid Collapse Demo')) throw new Error('docs homepage grid collapse demo link missing');
     if (!docsHtml.includes('Start Here')) throw new Error('docs homepage start-here section missing');
 
     console.log('0d. session kernel page copy');
@@ -63,6 +64,13 @@ async function main() {
     if (!substrateHtml.includes('Canonical Envelope')) throw new Error('universal substrate canonical envelope section missing');
     if (!substrateHtml.includes('Observer-Relative Views Over The Same Record')) throw new Error('universal substrate observer-relative section missing');
     if (!substrateHtml.includes('IRS-Style Domain Coverage')) throw new Error('universal substrate IRS-style coverage missing');
+
+    console.log('0i. grid collapse/expansion page copy');
+    const collapseHtml = await fetch('http://localhost:3003/grid-collapse-expansion.html').then((r) => r.text());
+    if (!collapseHtml.includes('Grid Collapse And Expansion Demo')) throw new Error('grid collapse page missing');
+    if (!collapseHtml.includes('Expanded Grid Surface')) throw new Error('grid collapse expanded surface section missing');
+    if (!collapseHtml.includes('Collapsed DB Core')) throw new Error('grid collapse db core section missing');
+    if (!collapseHtml.includes('How To Read It')) throw new Error('grid collapse explainer missing');
 
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());
