@@ -17,12 +17,13 @@
     .hero { margin-bottom:18px; }
     .hero h1 { margin:0 0 10px; font-size:2.4rem; }
     .hero p, .hint, .empty { color:var(--muted); line-height:1.6; }
-    .hero-grid, .layout, .grid2, .controls { display:grid; gap:16px; }
+    .hero-grid, .layout, .grid2, .controls, .command-grid { display:grid; gap:16px; }
     .hero-grid { grid-template-columns:1.35fr .85fr; }
     .layout { grid-template-columns:1.1fr .9fr; align-items:start; }
     .controls { grid-template-columns:1fr auto; margin-top:16px; }
     .stack { display:grid; gap:18px; }
     .grid2 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .command-grid { grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
     input { width:100%; border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--ink); padding:12px 14px; font:inherit; }
     .card { border:1px solid var(--line); border-radius:16px; background:var(--panel2); padding:14px; }
     .badge-row { display:flex; gap:8px; flex-wrap:wrap; }
@@ -151,6 +152,54 @@
           <h2>Workflow Storage Highlights</h2>
           <div id="storageHighlights" class="card empty">Load a workflow to see session records, shared docs, references, and output summaries.</div>
         </section>
+
+        <section class="panel">
+          <h2>DB Shape And Inspection Commands</h2>
+          <p class="hint">Use these commands independently from the docs UI when you want to inspect canonical state, observer snapshots, or raw DB-facing records for one workflow.</p>
+          <div id="inspectionCommands" class="command-grid">
+            <div class="card">
+              <strong>Workflow storage</strong>
+              <pre class="mono">curl http://localhost:3000/api/workflows/&lt;workflow-id&gt;
+curl http://localhost:3000/api/workflows/&lt;workflow-id&gt;/observer</pre>
+            </div>
+            <div class="card">
+              <strong>Session storage</strong>
+              <pre class="mono">curl http://localhost:3000/api/session-kernel/sessions/&lt;workflow-id&gt;
+curl http://localhost:3000/api/session-kernel/sessions/&lt;workflow-id&gt;/subscriptions
+curl http://localhost:3000/api/session-kernel/sessions/&lt;workflow-id&gt;/history</pre>
+            </div>
+            <div class="card">
+              <strong>Representative SQL</strong>
+              <pre id="sqlCommandsBox" class="mono">SELECT id, type, status, current_head_id FROM workflows ORDER BY updated_at DESC LIMIT 20;
+SELECT workflow_id, type, created_at FROM events ORDER BY id DESC LIMIT 20;
+SELECT workflow_id, observer_id, connection_id, view_name, status FROM session_subscriptions ORDER BY updated_at DESC LIMIT 20;</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Grid Encode / Decode Inspector</h2>
+          <p class="hint">This shows how grid payload data is encoded and decoded. This is a transport/storage encoding path, not encryption. The runtime can compress token arrays and reconstruct the original text through the API.</p>
+          <textarea id="gridText" class="mono">workflow anchor -> scoped observer -> projected view</textarea>
+          <div class="controls">
+            <input id="gridCompressedInput" placeholder="Paste compressed token JSON to decode" />
+            <button id="gridEncodeBtn" type="button">Encode</button>
+          </div>
+          <div class="controls">
+            <div></div>
+            <button id="gridDecodeBtn" type="button">Decode</button>
+          </div>
+          <div class="grid2" style="margin-top:16px;">
+            <div class="card">
+              <strong>Encoded payload</strong>
+              <pre id="gridEncodeBox" class="mono empty">No encoded payload yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Decoded payload</strong>
+              <pre id="gridDecodeBox" class="mono empty">No decoded payload yet.</pre>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
   </div>
@@ -219,6 +268,28 @@
       `;
     }
 
+    function renderInspectionCommands(workflowId = '<workflow-id>') {
+      document.getElementById('inspectionCommands').innerHTML = `
+        <div class="card">
+          <strong>Workflow storage</strong>
+          <pre class="mono">curl ${API}/api/workflows/${workflowId}
+curl ${API}/api/workflows/${workflowId}/observer</pre>
+        </div>
+        <div class="card">
+          <strong>Session storage</strong>
+          <pre class="mono">curl ${API}/api/session-kernel/sessions/${workflowId}
+curl ${API}/api/session-kernel/sessions/${workflowId}/subscriptions
+curl ${API}/api/session-kernel/sessions/${workflowId}/history</pre>
+        </div>
+        <div class="card">
+          <strong>Representative SQL</strong>
+          <pre id="sqlCommandsBox" class="mono">SELECT id, type, status, current_head_id FROM workflows WHERE id = '${workflowId}';
+SELECT workflow_id, type, created_at FROM events WHERE workflow_id = '${workflowId}' ORDER BY id DESC LIMIT 20;
+SELECT workflow_id, observer_id, connection_id, view_name, status FROM session_subscriptions WHERE workflow_id = '${workflowId}' ORDER BY updated_at DESC;</pre>
+        </div>
+      `;
+    }
+
     async function loadWorkflowStorage() {
       const workflowId = document.getElementById('workflowId').value.trim();
       if (!workflowId) return;
@@ -227,6 +298,7 @@
       renderJson('workflowBox', workflow);
       renderJson('observerBox', observer);
       renderHighlights(workflow, observer);
+      renderInspectionCommands(workflowId);
       document.getElementById('builderFileWorkflowId').value = workflowId;
       setStatus(`Loaded workflow storage for ${workflowId}`);
     }
@@ -269,6 +341,31 @@
       setStatus(`Loaded builder file ${fileName}`);
     }
 
+    async function encodeGridText() {
+      const text = document.getElementById('gridText').value;
+      const encoded = await fetchJson(`${API}/api/grid/encode`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      document.getElementById('gridEncodeBox').textContent = JSON.stringify(encoded, null, 2);
+      document.getElementById('gridCompressedInput').value = JSON.stringify(encoded.compressed);
+      setStatus('Encoded grid payload');
+    }
+
+    async function decodeGridText() {
+      const compressedRaw = document.getElementById('gridCompressedInput').value.trim();
+      if (!compressedRaw) return;
+      const compressed = JSON.parse(compressedRaw);
+      const decoded = await fetchJson(`${API}/api/grid/decode`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ compressed })
+      });
+      document.getElementById('gridDecodeBox').textContent = JSON.stringify(decoded, null, 2);
+      setStatus('Decoded grid payload');
+    }
+
     document.getElementById('loadWorkflowBtn').addEventListener('click', () => {
       loadWorkflowStorage().catch((error) => setStatus(error.message, false));
     });
@@ -284,6 +381,13 @@
     document.getElementById('loadBuilderFileBtn').addEventListener('click', () => {
       loadBuilderFile().catch((error) => setStatus(error.message, false));
     });
+    document.getElementById('gridEncodeBtn').addEventListener('click', () => {
+      encodeGridText().catch((error) => setStatus(error.message, false));
+    });
+    document.getElementById('gridDecodeBtn').addEventListener('click', () => {
+      decodeGridText().catch((error) => setStatus(error.message, false));
+    });
+    renderInspectionCommands();
   </script>
 </body>
 </html>

@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Universal Substrate And Document Unification</title>
+  <style>
+    :root { --bg:#0b1321; --panel:#111b2f; --panel2:#0d1627; --line:#31425e; --ink:#eef4fb; --muted:#9db0c7; --accent:#2dd4bf; --accent2:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:linear-gradient(180deg,#07101c 0%, var(--bg) 100%); color:var(--ink); }
+    .page { max-width:1500px; margin:0 auto; padding:24px; }
+    .top, .hero, .panel { background:rgba(17,27,47,.95); border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 42px rgba(0,0,0,.24); }
+    .top { padding:14px 16px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
+    .top a { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:999px; padding:10px 14px; }
+    .hero, .panel { padding:22px; }
+    .hero { margin-bottom:18px; }
+    .hero h1 { margin:0 0 10px; font-size:clamp(2.2rem, 4vw, 3.5rem); }
+    .hero p, .hint, .subtle { color:var(--muted); line-height:1.65; }
+    .grid, .cards, .two, .command-grid, .metrics { display:grid; gap:16px; }
+    .grid { grid-template-columns:1.2fr .8fr; align-items:start; }
+    .two { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .cards, .command-grid, .metrics { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+    .card { border:1px solid var(--line); border-radius:18px; background:var(--panel2); padding:14px; }
+    .metric { border:1px solid var(--line); border-radius:18px; background:linear-gradient(180deg, rgba(13,22,39,.96), rgba(17,27,47,.92)); padding:16px; }
+    .metric .label { color:var(--muted); text-transform:uppercase; font-size:.74rem; letter-spacing:.08em; margin-bottom:8px; }
+    .metric .value { font-size:1.7rem; font-weight:700; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+    .badge { display:inline-flex; padding:7px 10px; border-radius:999px; border:1px solid var(--line); background:#0c1526; font-size:.82rem; }
+    .accent { color:var(--accent); }
+    h2, h3 { margin-top:0; }
+    pre, code { font-family:Consolas, "Courier New", monospace; }
+    pre { margin:0; white-space:pre-wrap; word-break:break-word; line-height:1.5; font-size:.86rem; }
+    ul { margin:10px 0 0 20px; color:var(--muted); }
+    li + li { margin-top:6px; }
+    .stack { display:grid; gap:18px; }
+    @media (max-width: 1120px) { .grid, .two { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/">Back to Hub</a>
+        <a href="/storage-manager.html">Storage Manager</a>
+        <a href="/session-kernel.html">Session Kernel</a>
+        <a href="/runtime-metrics.html">Runtime Metrics</a>
+      </div>
+      <div class="badge-row">
+        <span class="badge">Universal substrate</span>
+        <span class="badge">Document normalization</span>
+        <span class="badge">Observer-relative orchestration</span>
+        <span class="badge">Transfer and replay</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <h1>Universal Substrate For Document Unification</h1>
+      <p>This runtime can act as a universal substrate for document-heavy domains: normalize arbitrary source material into one deterministic envelope, keep canonical entities and refs in durable workflow state, project different observer-relative views, and orchestrate transfer, review, enrichment, and downstream actions without forking the underlying truth. A tax or compliance domain is a useful example because it contains every awkward shape at once: forms, notices, correspondence, identity docs, transcripts, payment records, attachments, extracted fields, and mixed human plus machine review.</p>
+      <div class="metrics">
+        <div class="metric">
+          <div class="label">One substrate</div>
+          <div class="value">Any doc type</div>
+          <div class="subtle">PDF, XML, image, CSV, notes, OCR text, structured rows, and external API records can all land in the same canonical envelope.</div>
+        </div>
+        <div class="metric">
+          <div class="label">One anchor</div>
+          <div class="value">One workflow id</div>
+          <div class="subtle">The workflow or session id becomes the shared anchor that refs, projections, intent surfaces, receipts, and replay all attach to.</div>
+        </div>
+        <div class="metric">
+          <div class="label">Many views</div>
+          <div class="value">Observer-relative</div>
+          <div class="subtle">Taxpayer, IRS examiner, enrolled agent, ops, audit, and machine observers can all see different projections of the same underlying record.</div>
+        </div>
+        <div class="metric">
+          <div class="label">Transfer ready</div>
+          <div class="value">Artifacts + refs</div>
+          <div class="subtle">Outputs can become normalized artifacts, downstream transfer payloads, or scoped records for another machine, service, or human UI.</div>
+        </div>
+      </div>
+    </section>
+
+    <div class="grid">
+      <div class="stack">
+        <section class="panel">
+          <h2>Canonical Envelope</h2>
+          <p class="hint">The substrate model is simple: source material is ingested once, normalized into a canonical envelope, then referenced and projected rather than recopied into every downstream system.</p>
+<pre>{
+  "source": {
+    "kind": "irs.notice",
+    "sourceSystem": "upload.portal",
+    "sourceId": "notice-cp2000-2025-000184",
+    "receivedAt": "2026-04-01T09:18:00Z",
+    "contentType": "application/pdf"
+  },
+  "document": {
+    "documentId": "doc_01JIRSNOTICE",
+    "title": "CP2000 notice",
+    "filingYear": 2024,
+    "jurisdiction": "us-federal",
+    "checksum": "sha256:...",
+    "pages": 7
+  },
+  "entities": {
+    "taxpayer": { "tinRef": "ref:tins/primary", "name": "A. Rivera" },
+    "case": { "caseRef": "ref:cases/cp2000-2024-184", "status": "open" },
+    "payments": [{ "amount": 2400.12, "taxPeriod": "2024-Q4" }]
+  },
+  "artifacts": {
+    "binaryRef": "artifact://documents/doc_01JIRSNOTICE/original.pdf",
+    "ocrTextRef": "artifact://documents/doc_01JIRSNOTICE/ocr.txt",
+    "fieldMapRef": "artifact://documents/doc_01JIRSNOTICE/fields.json"
+  },
+  "lineage": {
+    "workflowId": "wf_...",
+    "ingestIntentId": "intent_...",
+    "checkpointId": "chk_..."
+  }
+}</pre>
+          <div class="badge-row">
+            <span class="badge">canonical document envelope</span>
+            <span class="badge">entity refs</span>
+            <span class="badge">artifact refs</span>
+            <span class="badge">lineage and replay</span>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>IRS-Style Domain Coverage</h2>
+          <div class="cards">
+            <div class="card">
+              <h3>Structured returns</h3>
+              <p class="subtle">1040, schedules, XML e-file payloads, W-2, 1099, account transcripts, payment tables, and assessed balances map well into variables, docs, and entity refs.</p>
+            </div>
+            <div class="card">
+              <h3>Unstructured correspondence</h3>
+              <p class="subtle">Letters, examiner notes, taxpayer explanations, call summaries, and freeform uploads become document artifacts plus extracted structured overlays.</p>
+            </div>
+            <div class="card">
+              <h3>Evidence bundles</h3>
+              <p class="subtle">Receipts, bank statements, identity docs, and attachments can stay as binary artifacts while selected fields are extracted into canonical refs for downstream orchestration.</p>
+            </div>
+            <div class="card">
+              <h3>Machine-generated records</h3>
+              <p class="subtle">Risk scores, extraction outputs, reconciliation results, and policy decisions can be written as artifacts, session records, or shared docs without leaving the substrate.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>How It Flows Through The Runtime</h2>
+<pre>upload / api pull / db read / sftp file / scanner
+  -> normalize into canonical envelope
+  -> attach artifacts and refs
+  -> create workflow or session anchor
+  -> execute enrichment, validation, reconciliation, review intents
+  -> write canonical state updates and receipts
+  -> project taxpayer / preparer / examiner / ops / audit views
+  -> emit transfer package or downstream action payloads</pre>
+          <div class="two" style="margin-top:16px;">
+            <div class="card">
+              <strong>What stays canonical</strong>
+              <ul>
+                <li>document envelope and source metadata</li>
+                <li>entity refs and cross-document identity links</li>
+                <li>artifacts and normalized field maps</li>
+                <li>workflow context, intents, events, receipts, checkpoints</li>
+              </ul>
+            </div>
+            <div class="card">
+              <strong>What stays relative</strong>
+              <ul>
+                <li>observer projection shape</li>
+                <li>intent surface and allowed actions</li>
+                <li>redacted fields and view-specific labels</li>
+                <li>UI blocks, tables, and summaries</li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Observer-Relative Views Over The Same Record</h2>
+          <p class="hint">The universal substrate is most useful when one case record is shared by many actors without duplicating the record itself.</p>
+<pre>same workflow id / session id
+  -> taxpayer projection
+      - sees own notice summary
+      - sees requested documents
+      - sees next valid submit / clarify intents
+  -> enrolled agent projection
+      - sees representation status
+      - sees missing evidence list
+      - sees draft response bundle intents
+  -> examiner projection
+      - sees scored inconsistencies
+      - sees prior notices and transcript links
+      - sees approve / request-info / escalate intents
+  -> ops projection
+      - sees queue metadata and transfer readiness
+      - sees routing and packaging intents
+  -> audit projection
+      - sees immutable lineage, receipts, and redacted payload traces</pre>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="panel">
+          <h2>Where The Data Lives</h2>
+          <div class="cards">
+            <div class="card">
+              <strong>Workflow context</strong>
+              <p class="subtle">Use for normalized fields, shared variables, refs, and case state that later intents need to read or mutate.</p>
+            </div>
+            <div class="card">
+              <strong>Shared docs</strong>
+              <p class="subtle">Use for longer structured records such as response drafts, reconciliation summaries, or merged document indexes.</p>
+            </div>
+            <div class="card">
+              <strong>Artifacts</strong>
+              <p class="subtle">Use for PDFs, OCR text, extracted JSON, generated packets, and any binary or large text payload that should stay addressable and replayable.</p>
+            </div>
+            <div class="card">
+              <strong>Session records</strong>
+              <p class="subtle">Use when an observer-facing workflow needs light scoped records for UI, assistant memory, or downstream transfer packaging.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Transfer And Interop Pattern</h2>
+<pre>{
+  "transferPack": {
+    "caseRef": "ref:cases/cp2000-2024-184",
+    "documentRefs": [
+      "artifact://documents/doc_01JIRSNOTICE/original.pdf",
+      "artifact://documents/doc_01JOCR/ocr.txt"
+    ],
+    "entitiesRef": "doc://shared/entities/case-index",
+    "projection": "ops-transfer",
+    "expectedConsumer": "case-routing-service",
+    "receiptRef": "receipt://workflow/wf_.../transfer-pack-01"
+  }
+}</pre>
+          <p class="subtle">A downstream machine does not need the whole internal workflow. It can consume a deterministic transfer pack generated from the canonical substrate plus a projection contract chosen by the orchestrator.</p>
+        </section>
+
+        <section class="panel">
+          <h2>Practical Commands</h2>
+          <div class="command-grid">
+            <div class="card">
+              <strong>Create a unification workflow</strong>
+<pre>curl.exe -X POST http://localhost:3000/api/builder/run ^
+  -H "Content-Type: application/json" ^
+  -d "{\"name\":\"IRS substrate ingest\",\"input\":\"Normalize inbound case pack\",\"variables\":{\"domain\":\"tax\"},\"references\":{\"source_case\":\"irs/cp2000/2024/184\"},\"docs\":{\"envelope\":{\"kind\":\"irs.notice\"}},\"steps\":[{\"type\":\"context.merge\",\"source\":{\"caseStage\":\"ingested\"},\"outputKey\":\"merged\"}]}"</pre>
+            </div>
+            <div class="card">
+              <strong>Observe a shared workflow</strong>
+<pre>curl.exe "http://localhost:3000/api/workflows/WORKFLOW_ID/affordances?observerId=examiner-ui&observerRole=ops&includeHistory=true"</pre>
+            </div>
+            <div class="card">
+              <strong>Inspect storage growth</strong>
+<pre>curl.exe http://localhost:3000/api/runtime/metrics
+curl.exe http://localhost:3000/api/workflows/WORKFLOW_ID/observer</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Why This Works As A Universal Substrate</h2>
+          <ul>
+            <li>It does not require every document to become fully relational before work can begin.</li>
+            <li>It keeps binary artifacts and normalized overlays together instead of forcing a lossy flattening step up front.</li>
+            <li>It lets the orchestrator decide which view, fields, and next actions each observer should receive.</li>
+            <li>It supports replay because events, receipts, refs, and artifacts stay attached to the same anchor.</li>
+            <li>It supports transfer because downstream systems can consume deterministic packs rather than ad hoc exports.</li>
+          </ul>
+        </section>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

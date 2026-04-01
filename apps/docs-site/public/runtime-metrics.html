@@ -17,10 +17,11 @@
     .hero { margin-bottom:18px; }
     .hero h1 { margin:0 0 10px; font-size:2.5rem; }
     .hero p, .hint, .empty { color:var(--muted); line-height:1.6; }
-    .layout, .cards, .grid2, .controls, .topology, .mini-grid { display:grid; gap:16px; }
+    .layout, .cards, .grid2, .controls, .topology, .mini-grid, .command-grid { display:grid; gap:16px; }
     .layout { grid-template-columns:1.15fr .85fr; align-items:start; }
     .cards, .mini-grid { grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); }
     .grid2, .topology { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .command-grid { grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); }
     .controls { grid-template-columns:auto auto 1fr; align-items:center; margin-top:16px; }
     .card { border:1px solid var(--line); border-radius:16px; background:var(--panel2); padding:14px; }
     .metric { border:1px solid var(--line); border-radius:18px; background:linear-gradient(180deg, rgba(10,18,32,.95), rgba(17,24,39,.92)); padding:16px; }
@@ -110,6 +111,14 @@ same workflow id -> many relative observers -> different projections</pre>
           <h2>Workflow Fan-Out</h2>
           <p class="hint">A workflow id is the shared anchor. Each row below shows how many active stream listeners are currently attached to the same workflow.</p>
           <div id="workflowFanout"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Independent Subscribe Commands</h2>
+          <p class="hint">Use these commands outside the docs site when you want to attach directly to the grid from another browser, tab, service, or terminal. The examples below automatically use the hottest visible workflow id when one exists.</p>
+          <div id="subscribeCommands" class="command-grid">
+            <div class="card mono">Waiting for metrics to generate subscribe commands.</div>
+          </div>
         </section>
 
         <section class="panel">
@@ -238,9 +247,34 @@ same workflow id -> many relative observers -> different projections</pre>
       `;
     }
 
+    function renderSubscribeCommands(metrics) {
+      const topWorkflow = (metrics.streams.byWorkflow || []).find((item) => item.workflowId)?.workflowId || '<workflow-id>';
+      document.getElementById('subscribeCommands').innerHTML = `
+        <div class="card">
+          <strong>Workflow raw events</strong>
+          <pre class="mono" style="margin-top:10px;">new EventSource("${API}/api/events/stream?subscriptionType=workflow&workflowId=${topWorkflow}&types=head.updated,channel.message")
+
+curl "${API}/api/workflows/${topWorkflow}"</pre>
+        </div>
+        <div class="card">
+          <strong>Workflow view projection feed</strong>
+          <pre class="mono" style="margin-top:10px;">new EventSource("${API}/api/events/stream?subscriptionType=workflow_view&workflowId=${topWorkflow}&view=ops")
+
+curl "${API}/api/workflows/${topWorkflow}/affordances?observerId=ops-panel&observerRole=ops"</pre>
+        </div>
+        <div class="card">
+          <strong>System metrics and storage</strong>
+          <pre class="mono" style="margin-top:10px;">curl "${API}/api/runtime/metrics"
+curl "${API}/api/workflows/${topWorkflow}/observer"
+curl "${API}/api/session-kernel/sessions/${topWorkflow}/subscriptions"</pre>
+        </div>
+      `;
+    }
+
     function renderMetrics(metrics) {
       renderMetricCards(metrics);
       renderGridSummary(metrics);
+      renderSubscribeCommands(metrics);
       renderTable('streamConnections', ['Connection', 'Workflow', 'Subscription', 'View', 'Age', 'Observer'], (metrics.streams.connections || []).map((item) => [
         `<code>${escapeHtml(item.connectionId)}</code>`,
         item.workflowId ? `<code>${escapeHtml(item.workflowId)}</code>` : '<span class="empty">global</span>',

@@ -40,6 +40,13 @@
 
 ## 2026-03-31
 
+### Universal substrate documentation pass
+
+- Added the docs-site page at `apps/docs-site/public/universal-substrate.html`
+- Added the engineering guide at `docs/UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md`
+- Linked the universal substrate material from the docs-site homepage, top-level README, and docs index
+- Added smoke and docs-site browser coverage for the new page and homepage links
+
 ### Runtime metrics and observability pass
 
 - Added `GET /api/runtime/metrics` so the API now exposes:
@@ -55,6 +62,20 @@
 - Extended the architecture docs to describe runtime observability and metrics surfaces
 - Fixed the observer backend studio to listen to named SSE events instead of only generic `onmessage`
 - Added smoke and browser coverage for the runtime metrics page and metrics endpoint
+
+### Session kernel and storage operator pass
+
+- Rebuilt `session-kernel.html` into a fuller operator surface with:
+  - session topology
+  - customer, ops, and read-only probe observers
+  - canonical state and workflow observer snapshot panels
+  - replay/history tables
+  - direct subscribe and inspect commands for each observer path
+- Expanded `storage-manager.html` with:
+  - DB shape and raw inspection commands
+  - a grid encode/decode inspector that explains the encode/decode path is not encryption
+- Expanded `runtime-metrics.html` with independent subscribe commands so operators can attach directly to workflow, workflow-view, and metrics surfaces from other processes or tabs
+- Updated smoke and Chromium docs-site coverage so the richer session-kernel, storage-manager, and runtime-metrics pages are now validated
 
 ### Scoped channel demo concurrency fix
 

@@ -23,6 +23,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Local setup, Docker, DB, and extension notes | [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md) |
 | Testing scripts, where to add tests, and validation flow | [TESTING.md](TESTING.md) |
 | Observability, runtime metrics, grid topology, and DB growth reading guide | [OBSERVABILITY_AND_METRICS.md](OBSERVABILITY_AND_METRICS.md) |
+| Universal substrate, canonical envelopes, refs, artifacts, and transfer packs | [UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md](UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md) |
 | API routes and request shapes | [API_REFERENCE.md](API_REFERENCE.md) |
 | Troubleshooting | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Production gaps and hardening notes | [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) |
@@ -100,4 +101,4 @@ npm run test:verify
 7. [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md)
 8. [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
 
-Last updated: March 31, 2026
+Last updated: April 1, 2026

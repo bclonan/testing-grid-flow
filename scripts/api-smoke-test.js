@@ -31,16 +31,20 @@ async function main() {
     if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
     if (!docsHtml.includes('Runtime Metrics')) throw new Error('docs homepage runtime metrics link missing');
+    if (!docsHtml.includes('Universal Substrate')) throw new Error('docs homepage universal substrate link missing');
     if (!docsHtml.includes('Start Here')) throw new Error('docs homepage start-here section missing');
 
     console.log('0d. session kernel page copy');
     const sessionKernelHtml = await fetch('http://localhost:3003/session-kernel.html').then((r) => r.text());
     if (!sessionKernelHtml.includes('Observer-Relative Tunnel Runtime')) throw new Error('session kernel demo page missing');
+    if (!sessionKernelHtml.includes('Independent Subscribe Commands')) throw new Error('session kernel command section missing');
+    if (!sessionKernelHtml.includes('Canonical State And Observer Snapshot')) throw new Error('session kernel canonical state section missing');
 
     console.log('0e. storage manager page copy');
     const storageManagerHtml = await fetch('http://localhost:3003/storage-manager.html').then((r) => r.text());
     if (!storageManagerHtml.includes('Runtime Storage Manager')) throw new Error('storage manager page missing');
     if (!storageManagerHtml.includes('Workflow Storage')) throw new Error('storage manager workflow section missing');
+    if (!storageManagerHtml.includes('Grid Encode / Decode Inspector')) throw new Error('storage manager grid encode/decode section missing');
 
     console.log('0f. machine runner page copy');
     const machineRunnerHtml = await fetch('http://localhost:3003/machine-runner.html').then((r) => r.text());
@@ -51,6 +55,14 @@ async function main() {
     const metricsHtml = await fetch('http://localhost:3003/runtime-metrics.html').then((r) => r.text());
     if (!metricsHtml.includes('Runtime Metrics And Grid Topology')) throw new Error('runtime metrics page missing');
     if (!metricsHtml.includes('How The Grid Communicates')) throw new Error('runtime metrics communication explainer missing');
+    if (!metricsHtml.includes('Independent Subscribe Commands')) throw new Error('runtime metrics subscribe commands missing');
+
+    console.log('0h. universal substrate page copy');
+    const substrateHtml = await fetch('http://localhost:3003/universal-substrate.html').then((r) => r.text());
+    if (!substrateHtml.includes('Universal Substrate For Document Unification')) throw new Error('universal substrate page missing');
+    if (!substrateHtml.includes('Canonical Envelope')) throw new Error('universal substrate canonical envelope section missing');
+    if (!substrateHtml.includes('Observer-Relative Views Over The Same Record')) throw new Error('universal substrate observer-relative section missing');
+    if (!substrateHtml.includes('IRS-Style Domain Coverage')) throw new Error('universal substrate IRS-style coverage missing');
 
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());

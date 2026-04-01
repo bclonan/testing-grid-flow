@@ -91,6 +91,7 @@ npm run test:verify
 - [Production readiness](docs/PRODUCTION_READINESS.md)
 - [Testing and validation guide](docs/TESTING.md)
 - [Observability, live grid metrics, and DB growth guide](docs/OBSERVABILITY_AND_METRICS.md)
+- [Universal substrate, document unification, refs, artifacts, and transfer patterns](docs/UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Changelog](CHANGELOG.md)
 

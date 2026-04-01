@@ -2,3 +2,9 @@ node_modules
 **/node_modules
 infra/postgres_data
 .git
+.playwright-agent-helper
+.playwright-cli
+playwright-report
+test-results
+runtime-data
+.vscode

@@ -11,12 +11,14 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('link', { name: /Session Kernel Demo/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Storage Manager/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Runtime Metrics/i }).first()).toBeVisible();
+        await expect(page.getByRole('link', { name: /Universal Substrate/i }).first()).toBeVisible();
     });
 
     test('should load session kernel demo page', async ({ page }) => {
         await page.goto('/session-kernel.html', { waitUntil: 'domcontentloaded' });
         await expect(page.getByRole('heading', { name: 'Observer-Relative Tunnel Runtime' })).toBeVisible();
-        await expect(page.getByText('Intent surfaces')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Independent Subscribe Commands' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Canonical State And Observer Snapshot' })).toBeVisible();
     });
 
     test('should load observer backend studio page', async ({ page }) => {
@@ -28,6 +30,7 @@ test.describe('Docs Site', () => {
         await page.goto('/storage-manager.html', { waitUntil: 'domcontentloaded' });
         await expect(page.locator('body')).toContainText('Runtime Storage Manager');
         await expect(page.locator('body')).toContainText('Workflow Storage');
+        await expect(page.getByRole('heading', { name: 'Grid Encode / Decode Inspector' })).toBeVisible();
     });
 
     test('should load machine runner page', async ({ page }) => {
@@ -42,6 +45,15 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('heading', { name: 'Runtime Metrics And Grid Topology' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'How The Grid Communicates' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Live Stream Connections' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Independent Subscribe Commands' })).toBeVisible();
+    });
+
+    test('should load universal substrate page', async ({ page }) => {
+        await page.goto('/universal-substrate.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Universal Substrate For Document Unification' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Canonical Envelope' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'IRS-Style Domain Coverage' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Observer-Relative Views Over The Same Record' })).toBeVisible();
     });
 
     test('should render scoped channel demo outputs for all panes', async ({ page }, testInfo) => {

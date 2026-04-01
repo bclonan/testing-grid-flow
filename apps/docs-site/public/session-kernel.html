@@ -5,62 +5,67 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Session Kernel Runtime</title>
   <style>
-    :root { --bg:#0b1220; --panel:#111827; --panel2:#1f2937; --line:#334155; --ink:#e5eef7; --muted:#9fb1c9; --brand:#0f766e; --warn:#b45309; }
+    :root { --bg:#0b1220; --panel:#111827; --panel2:#1f2937; --line:#334155; --ink:#e5eef7; --muted:#9fb1c9; --brand:#0f766e; --warn:#b45309; --ok:#166534; }
     * { box-sizing:border-box; }
     body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:linear-gradient(180deg,#08101d 0%, var(--bg) 100%); color:var(--ink); }
-    .page { max-width:1480px; margin:0 auto; padding:24px; }
+    .page { max-width:1520px; margin:0 auto; padding:24px; }
     .top, .hero, .panel { background:rgba(17,24,39,.94); border:1px solid var(--line); border-radius:22px; box-shadow:0 18px 36px rgba(0,0,0,.24); }
     .top { padding:14px 16px; display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:18px; }
     .top a, button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:999px; padding:10px 14px; font:inherit; }
     button { cursor:pointer; }
+    button.primary { background:#115e59; border-color:#115e59; }
     .hero { padding:24px; margin-bottom:18px; }
     .hero h1 { margin:0 0 8px; font-size:clamp(2rem,4vw,3.2rem); }
-    .hero p, .hint { color:var(--muted); line-height:1.6; }
-    .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin-top:18px; }
-    .field { display:grid; gap:8px; }
+    .hero p, .hint, .empty { color:var(--muted); line-height:1.6; }
+    .layout, .form-grid, .two, .cards, .controls, .command-grid { display:grid; gap:16px; }
+    .layout { grid-template-columns:1.18fr .82fr; align-items:start; }
+    .form-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .field, .stack { display:grid; gap:8px; }
     .field.full { grid-column:1 / -1; }
-    label { font-weight:700; font-size:.92rem; }
-    input, textarea { width:100%; border:1px solid var(--line); border-radius:14px; background:#08101d; color:var(--ink); padding:12px 14px; font:inherit; }
-    textarea { min-height:92px; resize:vertical; }
-    .layout { display:grid; grid-template-columns:1.15fr .85fr; gap:18px; align-items:start; }
-    .stack { display:grid; gap:18px; }
+    .cards, .command-grid { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+    .two { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .controls { grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); margin-top:16px; }
     .panel { padding:18px; }
-    .two { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; }
     .observer { border:1px solid var(--line); border-radius:18px; padding:14px; background:#0a1220; }
+    .observer h3 { margin-top:0; }
     .badge-row { display:flex; gap:8px; flex-wrap:wrap; margin-top:8px; }
     .badge { display:inline-flex; padding:7px 10px; border-radius:999px; border:1px solid var(--line); background:#0c1526; font-size:.82rem; }
-    .card { border:1px solid var(--line); border-radius:16px; background:#0b1424; padding:12px; margin-top:12px; }
-    .banner { border-left:4px solid #f59e0b; }
-    .status { border-left:4px solid #22c55e; }
-    .mono { font-family:"Courier New", monospace; font-size:.82rem; white-space:pre-wrap; word-break:break-word; }
-    .timeline-entry { padding:10px 0; border-bottom:1px solid rgba(148,163,184,.15); }
-    .timeline-entry:last-child { border-bottom:none; }
-    .actions { display:grid; gap:12px; margin-top:12px; }
-    .action-card { border:1px solid var(--line); border-radius:16px; padding:12px; background:#101827; }
-    .action-card h4 { margin:0 0 8px; }
-    .action-card button { margin-top:10px; width:100%; }
+    .badge.ok { background:#123622; border-color:#20573a; color:#dcfce7; }
+    .badge.warn { background:#3b2a06; border-color:#7c5b12; color:#fef3c7; }
+    .card { border:1px solid var(--line); border-radius:16px; background:#0b1424; padding:12px; }
+    .mono { font-family:"Courier New", monospace; font-size:.82rem; white-space:pre-wrap; word-break:break-word; line-height:1.45; }
     .message { margin-top:14px; padding:12px 14px; border-radius:14px; border:1px solid var(--line); background:#0b1424; }
+    .message.ok { border-left:4px solid #22c55e; }
+    .message.warn { border-left:4px solid #f59e0b; }
     .history-table { width:100%; border-collapse:collapse; font-size:.9rem; }
     .history-table th, .history-table td { border-bottom:1px solid rgba(148,163,184,.15); padding:10px 8px; text-align:left; vertical-align:top; }
     .history-table th { color:var(--muted); text-transform:uppercase; letter-spacing:.06em; font-size:.76rem; }
-    @media (max-width: 1100px) { .layout, .two, .form-grid { grid-template-columns:1fr; } }
+    input, textarea { width:100%; border:1px solid var(--line); border-radius:14px; background:#08101d; color:var(--ink); padding:12px 14px; font:inherit; }
+    textarea { min-height:92px; resize:vertical; }
+    pre { margin:0; }
+    @media (max-width: 1180px) { .layout, .two, .form-grid { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
   <div class="page">
     <div class="top">
-      <a href="/">Back to Hub</a>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/">Back to Hub</a>
+        <a href="/runtime-metrics.html">Open Runtime Metrics</a>
+        <a href="/storage-manager.html">Open Storage Manager</a>
+      </div>
       <div class="badge-row">
         <span class="badge">Session Kernel</span>
         <span class="badge">Observer-relative projections</span>
         <span class="badge">Intent surfaces</span>
+        <span class="badge">Replay and checkpoints</span>
       </div>
     </div>
 
     <section class="hero">
       <h1>Observer-Relative Tunnel Runtime</h1>
-      <p>Create one closed session, attach multiple observers, and watch the runtime derive a different projection and a different next-valid intent surface for each role from the same canonical state.</p>
-      <div class="form-grid">
+      <p>Create one closed session, attach multiple observers, and inspect the whole lifecycle: canonical session state, observer-relative projections, deterministic intent surfaces, durable subscriptions, event history, receipts, checkpoints, and direct subscribe commands for each observer path.</p>
+      <div class="form-grid" style="margin-top:18px;">
         <div class="field">
           <label for="sessionName">Session name</label>
           <input id="sessionName" value="Scoped approval session" />
@@ -82,10 +87,11 @@
           <textarea id="requestText">Please approve this vendor payment. The invoice is time sensitive and already matched to the PO.</textarea>
         </div>
       </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:16px;">
-        <button id="createBtn">Create Session</button>
-        <input id="existingSessionId" placeholder="Or load existing session id" style="flex:1; min-width:280px;" />
-        <button id="loadBtn">Load Session</button>
+      <div class="controls">
+        <button id="createBtn" class="primary" type="button">Create Session</button>
+        <input id="existingSessionId" placeholder="Load existing session id" />
+        <button id="loadBtn" type="button">Load Session</button>
+        <button id="checkpointBtn" type="button">Create Checkpoint</button>
       </div>
       <div id="statusBox" class="message">No session loaded yet.</div>
     </section>
@@ -93,24 +99,98 @@
     <div class="layout">
       <div class="stack">
         <section class="panel">
+          <h2>Session Topology</h2>
+          <div id="sessionSummary" class="empty">Create or load a session to inspect its shared topology.</div>
+          <div class="two" style="margin-top:16px;">
+            <div class="card">
+              <strong>Participants</strong>
+              <div id="participantsBox" class="mono empty" style="margin-top:10px;">No participants yet.</div>
+            </div>
+            <div class="card">
+              <strong>Durable subscriptions</strong>
+              <div id="subscriptionsBox" class="mono empty" style="margin-top:10px;">No subscriptions yet.</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
           <h2>Live Observer Screens</h2>
-          <div class="two">
+          <p class="hint">These panels all attach to the same session id. Customer and ops are attached participants. The probe is a read-only observer connected by connection id only, which proves that projections can be observer-relative without turning every observer into an actor.</p>
+          <div class="cards">
             <div class="observer">
               <h3>Customer Observer</h3>
-              <div id="customerProjection"></div>
+              <div class="badge-row">
+                <span class="badge">observerId customer-1</span>
+                <span class="badge">connection session-customer</span>
+                <span class="badge">view customer</span>
+              </div>
+              <div id="customerProjection" style="margin-top:12px;"></div>
             </div>
             <div class="observer">
               <h3>Ops Observer</h3>
-              <div id="opsProjection"></div>
+              <div class="badge-row">
+                <span class="badge">observerId ops-1</span>
+                <span class="badge">connection session-ops</span>
+                <span class="badge">view ops</span>
+              </div>
+              <div id="opsProjection" style="margin-top:12px;"></div>
             </div>
+            <div class="observer">
+              <h3>Read-Only Probe</h3>
+              <div class="badge-row">
+                <span class="badge">observerId probe-readonly</span>
+                <span class="badge">connection session-probe</span>
+                <span class="badge">view raw</span>
+              </div>
+              <div id="probeProjection" style="margin-top:12px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Independent Subscribe Commands</h2>
+          <p class="hint">Use these commands independently from the demo UI to subscribe or inspect specific surfaces. They are generated from the live session id so you can open another browser, terminal, or service and attach directly.</p>
+          <div id="commandCards" class="command-grid">
+            <div class="card mono">Load a session to render direct subscribe commands.</div>
           </div>
         </section>
       </div>
 
       <div class="stack">
         <section class="panel">
-          <h2>History</h2>
-          <div id="historyBox">No history loaded yet.</div>
+          <h2>Canonical State And Observer Snapshot</h2>
+          <div class="two">
+            <div class="card">
+              <strong>Raw session record</strong>
+              <pre id="sessionBox" class="mono empty" style="margin-top:10px;">No session loaded yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Workflow observer snapshot</strong>
+              <pre id="workflowObserverBox" class="mono empty" style="margin-top:10px;">No workflow observer snapshot loaded yet.</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Replay And History</h2>
+          <div id="historyBox" class="empty">No history loaded yet.</div>
+        </section>
+
+        <section class="panel">
+          <h2>What The Database Looks Like</h2>
+          <p class="hint">This runtime stores the session kernel over the same workflow spine as the rest of the system. The canonical state lives in <code>workflows.context_json</code>. Observer attachment and replay details live in dedicated session tables.</p>
+          <div class="card mono">workflows
+heads
+intents
+claims
+events
+session_participants
+session_subscriptions
+session_receipts
+session_checkpoints</div>
+          <pre id="dbCommandBox" class="mono" style="margin-top:12px;">SELECT id, type, status, current_head_id FROM workflows ORDER BY updated_at DESC LIMIT 20;
+SELECT workflow_id, observer_id, connection_id, view_name, status FROM session_subscriptions ORDER BY updated_at DESC LIMIT 20;
+SELECT workflow_id, action_key, observer_id, created_at FROM session_receipts ORDER BY created_at DESC LIMIT 20;</pre>
         </section>
       </div>
     </div>
@@ -120,8 +200,33 @@
   <script>
     const API = 'http://localhost:3000';
     const observers = [
-      { id: 'customer-1', role: 'customer', target: 'customerProjection', stream: null },
-      { id: 'ops-1', role: 'ops', target: 'opsProjection', stream: null }
+      {
+        label: 'Customer',
+        observerId: 'customer-1',
+        observerRole: 'customer',
+        connectionId: 'session-customer',
+        view: 'customer',
+        target: 'customerProjection',
+        stream: null
+      },
+      {
+        label: 'Ops',
+        observerId: 'ops-1',
+        observerRole: 'ops',
+        connectionId: 'session-ops',
+        view: 'ops',
+        target: 'opsProjection',
+        stream: null
+      },
+      {
+        label: 'Read-only probe',
+        observerId: 'probe-readonly',
+        observerRole: 'read_only',
+        connectionId: 'session-probe',
+        view: 'raw',
+        target: 'probeProjection',
+        stream: null
+      }
     ];
     let currentSessionId = '';
 
@@ -142,71 +247,143 @@
       return data;
     }
 
-    function setStatus(message, tone = '') {
-      document.getElementById('statusBox').innerHTML = `<strong>${escapeHtml(currentSessionId || 'Session')}</strong><div class="${tone}">${escapeHtml(message)}</div>`;
+    function selectorQuery(observer) {
+      const params = new URLSearchParams();
+      if (observer.observerId) params.set('observerId', observer.observerId);
+      if (observer.observerRole) params.set('observerRole', observer.observerRole);
+      if (observer.connectionId) params.set('connectionId', observer.connectionId);
+      if (observer.view) params.set('view', observer.view);
+      return params.toString();
     }
 
-    function renderProjection(targetId, payload) {
-      RuntimeIntentSurfaceUI.renderAffordancePanel(document.getElementById(targetId), payload, {
-        executeHandlerName: 'executeIntent',
-        actionsTitle: 'Deterministic Intent Surface'
-      });
+    function setStatus(message, tone = '') {
+      const host = document.getElementById('statusBox');
+      host.className = `message ${tone}`.trim();
+      host.innerHTML = `<strong>${escapeHtml(currentSessionId || 'Session kernel')}</strong><div>${escapeHtml(message)}</div>`;
     }
 
     function renderHistory(history) {
       document.getElementById('historyBox').innerHTML = `
-        <h3>Receipts</h3>
         <table class="history-table">
-          <thead><tr><th>Action</th><th>Observer</th><th>Summary</th><th>Created</th></tr></thead>
+          <thead><tr><th>Receipts</th><th>Observer</th><th>Summary</th><th>Created</th></tr></thead>
           <tbody>${(history.receipts || []).map((receipt) => `<tr><td>${escapeHtml(receipt.action_key)}</td><td>${escapeHtml(receipt.observer_id)}</td><td>${escapeHtml(receipt.summary)}</td><td>${escapeHtml(receipt.created_at)}</td></tr>`).join('') || '<tr><td colspan="4">No receipts yet.</td></tr>'}</tbody>
         </table>
-        <h3 style="margin-top:18px;">Checkpoints</h3>
-        <table class="history-table">
-          <thead><tr><th>Label</th><th>Created By</th><th>Created</th></tr></thead>
+        <table class="history-table" style="margin-top:16px;">
+          <thead><tr><th>Checkpoints</th><th>Created By</th><th>Created</th></tr></thead>
           <tbody>${(history.checkpoints || []).map((checkpoint) => `<tr><td>${escapeHtml(checkpoint.label)}</td><td>${escapeHtml(checkpoint.created_by)}</td><td>${escapeHtml(checkpoint.created_at)}</td></tr>`).join('') || '<tr><td colspan="3">No checkpoints yet.</td></tr>'}</tbody>
         </table>
-        <h3 style="margin-top:18px;">Recent Events</h3>
-        <table class="history-table">
-          <thead><tr><th>Type</th><th>Created</th><th>Payload</th></tr></thead>
+        <table class="history-table" style="margin-top:16px;">
+          <thead><tr><th>Events</th><th>Created</th><th>Payload</th></tr></thead>
           <tbody>${(history.events || []).map((event) => `<tr><td>${escapeHtml(event.type)}</td><td>${escapeHtml(event.created_at)}</td><td class="mono">${escapeHtml(JSON.stringify(event.payload_json || {}, null, 2))}</td></tr>`).join('') || '<tr><td colspan="3">No events yet.</td></tr>'}</tbody>
         </table>
       `;
     }
 
-    async function refreshObserver(observer) {
-      if (!currentSessionId) return;
-      const payload = await fetchJson(`${API}/api/workflows/${currentSessionId}/affordances?observerId=${observer.id}&includeHistory=true`);
-      renderProjection(observer.target, payload);
+    function renderTopology(session, participants, subscriptions) {
+      const context = session.workflow?.context_json || {};
+      document.getElementById('sessionSummary').innerHTML = `
+        <div class="badge-row">
+          <span class="badge ok">session ${escapeHtml(session.workflow?.id || '')}</span>
+          <span class="badge">${escapeHtml(session.workflow?.status || 'unknown')}</span>
+          <span class="badge">${escapeHtml(context.kernel?.sessionType || 'session')}</span>
+          <span class="badge">participants ${(participants || []).length}</span>
+          <span class="badge">subscriptions ${(subscriptions || []).length}</span>
+          <span class="badge">receipts ${(session.receipts || []).length}</span>
+          <span class="badge">checkpoints ${(session.checkpoints || []).length}</span>
+        </div>
+        <p class="hint" style="margin-top:12px;">One workflow id owns canonical session reality. Participants are durable actors. Subscriptions are attachment records for browsers, services, or processes. Projections and intent surfaces are derived from that shared state, not hand-maintained on each screen.</p>
+      `;
+      document.getElementById('participantsBox').textContent = JSON.stringify(participants || [], null, 2);
+      document.getElementById('subscriptionsBox').textContent = JSON.stringify(subscriptions || [], null, 2);
+      document.getElementById('sessionBox').textContent = JSON.stringify(session, null, 2);
     }
 
-    async function refreshHistory() {
+    function renderCommandCards() {
+      if (!currentSessionId) {
+        document.getElementById('commandCards').innerHTML = '<div class="card mono">Load a session to render direct subscribe commands.</div>';
+        return;
+      }
+      document.getElementById('commandCards').innerHTML = observers.map((observer) => `
+        <div class="card">
+          <strong>${escapeHtml(observer.label)} commands</strong>
+          <pre class="mono" style="margin-top:10px;">curl "${API}/api/session-kernel/sessions/${currentSessionId}/observe?${selectorQuery(observer)}"
+
+new EventSource("${API}/api/session-kernel/sessions/${currentSessionId}/stream?${selectorQuery(observer)}")
+
+curl "${API}/api/session-kernel/sessions/${currentSessionId}/intent-surface?${selectorQuery(observer)}"</pre>
+        </div>
+      `).join('') + `
+        <div class="card">
+          <strong>Workflow and DB inspection</strong>
+          <pre class="mono" style="margin-top:10px;">curl "${API}/api/workflows/${currentSessionId}"
+curl "${API}/api/workflows/${currentSessionId}/observer"
+curl "${API}/api/session-kernel/sessions/${currentSessionId}/history"
+curl "${API}/api/session-kernel/sessions/${currentSessionId}/subscriptions"
+curl "${API}/api/runtime/metrics"</pre>
+        </div>
+      `;
+      document.getElementById('dbCommandBox').textContent = `SELECT id, type, status, current_head_id FROM workflows WHERE id = '${currentSessionId}';
+SELECT workflow_id, observer_id, connection_id, view_name, status FROM session_subscriptions WHERE workflow_id = '${currentSessionId}' ORDER BY updated_at DESC;
+SELECT workflow_id, action_key, observer_id, created_at FROM session_receipts WHERE workflow_id = '${currentSessionId}' ORDER BY created_at DESC;`;
+    }
+
+    async function refreshObserver(observer) {
       if (!currentSessionId) return;
-      renderHistory(await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/history`));
+      const payload = await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/observe?${selectorQuery(observer)}`);
+      RuntimeIntentSurfaceUI.renderAffordancePanel(document.getElementById(observer.target), payload, {
+        executeHandlerName: 'executeIntent',
+        actionsTitle: 'Deterministic Intent Surface'
+      });
+    }
+
+    async function refreshSessionData() {
+      if (!currentSessionId) return;
+      const [session, participantsPayload, subscriptionsPayload, history, workflowObserver] = await Promise.all([
+        fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}`),
+        fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/participants`),
+        fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/subscriptions`),
+        fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/history`),
+        fetchJson(`${API}/api/workflows/${currentSessionId}/observer`)
+      ]);
+      renderTopology(session, participantsPayload.participants || [], subscriptionsPayload.subscriptions || []);
+      renderHistory(history);
+      document.getElementById('workflowObserverBox').textContent = JSON.stringify(workflowObserver, null, 2);
+      renderCommandCards();
+    }
+
+    function closeStreams() {
+      observers.forEach((observer) => {
+        if (observer.stream) observer.stream.close();
+        observer.stream = null;
+      });
     }
 
     function connectStream(observer) {
       if (observer.stream) observer.stream.close();
-      observer.stream = new EventSource(`${API}/api/session-kernel/sessions/${currentSessionId}/stream?observerId=${observer.id}`);
+      observer.stream = new EventSource(`${API}/api/session-kernel/sessions/${currentSessionId}/stream?${selectorQuery(observer)}`);
       observer.stream.addEventListener('session.refresh', async () => {
         await refreshObserver(observer);
-        await refreshHistory();
+        await refreshSessionData();
       });
+      observer.stream.onerror = () => {
+        setStatus(`Stream reconnecting for ${observer.label}.`, 'warn');
+      };
     }
 
     async function loadSession(sessionId) {
       currentSessionId = sessionId;
       document.getElementById('existingSessionId').value = sessionId;
-      for (const observer of observers) {
-        await refreshObserver(observer);
-        connectStream(observer);
-      }
-      await refreshHistory();
-      setStatus('Session loaded and both observers are subscribed.', 'hint');
+      closeStreams();
+      await Promise.all(observers.map((observer) => refreshObserver(observer)));
+      await refreshSessionData();
+      observers.forEach(connectStream);
+      setStatus('Session loaded. Customer, ops, and read-only probe are all attached.', 'ok');
     }
 
     async function createSession() {
       const body = {
         name: document.getElementById('sessionName').value,
+        sessionType: 'approval_session',
         request: {
           customerName: document.getElementById('customerName').value,
           merchant: document.getElementById('merchant').value,
@@ -226,28 +403,51 @@
       await loadSession(created.workflowId);
     }
 
-    window.executeIntent = async (observerId, intentKey, formId) => {
-      if (!currentSessionId) return;
-      const observer = observers.find((item) => item.id === observerId);
-      const panel = document.getElementById(observer.target);
-      const inputs = RuntimeIntentSurfaceUI.collectIntentInputs(panel, formId);
-      await fetchJson(`${API}/api/workflows/${currentSessionId}/intents/${intentKey}`, {
+    async function createCheckpoint() {
+      if (!currentSessionId) {
+        setStatus('Load a session before creating a checkpoint.', 'warn');
+        return;
+      }
+      await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/checkpoints`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ observerId, observerRole: observer.role, inputs, senderId: observerId })
+        body: JSON.stringify({ label: 'manual-from-demo', createdBy: 'session-kernel-ui' })
       });
-      setStatus(`Queued ${intentKey} for ${observerId}.`, 'hint');
+      await refreshSessionData();
+      setStatus('Checkpoint created.', 'ok');
+    }
+
+    window.executeIntent = async (observerId, intentKey, formId) => {
+      if (!currentSessionId) return;
+      const observer = observers.find((item) => item.observerId === observerId);
+      const panel = document.getElementById(observer.target);
+      const inputs = RuntimeIntentSurfaceUI.collectIntentInputs(panel, formId);
+      await fetchJson(`${API}/api/session-kernel/sessions/${currentSessionId}/intents/${intentKey}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          observerId: observer.observerId,
+          observerRole: observer.observerRole,
+          connectionId: observer.connectionId,
+          inputs,
+          senderId: observer.observerId
+        })
+      });
+      setStatus(`Queued ${intentKey} for ${observerId}.`, 'ok');
     };
 
     document.getElementById('createBtn').addEventListener('click', () => {
-      createSession().catch((error) => setStatus(error.message, 'hint'));
+      createSession().catch((error) => setStatus(error.message, 'warn'));
     });
-
     document.getElementById('loadBtn').addEventListener('click', () => {
       const sessionId = document.getElementById('existingSessionId').value.trim();
       if (!sessionId) return;
-      loadSession(sessionId).catch((error) => setStatus(error.message, 'hint'));
+      loadSession(sessionId).catch((error) => setStatus(error.message, 'warn'));
     });
+    document.getElementById('checkpointBtn').addEventListener('click', () => {
+      createCheckpoint().catch((error) => setStatus(error.message, 'warn'));
+    });
+    window.addEventListener('beforeunload', closeStreams);
   </script>
 </body>
 </html>
