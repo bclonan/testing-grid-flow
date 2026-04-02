@@ -1,5 +1,42 @@
 # Changelog
 
+## 2026-04-02
+
+### Simpler builder input and context references
+
+- Added simpler template references so builder chains can use either `{input}` or `{{input}}` for starting input, variables, and prior step outputs
+- Exported and tested builder template rendering directly so single-brace and nested-path references are covered by unit tests
+- Added a new `Available Values And Context Carry` guide to the workflow builder so users can see:
+  - what values are available right now
+  - how `outputKey` values flow into later steps
+  - how shared docs, refs, and metadata stay attached as the orchestrator continues
+- Expanded smoke coverage to verify single-brace template references execute correctly through the real worker/runtime path
+- Expanded Playwright coverage so the live builder page now asserts the new context-carry explainer is visible
+
+### Core overview documentation pass
+
+- Added a new [docs/CORE_OVERVIEW.md](docs/CORE_OVERVIEW.md) file as the single overall readme for the project
+- Documented:
+  - what Runtime Grid is
+  - what is currently implemented
+  - apps, packages, demos, and operator surfaces
+  - the canonical runtime model
+  - end-to-end flow and architecture
+  - how to start and use the system locally
+  - the current production-readiness boundary
+- Linked the new overview from the repo root readme and docs index so it acts as the main front door for engineering readers
+
+### Deep project audit documentation pass
+
+- Added a new [docs/PROJECT_AUDIT_AND_STATUS.md](docs/PROJECT_AUDIT_AND_STATUS.md) file with a more rigorous engineering audit of the repository
+- Documented:
+  - production-readiness estimates by subsystem
+  - what is hardened vs soft vs trusted-only
+  - the actual runtime/framework stack
+  - active apps, demos, packages, scripts, tests, and infra files
+  - thin, empty, secondary, and likely cleanup areas
+- Linked the new audit doc from the root readme and docs index
+
 ## 2026-03-30
 
 ### Shared session addressing pass
@@ -39,6 +76,16 @@
 - Expanded smoke and Playwright coverage so the simpler builder and docs entry points are now validated too
 
 ## 2026-03-31
+
+### White paper and load-test tooling pass
+
+- Added the engineering white paper at `docs/WHITE_PAPER.md`
+- Added the load-test guide at `docs/LOAD_TESTING.md`
+- Added the live load-test script at `scripts/load-test.js`
+- Added package scripts:
+  - `npm run load:test`
+  - `npm run load:test:heavy`
+- Updated README and docs index links so the new validation and architecture materials are discoverable
 
 ### Universal substrate documentation pass
 

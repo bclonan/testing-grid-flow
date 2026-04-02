@@ -4,6 +4,44 @@
 
 The workflow builder now supports advanced data transformation, database operations, and multi-step context carrying across chain steps. This enables complex, configurable workflows that process ideas through multiple transformations while maintaining state.
 
+## The easiest mental model
+
+Every workflow starts with:
+
+- `input`
+- workflow `variables`
+- workflow `metadata`
+- workflow `references`
+- workflow `sharedDocs`
+
+Then every step can add a new named value with `outputKey`.
+
+That means later steps can read:
+
+- the original input
+- any variable you defined up front
+- any previous step output
+
+## Reference syntax
+
+Templates and string-like builder fields now support both forms:
+
+```text
+{input}
+{{input}}
+```
+
+The same applies to variables and previous outputs:
+
+```text
+{priority}
+{summary}
+{apiResult.body.ok}
+{{rows.length}}
+```
+
+Use whichever form reads better to you. Both resolve against the same workflow context.
+
 ## Supported Step Types
 
 ### 1. **db.read** - Database Queries with Context Carry
@@ -144,9 +182,18 @@ Render templates with variable substitution.
 ```
 
 **Syntax:**
-- `{{variableName}}` - simple variable
-- `{{object.property}}` - nested property access
+- `{variableName}` or `{{variableName}}` - simple variable
+- `{object.property}` or `{{object.property}}` - nested property access
 - Variables include all prior step outputs
+
+**Simple example:**
+```javascript
+{
+  type: 'transform.template',
+  template: 'Incoming: {input} | priority={priority} | summary={summary}',
+  outputKey: 'message'
+}
+```
 
 ---
 
@@ -208,6 +255,32 @@ Each step's output is automatically available to all subsequent steps.
   }
 ]
 ```
+
+You can read that chain as:
+
+```text
+input
+  -> withTax
+  -> withFee
+  -> summary
+```
+
+So if a later step needs the result of an earlier action, give that earlier action an `outputKey` and reference it directly.
+
+## What counts as “context from previous actions”
+
+The builder runtime carries forward:
+
+- `input`
+- all current `variables`
+- prior `outputKey` values
+- `references`
+- `sharedDocs`
+- `sessionRecords`
+- `files`
+- `metadata`
+
+This is why you do not need to manually thread every value through every step. The workflow context is the carry-forward memory.
 
 ---
 

@@ -25,7 +25,9 @@
     "test:e2e:debug": "playwright test --debug",
     "test:e2e:chromium": "playwright test --project=chromium",
     "test:e2e:firefox": "playwright test --project=firefox",
-    "test:e2e:webkit": "playwright test --project=webkit"
+    "test:e2e:webkit": "playwright test --project=webkit",
+    "load:test": "node scripts/load-test.js --count 50 --timeout-ms 120000 --poll-ms 1000",
+    "load:test:heavy": "node scripts/load-test.js --count 150 --timeout-ms 240000 --poll-ms 1500"
   },
   "dependencies": {
     "cors": "^2.8.5",

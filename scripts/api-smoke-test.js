@@ -24,6 +24,7 @@ async function main() {
     if (!builderHtml.includes('Submit intent')) throw new Error('workflow builder submit intent CTA missing');
     if (!builderHtml.includes('Quick Start Recipes')) throw new Error('workflow builder quick start section missing');
     if (!builderHtml.includes('Use In Your Frontend')) throw new Error('workflow builder generated code section missing');
+    if (!builderHtml.includes('Available Values And Context Carry')) throw new Error('workflow builder context carry guide missing');
 
     console.log('0c. docs homepage copy');
     const docsHtml = await fetch('http://localhost:3003/').then((r) => r.text());
@@ -247,6 +248,18 @@ async function main() {
     const stats = chain2Final.workflow.context_json.variables?.stats;
     console.log(' db.read result:', stats);
     if (!stats || !stats.total) throw new Error('db.read failed');
+
+    console.log('8b. builder workflow - single-brace template references');
+    const chain2b = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'single-brace-test', input: 'hello', variables: { priority: 'high' }, steps: [{ type: 'transform.template', template: 'Input={input} priority={priority}', outputKey: 'message' }] }) }).then(r => r.json());
+    for (let i = 0; i < 30; i++) {
+        const status = await fetch(`${API}/api/builder/workflows/${chain2b.workflowId}`).then(r => r.json());
+        console.log(' builder single-brace status', status.workflow.status);
+        if (status.workflow.status === 'completed' || status.workflow.status === 'failed') break;
+        await new Promise((r) => setTimeout(r, 1000));
+    }
+    const chain2bFinal = await fetch(`${API}/api/builder/workflows/${chain2b.workflowId}`).then(r => r.json());
+    const message2b = chain2bFinal.workflow.context_json.variables?.message;
+    if (message2b !== 'Input=hello priority=high') throw new Error(`single-brace template failed: ${message2b}`);
 
     console.log('9. builder workflow - conditional transform with context');
     const chain3 = await fetch(`${API}/api/builder/run`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'cond-test', input: 'threshold check', steps: [{ type: 'db.read', query: 'SELECT COUNT(*) as count FROM workflows', outputKey: 'wfStats' }, { type: 'transform.conditional', condition: 'parseInt(wfStats.count) > 0', ifTrue: 'workflows exist', ifFalse: 'no workflows', outputKey: 'verdict' }] }) }).then(r => r.json());

@@ -16,7 +16,7 @@
     .hero { padding:24px; margin-bottom:18px; display:grid; grid-template-columns:1.2fr .8fr; gap:18px; }
     .hero h1 { margin:0 0 10px; font-size:clamp(2rem,4vw,3.7rem); line-height:.95; letter-spacing:-.04em; }
     .hero p, .hint { color:var(--muted); line-height:1.5; }
-    .hero-grid, .grid-2, .views, .context-grid, .simple-grid, .recipe-grid, .code-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .hero-grid, .grid-2, .views, .context-grid, .simple-grid, .recipe-grid, .code-grid, .flow-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
     .hero-card, .catalog-group, .step-card, .timeline-item, .message, .recipe-card, .simple-card, .code-card { border:1px solid var(--line); border-radius:16px; background:#fffefb; padding:14px; }
     .workspace { display:grid; grid-template-columns:minmax(720px,1.15fr) minmax(340px,.85fr); gap:18px; align-items:start; }
     .panel { padding:20px; }
@@ -39,6 +39,9 @@
     .context-card { border:1px solid var(--line); border-radius:18px; background:#fffefb; padding:14px; }
     .context-card h4 { margin:0 0 6px; }
     .context-list { display:grid; gap:10px; margin:12px 0; }
+    .guide-card { border:1px solid var(--line); border-radius:18px; background:linear-gradient(180deg,#fffefb 0%, #f6efe3 100%); padding:14px; }
+    .token-list { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+    .token-chip { display:inline-flex; align-items:center; gap:6px; padding:7px 11px; border-radius:999px; border:1px solid var(--line); background:#fff8ed; font:600 .8rem/1.2 "Segoe UI", Arial, sans-serif; }
     .context-row { display:grid; gap:8px; grid-template-columns:repeat(3, minmax(0, 1fr)) auto; align-items:end; }
     .context-row.docs { grid-template-columns:1fr 1fr; }
     .context-row.docs .full { grid-column:1 / -1; }
@@ -61,7 +64,7 @@
     .inline-actions { display:flex; gap:10px; flex-wrap:wrap; }
     .inline-actions button { width:auto; }
     @media (max-width:1180px) { .hero, .workspace { grid-template-columns:1fr; } }
-    @media (max-width:720px) { .hero-grid, .grid-2, .views, .context-grid, .simple-grid, .recipe-grid, .code-grid { grid-template-columns:1fr; } .bar { flex-direction:column; align-items:start; } .context-row, .context-row.meta, .context-row.refs, .context-row.docs { grid-template-columns:1fr; } }
+    @media (max-width:720px) { .hero-grid, .grid-2, .views, .context-grid, .simple-grid, .recipe-grid, .code-grid, .flow-grid { grid-template-columns:1fr; } .bar { flex-direction:column; align-items:start; } .context-row, .context-row.meta, .context-row.refs, .context-row.docs { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
@@ -210,6 +213,22 @@
             <div class="hint">Shared notes and documents that the orchestrator carries across the workflow.</div>
             <div id="docsEditor" class="context-list"></div>
             <button id="addDocBtn" type="button">Add shared doc</button>
+          </div>
+        </div>
+
+        <h3>Available Values And Context Carry</h3>
+        <div class="flow-grid" style="margin-bottom:18px;">
+          <div class="guide-card">
+            <strong>Use simple references in blocks</strong>
+            <div class="hint">You can now use either <code>{input}</code> or <code>{{input}}</code>. The same works for variables and prior outputs like <code>{priority}</code>, <code>{summary}</code>, or <code>{apiResult.body.ok}</code>.</div>
+            <div id="tokenList" class="token-list">
+              <span class="token-chip">No values yet.</span>
+            </div>
+          </div>
+          <div class="guide-card">
+            <strong>How later actions read earlier context</strong>
+            <div class="hint">Every step can read the starting input, workflow variables, and any earlier step output with an <code>outputKey</code>. Shared docs, refs, and metadata stay attached to the workflow as the orchestrator continues.</div>
+            <pre id="flowPreview" class="mono" style="margin-top:10px;">input -> add variables -> add steps -> later steps read previous output keys</pre>
           </div>
         </div>
 
@@ -487,20 +506,62 @@
       return { key:'', title:'', content:'' };
     }
 
+    function getAvailableTokens() {
+      const baseTokens = [
+        'input',
+        ...variableRows.map(row => nonEmpty(row.key)).filter(Boolean),
+        ...steps.map((step, index) => nonEmpty(step.outputKey) || `step_${index + 1}`).filter(Boolean)
+      ];
+      return Array.from(new Set(baseTokens));
+    }
+
+    function renderFlowGuide() {
+      const tokens = getAvailableTokens();
+      const tokenHost = document.getElementById('tokenList');
+      tokenHost.innerHTML = tokens.length
+        ? tokens.map(token => `<span class="token-chip">{${escapeHtml(token)}}</span>`).join('')
+        : '<span class="token-chip">No values yet.</span>';
+
+      const lines = [
+        'Starting values',
+        `  input = ${JSON.stringify(document.getElementById('wfInput')?.value || '')}`,
+        ...variableRows
+          .filter(row => nonEmpty(row.key))
+          .map(row => `  variable ${row.key} = ${JSON.stringify(inferScalar(nonEmpty(row.value)))}`),
+        '',
+        'Step outputs added so far',
+        ...(steps.length
+          ? steps.map((step, index) => `  ${index + 1}. ${step.type} -> ${nonEmpty(step.outputKey) || `step_${index + 1}`}`)
+          : ['  no steps yet']),
+        '',
+        'Reference examples',
+        '  {input}',
+        '  {{input}}',
+        ...tokens.filter(token => token !== 'input').slice(0, 6).map(token => `  {${token}}`),
+        '  {apiResult.body.ok}',
+        '  {summary}'
+      ];
+
+      document.getElementById('flowPreview').textContent = lines.join('\n');
+    }
+
     window.updateContextRow = (type, index, key, value) => {
       const rows = getContextRows(type);
       rows[index][key] = value;
+      renderFlowGuide();
     };
 
     window.removeContextRow = (type, index) => {
       const rows = getContextRows(type);
       rows.splice(index, 1);
       renderContextEditors();
+      renderFlowGuide();
     };
 
     function addContextRow(type) {
       getContextRows(type).push(createContextRow(type));
       renderContextEditors();
+      renderFlowGuide();
     }
 
     function renderCatalog() {
@@ -660,6 +721,7 @@
       const root = document.getElementById('stepList');
       if (!steps.length) {
         root.innerHTML = '<div class="message">No blocks yet. Add a prompt, transform, API call, file action, or context merge.</div>';
+        renderFlowGuide();
         return;
       }
       root.innerHTML = steps.map((step, index) => `
@@ -674,10 +736,12 @@
           <div class="badge-row">
             <span class="chip strong">${escapeHtml(step.type)}</span>
             ${step.outputKey ? `<span class="chip">output: ${escapeHtml(step.outputKey)}</span>` : ''}
+            <span class="chip">reads {input} + prior outputs</span>
           </div>
           <pre class="mono">${escapeHtml(JSON.stringify(step, null, 2))}</pre>
         </div>
       `).join('');
+      renderFlowGuide();
     }
 
     window.removeStep = (index) => { steps.splice(index, 1); renderSteps(); };
@@ -813,8 +877,10 @@
         renderContextEditors();
         setSimplePreview('No starter workflow generated yet.');
         updateGeneratedCode('workflow-id-will-appear-here', 'Runtime Grid workflow');
+        document.getElementById('wfInput').addEventListener('input', renderFlowGuide);
         if (templates[0]) loadTemplateIntoEditor(templates[0]);
         renderSteps();
+        renderFlowGuide();
       })
       .catch(error => showMessage(error.message, 'error'));
   </script>

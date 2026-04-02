@@ -21,8 +21,9 @@ const SAFE_FUNCTIONS = {
   'Math.min': Math.min
 };
 
-function renderTemplate(template, variables) {
-  return String(template || '').replace(/{{\s*([\w.]+)\s*}}/g, (_, key) => {
+export function renderTemplate(template, variables) {
+  return String(template || '').replace(/{{\s*([\w.]+)\s*}}|{([\w.]+)}/g, (_, doubleKey, singleKey) => {
+    const key = doubleKey || singleKey;
     const value = key.split('.').reduce((acc, part) => acc?.[part], variables);
     return value == null ? '' : String(value);
   });

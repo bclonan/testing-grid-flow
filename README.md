@@ -79,6 +79,8 @@ npm run test:verify
 
 ## Authoritative Docs
 
+- [Core overall view of the whole project, current implementation status, apps, demos, and how to use it](docs/CORE_OVERVIEW.md)
+- [Deep audit of the project, code surfaces, hardening status, production-readiness estimates, and active vs thin areas](docs/PROJECT_AUDIT_AND_STATUS.md)
 - [Full orchestration architecture, replay, observer security, and extension model](docs/ORCHESTRATION_ARCHITECTURE.md)
 - [Session kernel runtime, observer-relative projections, intent surfaces, and replay checkpoints](docs/SESSION_KERNEL_ARCHITECTURE.md)
 - [Prompt splitting, variable extraction, and deterministic intent composition](docs/PROMPT_INTENT_COMPOSITION.md)
@@ -90,8 +92,10 @@ npm run test:verify
 - [AI task bot details](docs/AI_TASK_BOT.md)
 - [Production readiness](docs/PRODUCTION_READINESS.md)
 - [Testing and validation guide](docs/TESTING.md)
+- [Load testing guide](docs/LOAD_TESTING.md)
 - [Observability, live grid metrics, and DB growth guide](docs/OBSERVABILITY_AND_METRICS.md)
 - [Universal substrate, document unification, refs, artifacts, and transfer patterns](docs/UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md)
+- [White paper](docs/WHITE_PAPER.md)
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Changelog](CHANGELOG.md)
 

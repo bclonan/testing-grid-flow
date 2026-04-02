@@ -8,8 +8,10 @@ test.describe('Workflow Builder UI', () => {
         await expect(page.getByRole('heading', { name: /^Quick Start Recipes$/i })).toBeVisible();
         await expect(page.getByRole('heading', { name: /^Plain-Language Builder$/i })).toBeVisible();
         await expect(page.getByRole('heading', { name: /^Shared Context$/i })).toBeVisible();
+        await expect(page.getByRole('heading', { name: /^Available Values And Context Carry$/i })).toBeVisible();
         await expect(page.getByRole('heading', { name: /^Block Library$/i })).toBeVisible();
         await expect(page.getByRole('button', { name: /Submit intent/i })).toBeVisible();
+        await expect(page.locator('#flowPreview')).toContainText('{input}');
     });
 
     test('can submit a simple workflow through the builder UI', async ({ page }) => {

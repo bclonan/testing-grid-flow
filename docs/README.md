@@ -17,13 +17,17 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Need | File |
 |---|---|
 | Quick start and service map | [../README.md](../README.md) |
+| One-file overall project view, implementation status, demos, architecture, and usage | [CORE_OVERVIEW.md](CORE_OVERVIEW.md) |
+| Deep audit of active code surfaces, readiness estimates, hardening boundaries, and thin/secondary areas | [PROJECT_AUDIT_AND_STATUS.md](PROJECT_AUDIT_AND_STATUS.md) |
 | Full architecture and design decisions | [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md) |
 | Session kernel, tunnel memory, observer projections, and intent surfaces | [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md) |
 | Prompt decomposition and deterministic intent composition | [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md) |
 | Local setup, Docker, DB, and extension notes | [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md) |
 | Testing scripts, where to add tests, and validation flow | [TESTING.md](TESTING.md) |
+| Load-test commands, benchmark path, metric deltas, and operator reading guide | [LOAD_TESTING.md](LOAD_TESTING.md) |
 | Observability, runtime metrics, grid topology, and DB growth reading guide | [OBSERVABILITY_AND_METRICS.md](OBSERVABILITY_AND_METRICS.md) |
 | Universal substrate, canonical envelopes, refs, artifacts, and transfer packs | [UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md](UNIVERSAL_SUBSTRATE_AND_DOCUMENT_UNIFICATION.md) |
+| White paper overview of the runtime, intent model, sessions, substrate, and production shape | [WHITE_PAPER.md](WHITE_PAPER.md) |
 | Live demo of grid expansion into observers and collapse back into canonical DB-backed records | `http://localhost:3003/grid-collapse-expansion.html` |
 | API routes and request shapes | [API_REFERENCE.md](API_REFERENCE.md) |
 | Troubleshooting | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
@@ -102,4 +106,4 @@ npm run test:verify
 7. [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md)
 8. [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
 
-Last updated: April 1, 2026
+Last updated: April 2, 2026

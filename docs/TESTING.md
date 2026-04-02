@@ -6,6 +6,8 @@ Runtime Grid now has three deliberate test layers:
 2. Smoke tests for the live API/runtime stack
 3. Playwright coverage for the docs site, builder, customer UI, ops UI, and production-style flows
 
+The repo also now has a separate load-test entrypoint for exercising the runtime under sustained workflow creation pressure.
+
 ## Fast Commands
 
 ```powershell
@@ -13,6 +15,7 @@ npm test
 npm run test:smoke
 npm run test:e2e:chromium
 npm run test:verify
+npm run load:test
 ```
 
 What each script does:
@@ -25,6 +28,8 @@ What each script does:
   Runs the current browser suite in Chromium for the fastest practical UI pass.
 - `npm run test:verify`
   Runs unit + smoke + Chromium E2E in sequence.
+- `npm run load:test`
+  Runs the live benchmark-backed load-test flow and captures before/after runtime metrics.
 
 ## Why The Unit Harness Changed
 
@@ -127,6 +132,13 @@ Use the full browser matrix when making a broader release pass:
 npx playwright test
 ```
 
+Use the load path when you want to watch DB growth, workflow fan-out, and benchmark durability under sustained creation pressure:
+
+```powershell
+npm run load:test
+npm run load:test:heavy
+```
+
 ## Operator Pages Worth Verifying
 
 These pages are part of the real runtime surface and should stay green:
@@ -137,6 +149,15 @@ These pages are part of the real runtime surface and should stay green:
 - `http://localhost:3003/session-kernel.html`
 - `http://localhost:3003/workflows.html`
 - `http://localhost:3004/`
+- `http://localhost:3003/grid-collapse-expansion.html`
+
+## Load Testing
+
+See:
+
+- [LOAD_TESTING.md](LOAD_TESTING.md)
+
+The load-test path uses the benchmark API and runtime metrics endpoint so it exercises the core orchestration loop, not just isolated helper functions.
 
 ## Notes
 
