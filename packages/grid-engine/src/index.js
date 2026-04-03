@@ -24,6 +24,17 @@ function channelForByte(value) {
   return 'D';
 }
 
+const CHANNEL_ORDER = ['R', 'G', 'B', 'D'];
+
+function channelIndex(channel) {
+  const index = CHANNEL_ORDER.indexOf(channel);
+  return index === -1 ? 0 : index;
+}
+
+function channelFromIndex(index) {
+  return CHANNEL_ORDER[((index % CHANNEL_ORDER.length) + CHANNEL_ORDER.length) % CHANNEL_ORDER.length];
+}
+
 function pointFromByte(value, index, chunkSize) {
   return {
     index,
@@ -212,6 +223,106 @@ export class GridEngine {
     return generators;
   }
 
+  buildRelativeRgbdLattice(points = []) {
+    if (!points.length) {
+      return {
+        basis: null,
+        deltas: [],
+        stats: {
+          pointCount: 0,
+          deltaCount: 0,
+          uniqueDeltaCount: 0,
+          compressionRatio: 0
+        }
+      };
+    }
+
+    const basis = {
+      index: points[0].index,
+      value: points[0].value,
+      x: points[0].x,
+      y: points[0].y,
+      z: points[0].z,
+      bucket: points[0].bucket,
+      channel: points[0].channel
+    };
+
+    const deltas = [];
+    let previous = points[0];
+    for (let i = 1; i < points.length; i++) {
+      const next = points[i];
+      const delta = {
+        di: next.index - previous.index,
+        dv: next.value - previous.value,
+        dx: next.x - previous.x,
+        dy: next.y - previous.y,
+        dz: next.z - previous.z,
+        db: next.bucket - previous.bucket,
+        dc: channelIndex(next.channel) - channelIndex(previous.channel)
+      };
+      const last = deltas[deltas.length - 1];
+      if (
+        last &&
+        last.di === delta.di &&
+        last.dv === delta.dv &&
+        last.dx === delta.dx &&
+        last.dy === delta.dy &&
+        last.dz === delta.dz &&
+        last.db === delta.db &&
+        last.dc === delta.dc
+      ) {
+        last.count += 1;
+      } else {
+        deltas.push({ ...delta, count: 1 });
+      }
+      previous = next;
+    }
+
+    const deltaSignatureCount = new Set(deltas.map((delta) => `${delta.di}:${delta.dv}:${delta.dx}:${delta.dy}:${delta.dz}:${delta.db}:${delta.dc}`)).size;
+    return {
+      basis,
+      deltas,
+      stats: {
+        pointCount: points.length,
+        deltaCount: deltas.length,
+        uniqueDeltaCount: deltaSignatureCount,
+        compressionRatio: points.length ? Number((deltas.length / points.length).toFixed(4)) : 0
+      }
+    };
+  }
+
+  rebuildPointsFromRelativeRgbdLattice(lattice) {
+    if (!lattice?.basis) return [];
+    const basis = lattice.basis;
+    const points = [{
+      index: basis.index,
+      value: basis.value,
+      x: basis.x,
+      y: basis.y,
+      z: basis.z,
+      bucket: basis.bucket,
+      channel: basis.channel
+    }];
+
+    let current = points[0];
+    for (const delta of lattice.deltas || []) {
+      const repeat = Number(delta.count || 1);
+      for (let i = 0; i < repeat; i++) {
+        current = {
+          index: current.index + delta.di,
+          value: current.value + delta.dv,
+          x: current.x + delta.dx,
+          y: current.y + delta.dy,
+          z: current.z + delta.dz,
+          bucket: current.bucket + delta.db,
+          channel: channelFromIndex(channelIndex(current.channel) + delta.dc)
+        };
+        points.push(current);
+      }
+    }
+    return points;
+  }
+
   encodeBuffer(input, { chunkSize = 64 } = {}) {
     const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
     const points = Array.from(buffer).map((value, index) => pointFromByte(value, index, chunkSize));
@@ -249,5 +360,127 @@ export class GridEngine {
       stateHash: this.hashBuffer(buffer),
       byteLength: buffer.length
     };
+  }
+
+  chunkBuffer(input, { chunkSize = 65536 } = {}) {
+    const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
+    const chunks = [];
+    const uniqueChunks = new Map();
+    for (let offset = 0; offset < buffer.length; offset += chunkSize) {
+      const chunk = buffer.subarray(offset, offset + chunkSize);
+      const chunkHash = this.hashBuffer(chunk);
+      const chunkIndex = Math.floor(offset / chunkSize);
+      const entry = {
+        index: chunkIndex,
+        start: offset,
+        length: chunk.length,
+        hash: chunkHash,
+        bucket: chunkIndex
+      };
+      chunks.push(entry);
+      if (!uniqueChunks.has(chunkHash)) {
+        uniqueChunks.set(chunkHash, {
+          hash: chunkHash,
+          byteLength: chunk.length,
+          sampleHex: chunk.subarray(0, 24).toString('hex')
+        });
+      }
+    }
+    return {
+      chunks,
+      uniqueChunks: Array.from(uniqueChunks.values()),
+      stats: {
+        chunkSize,
+        chunkCount: chunks.length,
+        uniqueChunkCount: uniqueChunks.size,
+        dedupeRatio: chunks.length ? Number((uniqueChunks.size / chunks.length).toFixed(4)) : 0
+      }
+    };
+  }
+
+  buildStorageEnvelope(input, { chunkSize = 65536, sampleBytes = 8192 } = {}) {
+    const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
+    const stateHash = this.hashBuffer(buffer);
+    const chunkPlan = this.chunkBuffer(buffer, { chunkSize });
+    const sampledBuffer = buffer.subarray(0, Math.min(buffer.length, sampleBytes));
+    const sampledProjection = this.encodeBuffer(sampledBuffer, { chunkSize: Math.min(256, chunkSize) });
+    const relativeLattice = this.buildRelativeRgbdLattice(sampledProjection.points);
+
+    return {
+      stateHash,
+      byteLength: buffer.length,
+      preview: {
+        utf8: safeUtf8Preview(buffer),
+        hexHead: buffer.subarray(0, 48).toString('hex'),
+        isTextLike: Boolean(safeUtf8Preview(buffer))
+      },
+      chunkPlan,
+      graph: {
+        model: 'content-addressed-chunk-graph',
+        compressedPoints: sampledProjection.compressedPoints,
+        relativeLattice,
+        generators: chunkPlan.chunks.map((chunk) => ({
+          generatorId: `chunk:${chunk.index}`,
+          algorithm: 'content-addressed-fixed-window',
+          chunkIndex: chunk.index,
+          hash: chunk.hash,
+          start: chunk.start,
+          length: chunk.length,
+          bucket: chunk.bucket
+        })),
+        stats: {
+          byteLength: buffer.length,
+          sampledByteLength: sampledBuffer.length,
+          sampledPointCount: sampledProjection.points.length,
+          sampledCompressedPointCount: sampledProjection.compressedPoints.length,
+          sampledRelativeDeltaCount: relativeLattice.stats.deltaCount,
+          sampledRelativeDeltaSignatureCount: relativeLattice.stats.uniqueDeltaCount,
+          chunkSize: chunkPlan.stats.chunkSize,
+          chunkCount: chunkPlan.stats.chunkCount,
+          uniqueChunkCount: chunkPlan.stats.uniqueChunkCount,
+          dedupeRatio: chunkPlan.stats.dedupeRatio
+        }
+      }
+    };
+  }
+
+  exportStorageEnvelopeNdjson(envelope, metadata = {}) {
+    const lines = [];
+    lines.push(JSON.stringify({
+      type: 'manifest',
+      storageKey: envelope.stateHash,
+      byteLength: envelope.byteLength,
+      preview: envelope.preview,
+      graphStats: envelope.graph.stats,
+      metadata
+    }));
+    for (const chunk of envelope.chunkPlan.chunks) {
+      lines.push(JSON.stringify({
+        type: 'chunk',
+        index: chunk.index,
+        start: chunk.start,
+        length: chunk.length,
+        hash: chunk.hash,
+        bucket: chunk.bucket
+      }));
+    }
+    for (const unique of envelope.chunkPlan.uniqueChunks) {
+      lines.push(JSON.stringify({
+        type: 'chunk.unique',
+        hash: unique.hash,
+        byteLength: unique.byteLength,
+        sampleHex: unique.sampleHex
+      }));
+    }
+    for (const generator of envelope.graph.generators) {
+      lines.push(JSON.stringify({ type: 'generator', ...generator }));
+    }
+    if (envelope.graph.relativeLattice?.basis) {
+      lines.push(JSON.stringify({ type: 'basis', ...envelope.graph.relativeLattice.basis }));
+      for (const delta of envelope.graph.relativeLattice.deltas || []) {
+        lines.push(JSON.stringify({ type: 'delta', ...delta }));
+      }
+    }
+    return `${lines.join('\n')}\n`;
   }
 }

@@ -21,8 +21,10 @@ const port = Number(process.env.PORT || 3000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const outputsDir = path.resolve(__dirname, '../../../runtime-data/outputs');
 const gridStorageDir = path.resolve(__dirname, '../../../runtime-data/grid-storage');
+const gridChunkDir = path.join(gridStorageDir, 'chunks');
 await fs.mkdir(outputsDir, { recursive: true });
 await fs.mkdir(gridStorageDir, { recursive: true });
+await fs.mkdir(gridChunkDir, { recursive: true });
 await sessionKernel.ensureSchema();
 const activeStreamConnections = new Map();
 
@@ -111,6 +113,87 @@ function buildGridManifestResponse(manifest, accessResult) {
         isTextLike: preview.isTextLike || false
       },
       access: sanitizedAccess
+    }
+  };
+}
+
+async function persistGridStorageObject({
+  buffer,
+  fileName,
+  contentType,
+  visibility,
+  allowedRole,
+  shareKey,
+  senderId,
+  chunkSize = 65536
+}) {
+  const envelope = grid.buildStorageEnvelope(buffer, { chunkSize });
+  const storageKey = envelope.stateHash;
+  const access = buildGridAccessPolicy({ visibility, allowedRole, shareKey, senderId });
+  const relativePath = `grid-storage/${storageKey}.bin`;
+  const manifestRelativePath = `grid-storage/${storageKey}.ndjson`;
+  const absolutePath = path.join(gridStorageDir, `${storageKey}.bin`);
+  const manifestAbsolutePath = path.join(gridStorageDir, `${storageKey}.ndjson`);
+
+  for (const chunk of envelope.chunkPlan.chunks) {
+    const chunkBuffer = buffer.subarray(chunk.start, chunk.start + chunk.length);
+    const chunkPath = path.join(gridChunkDir, `${chunk.hash}.bin`);
+    try {
+      await fs.access(chunkPath);
+    } catch {
+      await fs.writeFile(chunkPath, chunkBuffer);
+    }
+  }
+
+  await fs.writeFile(absolutePath, buffer);
+  await fs.writeFile(manifestAbsolutePath, grid.exportStorageEnvelopeNdjson(envelope, {
+    fileName,
+    contentType,
+    access: {
+      mode: access.mode,
+      allowedRole: access.allowedRole,
+      ownerId: access.ownerId,
+      shareKeyRequired: Boolean(access.shareKeyHash)
+    }
+  }));
+
+  const stored = await runtime.createGridStorageWorkflow({
+    senderId,
+    storageKey,
+    stateHash: envelope.stateHash,
+    fileName,
+    contentType,
+    byteLength: buffer.length,
+    access,
+    graph: {
+      compressedPoints: envelope.graph.compressedPoints,
+      generators: envelope.graph.generators,
+      stats: envelope.graph.stats
+    },
+    preview: envelope.preview,
+    storage: {
+      relativePath,
+      manifestRelativePath,
+      chunkDirectory: 'grid-storage/chunks',
+      engine: 'grid-storage-v2',
+      lookup: 'content-addressed-chunk-map',
+      chunkSize,
+      chunkCount: envelope.chunkPlan.stats.chunkCount,
+      uniqueChunkCount: envelope.chunkPlan.stats.uniqueChunkCount,
+      bucket: envelope.graph.generators[0]?.bucket ?? 0
+    }
+  });
+
+  return {
+    stored,
+    storageKey,
+    access,
+    envelope,
+    links: {
+      manifest: `/api/grid/storage/${storageKey}`,
+      replay: `/api/grid/storage/${storageKey}/replay`,
+      content: `/api/grid/storage/${storageKey}/content`,
+      ndjson: `/api/grid/storage/${storageKey}/graph.ndjson`
     }
   };
 }
@@ -796,49 +879,25 @@ app.post('/api/grid/storage/store', asyncHandler(async (req, res) => {
     return res.status(400).json({ error: 'payload must not be empty' });
   }
 
-  const chunkSize = Math.max(16, Math.min(Number(req.body.chunkSize || 64), 256));
-  const encoded = grid.encodeBuffer(buffer, { chunkSize });
-  const storageKey = encoded.stateHash;
   const fileName = String(req.body.fileName || (base64 ? 'upload.bin' : 'grid-text.txt'));
   const contentType = String(req.body.contentType || (base64 ? 'application/octet-stream' : 'text/plain; charset=utf-8'));
   const senderId = String(req.body.senderId || 'grid-storage-demo');
-  const access = buildGridAccessPolicy({
+  const chunkSize = Math.max(4096, Math.min(Number(req.body.chunkSize || 65536), 1024 * 1024));
+  const { stored, access, envelope, links } = await persistGridStorageObject({
+    buffer,
+    fileName,
+    contentType,
     visibility: req.body.visibility || 'public',
     allowedRole: req.body.allowedRole || '',
     shareKey: req.body.shareKey || '',
-    senderId
-  });
-
-  const relativePath = `grid-storage/${storageKey}.bin`;
-  const absolutePath = path.join(gridStorageDir, `${storageKey}.bin`);
-  await fs.writeFile(absolutePath, buffer);
-
-  const stored = await runtime.createGridStorageWorkflow({
     senderId,
-    storageKey,
-    stateHash: encoded.stateHash,
-    fileName,
-    contentType,
-    byteLength: buffer.length,
-    access,
-    graph: {
-      compressedPoints: encoded.compressedPoints,
-      generators: encoded.generators,
-      stats: encoded.stats
-    },
-    preview: encoded.preview,
-    storage: {
-      relativePath,
-      engine: 'grid-storage-v1',
-      lookup: 'hashmap-addressed',
-      bucket: encoded.generators[0]?.bucket ?? 0
-    }
+    chunkSize
   });
 
   res.status(stored.reused ? 200 : 201).json({
     workflowId: stored.workflowId,
-    storageKey,
-    stateHash: encoded.stateHash,
+    storageKey: envelope.stateHash,
+    stateHash: envelope.stateHash,
     reused: stored.reused,
     fileName,
     contentType,
@@ -849,16 +908,71 @@ app.post('/api/grid/storage/store', asyncHandler(async (req, res) => {
       shareKeyRequired: Boolean(access.shareKeyHash)
     },
     graph: {
-      stats: encoded.stats,
-      generators: encoded.generators.slice(0, 8),
-      compressedPointSample: encoded.compressedPoints.slice(0, 24)
+      stats: envelope.graph.stats,
+      generators: envelope.graph.generators.slice(0, 8),
+      compressedPointSample: envelope.graph.compressedPoints.slice(0, 24),
+      relativeLattice: {
+        basis: envelope.graph.relativeLattice?.basis || null,
+        deltaSample: (envelope.graph.relativeLattice?.deltas || []).slice(0, 24),
+        stats: envelope.graph.relativeLattice?.stats || {}
+      },
+      uniqueChunkSample: envelope.chunkPlan.uniqueChunks.slice(0, 8)
     },
-    preview: encoded.preview,
-    links: {
-      manifest: `/api/grid/storage/${storageKey}`,
-      replay: `/api/grid/storage/${storageKey}/replay`,
-      content: `/api/grid/storage/${storageKey}/content`
-    }
+    preview: envelope.preview,
+    links
+  });
+}));
+
+app.post('/api/grid/storage/upload', express.raw({ type: '*/*', limit: '50mb' }), asyncHandler(async (req, res) => {
+  const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
+  if (!buffer.length) {
+    return res.status(400).json({ error: 'Binary body required' });
+  }
+  const fileName = String(req.headers['x-file-name'] || 'upload.bin');
+  const contentType = String(req.headers['content-type'] || 'application/octet-stream');
+  const visibility = String(req.headers['x-visibility'] || 'public');
+  const allowedRole = String(req.headers['x-allowed-role'] || '');
+  const shareKey = String(req.headers['x-share-key'] || '');
+  const senderId = String(req.headers['x-sender-id'] || 'grid-upload');
+  const chunkSize = Math.max(4096, Math.min(Number(req.headers['x-chunk-size'] || 65536), 1024 * 1024));
+
+  const { stored, access, envelope, links } = await persistGridStorageObject({
+    buffer,
+    fileName,
+    contentType,
+    visibility,
+    allowedRole,
+    shareKey,
+    senderId,
+    chunkSize
+  });
+
+  res.status(stored.reused ? 200 : 201).json({
+    workflowId: stored.workflowId,
+    storageKey: envelope.stateHash,
+    stateHash: envelope.stateHash,
+    reused: stored.reused,
+    fileName,
+    contentType,
+    byteLength: buffer.length,
+    access: {
+      mode: access.mode,
+      allowedRole: access.allowedRole,
+      shareKeyRequired: Boolean(access.shareKeyHash)
+    },
+    graph: {
+      stats: envelope.graph.stats,
+      generators: envelope.graph.generators.slice(0, 8),
+      compressedPointSample: envelope.graph.compressedPoints.slice(0, 24),
+      relativeLattice: {
+        basis: envelope.graph.relativeLattice?.basis || null,
+        deltaSample: (envelope.graph.relativeLattice?.deltas || []).slice(0, 24),
+        stats: envelope.graph.relativeLattice?.stats || {}
+      },
+      uniqueChunkSample: envelope.chunkPlan.uniqueChunks.slice(0, 8)
+    },
+    preview: envelope.preview,
+    links
   });
 }));
 
@@ -904,25 +1018,35 @@ app.get('/api/grid/storage/:storageKey/replay', asyncHandler(async (req, res) =>
       accessGranted: false,
       accessReason: accessResult.reason,
       storageKey: req.params.storageKey,
-      replay: null
-    });
+        replay: null
+      });
+    }
+  const manifestPath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.manifestRelativePath || `grid-storage/${req.params.storageKey}.ndjson`);
+  const ndjson = await fs.readFile(manifestPath, 'utf8');
+  const lines = ndjson.trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+  const chunkEntries = lines.filter((line) => line.type === 'chunk');
+  const buffers = [];
+  for (const chunk of chunkEntries) {
+    const chunkPath = path.join(gridChunkDir, `${chunk.hash}.bin`);
+    buffers.push(await fs.readFile(chunkPath));
   }
-  const compressedPoints = graphArtifact?.payload_json?.compressedPoints || [];
-  const replay = grid.decodeBufferFromCompressed(compressedPoints);
+  const replayBuffer = Buffer.concat(buffers);
+  const replayHash = grid.hashBuffer(replayBuffer);
   res.json({
     accessGranted: true,
     accessReason: accessResult.reason,
     storageKey: req.params.storageKey,
     replay: {
-      stateHash: replay.stateHash,
-      byteLength: replay.byteLength,
-      utf8: replay.utf8,
-      base64: replay.base64,
-      matchesManifestHash: replay.stateHash === manifest.stateHash
+      stateHash: replayHash,
+      byteLength: replayBuffer.length,
+      utf8: manifest.preview?.isTextLike ? replayBuffer.toString('utf8') : '',
+      base64: replayBuffer.toString('base64'),
+      matchesManifestHash: replayHash === manifest.stateHash
     },
     graph: {
       stats: graphArtifact?.payload_json?.stats || manifest.graph?.stats || {},
-      generators: graphArtifact?.payload_json?.generators || []
+      generators: graphArtifact?.payload_json?.generators || [],
+      chunkCount: chunkEntries.length
     }
   });
 }));
@@ -957,6 +1081,29 @@ app.get('/api/grid/storage/:storageKey/content', asyncHandler(async (req, res) =
     utf8: manifest.preview?.isTextLike ? buffer.toString('utf8') : '',
     stateHash: grid.hashBuffer(buffer)
   });
+}));
+
+app.get('/api/grid/storage/:storageKey/graph.ndjson', asyncHandler(async (req, res) => {
+  const workflow = await runtime.findGridStorageWorkflow(req.params.storageKey);
+  if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
+  const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
+  const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  const accessResult = checkGridAccess(manifest, {
+    role: req.query.role,
+    shareKey: req.query.shareKey,
+    senderId: req.query.senderId
+  });
+  if (!accessResult.granted) {
+    return res.status(403).json({
+      error: accessResult.reason,
+      accessGranted: false,
+      storageKey: req.params.storageKey
+    });
+  }
+  const manifestPath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.manifestRelativePath || `grid-storage/${req.params.storageKey}.ndjson`);
+  const ndjson = await fs.readFile(manifestPath, 'utf8');
+  res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+  res.send(ndjson);
 }));
 
 app.post('/api/benchmarks/transaction', asyncHandler(async (req, res) => {

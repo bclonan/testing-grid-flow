@@ -4,9 +4,9 @@ The grid storage substrate is the runtime-backed demo that treats arbitrary uplo
 
 ```text
 raw bytes
--> graph points
--> compressed point spans
--> generator windows
+-> content-addressed chunks
+-> ordered NDJSON manifest
+-> graph points, relative RGBD basis deltas, and generator windows
 -> state hash
 -> storage key
 -> workflow/artifact anchor
@@ -18,10 +18,13 @@ raw bytes
 This feature demonstrates that the runtime can:
 
 - accept text or binary payloads
-- reduce them into a deterministic point graph
-- save the raw bytes and the graph envelope
+- preserve arbitrary file bytes losslessly
+- split bytes into content-addressed chunks
+- save an ordered NDJSON manifest for replay
+- derive a graph/index layer for inspection and traversal
+- derive a relative RGBD lattice so sampled states can be addressed as basis + delta moves
 - use the content hash as a stable lookup key
-- replay the content from compressed graph data
+- replay the content from chunk hashes and manifest order
 - expose public, role-scoped, or private access
 
 ## Main Routes
@@ -33,6 +36,8 @@ This feature demonstrates that the runtime can:
 | `GET /api/grid/storage/:storageKey` | load manifest with redacted or full observer-relative response |
 | `GET /api/grid/storage/:storageKey/replay` | rebuild content from compressed graph points |
 | `GET /api/grid/storage/:storageKey/content` | retrieve stored raw content when access is granted |
+| `GET /api/grid/storage/:storageKey/graph.ndjson` | download the ordered NDJSON replay manifest |
+| `POST /api/grid/storage/upload` | raw binary upload path for arbitrary file types |
 
 ## Storage Model
 
@@ -42,8 +47,18 @@ Each stored object gets:
 - a `grid.storage.manifest` artifact
 - a `grid.storage.graph` artifact
 - a raw file written under `runtime-data/grid-storage/<storageKey>.bin`
+- a line-delimited manifest written under `runtime-data/grid-storage/<storageKey>.ndjson`
+- content-addressed chunk files under `runtime-data/grid-storage/chunks/<chunkHash>.bin`
 
 The `storageKey` is the SHA-256 hash of the raw bytes.
+
+The canonical lossless guarantee comes from:
+
+- ordered chunk manifest
+- content-addressed chunk bytes
+- deterministic state hash validation
+
+The graph point view is an index and inspection surface layered on top of that.
 
 ## Access Model
 
@@ -66,11 +81,13 @@ That keeps the demo aligned with the broader observer-relative design of the run
 
 The current implementation uses:
 
-- byte-level points
-- compressed point spans for repeated adjacent values
-- fixed-size generator windows
+- content-addressed fixed-size chunks for canonical replay
+- NDJSON manifest lines for ordered reconstruction
+- sampled byte-level compressed point spans for graph inspection
+- a relative RGBD basis and delta lattice over sampled points
+- generator windows derived from chunk order
 
-The current graph is intentionally simple:
+The current graph is intentionally simple and deterministic:
 
 ```json
 {
@@ -88,10 +105,10 @@ The current graph is intentionally simple:
   ],
   "generators": [
     {
-      "generatorId": "g0",
-      "algorithm": "byte-window",
+      "generatorId": "chunk:0",
+      "algorithm": "content-addressed-fixed-window",
       "start": 0,
-      "length": 64,
+      "length": 65536,
       "bucket": 0,
       "hash": "..."
     }
@@ -99,14 +116,45 @@ The current graph is intentionally simple:
 }
 ```
 
-This is not claiming mathematically minimal compression. It is a deterministic graph-friendly encoding that is easy to inspect, replay, and extend.
+This still does not claim mathematically minimal compression. The stronger claim is:
+
+- arbitrary bytes are preserved losslessly
+- replay is deterministic
+- addressing is stable by content hash
+- graph/index structures remain inspectable and extensible
+- chunk dedupe keeps the atomic storage pieces smaller and reusable
+- relative RGBD deltas reduce the sampled graph description compared with only absolute points
+
+## Relative RGBD Lattice
+
+To better match the “state as a cube of bases” idea, the sampled graph is also expressed as:
+
+- one basis point
+- a run-compressed sequence of relative deltas
+- channel transitions over `R`, `G`, `B`, and `D`
+
+That means the sampled graph can be addressed as:
+
+```text
+basis point
+-> move dx, dy, dz, dbucket, dchannel, dvalue
+-> repeat
+-> reconstruct sampled state positions
+```
+
+This is not a proof of a deep number-theory compression law. It is a deterministic relative-state model that is:
+
+- reversible for the sampled graph
+- smaller than storing only absolute sampled points
+- easier to inspect as state transitions
+- more aligned with direct grid/lattice indexing
 
 ## Replay Model
 
 Replay can happen in two ways:
 
 - read the raw stored bytes from the storage path
-- rebuild bytes from `grid.storage.graph.compressedPoints`
+- rebuild bytes from the ordered NDJSON manifest plus chunk hashes
 
 The replay endpoint returns whether the replayed bytes match the stored manifest hash.
 
@@ -121,9 +169,12 @@ Use it to:
 1. paste text or upload a file
 2. pick `public`, `role`, or `private`
 3. store the payload
-4. inspect the storage key, graph summary, and generator windows
+4. inspect the storage key, chunk summary, graph summary, and generator windows
+5. inspect the relative RGBD basis and delta lattice
 5. replay by storage key
-6. test retrieval with or without the right role/share key
+6. retrieve the stored content
+7. fetch the NDJSON replay manifest
+8. test retrieval with or without the right role/share key
 
 ## Code Surfaces
 
@@ -137,5 +188,7 @@ Main implementation files:
 ## Important Limits
 
 - this is a real runtime-backed demo, but still optimized for local/internal use
-- the current upload path uses JSON bodies, so very large files should move to streaming or multipart handling in a future pass
+- the new raw upload route supports arbitrary binary payloads, but very large files should still move to true streaming/multipart ingestion in a future pass
 - access rules are useful and meaningful, but they are not a replacement for full production auth/RBAC
+- the current chunker is fixed-window, not yet content-defined or globally optimal
+- the relative RGBD lattice currently covers the sampled graph/index layer, not the full raw payload directly

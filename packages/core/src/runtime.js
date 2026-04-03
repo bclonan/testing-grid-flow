@@ -554,7 +554,9 @@ export class RuntimeStore {
         graph: {
           stats: graph.stats || {},
           generatorCount: graph.generators?.length || 0,
-          compressedPointCount: graph.compressedPoints?.length || 0
+          compressedPointCount: graph.compressedPoints?.length || 0,
+          uniqueChunkCount: graph.stats?.uniqueChunkCount || 0,
+          chunkCount: graph.stats?.chunkCount || 0
         },
         preview,
         storage,
@@ -587,13 +589,16 @@ export class RuntimeStore {
         access,
         preview,
         storage,
-        graph: { stats: graph.stats || {}, generators: graph.generators || [] }
+        graph: {
+          stats: graph.stats || {},
+          generatorSample: (graph.generators || []).slice(0, 32)
+        }
       });
       await this._insertArtifact(client, workflowId, 'grid.storage.graph', 1, {
         storageKey,
         stateHash,
         compressedPoints: graph.compressedPoints || [],
-        generators: graph.generators || [],
+        generators: (graph.generators || []).slice(0, 64),
         stats: graph.stats || {}
       });
       await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {

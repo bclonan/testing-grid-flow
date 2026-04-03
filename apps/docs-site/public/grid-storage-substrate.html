@@ -54,15 +54,15 @@
       </div>
       <div class="badge-row">
         <span class="badge">Hash-addressed</span>
-        <span class="badge">Point graph</span>
-        <span class="badge">Replay from compressed graph</span>
+        <span class="badge">Relative RGBD lattice</span>
+        <span class="badge">NDJSON replay spine</span>
         <span class="badge">Public / role / private</span>
       </div>
     </div>
 
     <section class="hero">
       <h1>Grid Storage Substrate Demo</h1>
-      <p class="hint">This demo treats any uploaded state as a hash-addressed graph envelope. Raw bytes become graph points, compressed point spans, and generator windows. The content hash becomes the storage key, so the same state can always be replayed from the graph envelope or retrieved from storage by the same key.</p>
+      <p class="hint">This demo treats any uploaded state as a hash-addressed chunk graph with a relative RGBD lattice. Raw bytes are stored losslessly as content-addressed chunks, the ordered chunk manifest is exported as NDJSON, and the sampled graph is also expressed as relative cube-style RGBD deltas. The content hash becomes the storage key, so the same state can be replayed or retrieved by the same key.</p>
       <div class="status badge-row" id="statusRow">
         <span class="badge">Idle</span>
       </div>
@@ -72,7 +72,7 @@
       <div class="stack">
         <section class="panel">
           <h2>Store Representable State</h2>
-          <p class="hint">Paste text or upload a file. The API stores the raw bytes, writes a workflow/artifact anchor, and saves the compressed graph and generator metadata so the content can be replayed from its hash key later.</p>
+          <p class="hint">Paste text or upload a file. Text can still travel through JSON for convenience. Files are uploaded as raw bytes. In both cases the API stores lossless chunk data, writes a workflow/artifact anchor, and saves a streamable NDJSON manifest plus graph metadata so the content can be replayed from its hash key later.</p>
           <div class="controls">
             <div>
               <label for="storeText">Text payload</label>
@@ -126,7 +126,7 @@
               <pre id="storeResult" class="mono">No storage result yet.</pre>
             </div>
             <div class="card">
-              <strong>Graph summary</strong>
+              <strong>Graph, chunk, and relative-basis summary</strong>
               <pre id="graphSummary" class="mono">No graph summary yet.</pre>
             </div>
           </div>
@@ -181,9 +181,10 @@
           <h2>How To Read The Model</h2>
           <div class="card mono">raw upload
 -> byte stream
--> graph points
--> compressed point spans
--> generator windows
+  -> sampled RGBD points
+  -> relative RGBD basis + deltas
+  -> compressed point spans
+  -> generator windows
 -> state hash
 -> storage key
 -> workflow + artifact anchor
@@ -191,9 +192,11 @@
           <div class="card" style="margin-top:14px;">
             <strong>What this shows</strong>
             <ul class="hint">
-              <li>Any text or file can collapse into a deterministic point graph.</li>
+              <li>Any file type is preserved losslessly as raw chunk bytes.</li>
               <li>The content hash becomes a stable key for replay and retrieval.</li>
-              <li>The graph can rebuild the state without depending only on the raw file path.</li>
+              <li>The ordered NDJSON manifest plus chunk hashes provide a streamable replay map.</li>
+              <li>The sampled graph also exposes a relative RGBD basis and delta lattice for direct grid-style indexing.</li>
+              <li>The graph points, deltas, and generators are the inspectable index layer, not the only copy of truth.</li>
               <li>Observers can see full, partial, or redacted responses depending on role or share key.</li>
             </ul>
           </div>
@@ -222,6 +225,10 @@
             <div class="card">
               <strong>Content</strong>
               <pre id="contentCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/content</pre>
+            </div>
+            <div class="card">
+              <strong>NDJSON manifest</strong>
+              <pre id="ndjsonCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/graph.ndjson</pre>
             </div>
           </div>
         </section>
@@ -297,31 +304,56 @@
       try {
         setStatus('Storing payload into graph substrate...', true);
         const filePayload = await readSelectedFile();
-        const payload = {
-          text: filePayload ? undefined : document.getElementById('storeText').value,
-          base64: filePayload ? filePayload.base64 : undefined,
-          fileName: filePayload ? filePayload.fileName : document.getElementById('fileName').value,
-          contentType: filePayload ? filePayload.contentType : document.getElementById('contentType').value,
-          visibility: document.getElementById('visibility').value,
-          allowedRole: document.getElementById('allowedRole').value,
-          shareKey: document.getElementById('shareKey').value,
-          senderId: document.getElementById('senderId').value
-        };
-        const result = await fetchJson(`${API}/api/grid/storage/store`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
+        const visibility = document.getElementById('visibility').value;
+        const allowedRole = document.getElementById('allowedRole').value;
+        const shareKey = document.getElementById('shareKey').value;
+        const senderId = document.getElementById('senderId').value;
+        let result;
+        if (filePayload) {
+          const binary = atob(filePayload.base64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          result = await fetchJson(`${API}/api/grid/storage/upload`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': filePayload.contentType || 'application/octet-stream',
+              'x-file-name': filePayload.fileName,
+              'x-visibility': visibility,
+              'x-allowed-role': allowedRole,
+              'x-share-key': shareKey,
+              'x-sender-id': senderId
+            },
+            body: bytes
+          });
+        } else {
+          const payload = {
+            text: document.getElementById('storeText').value,
+            fileName: document.getElementById('fileName').value,
+            contentType: document.getElementById('contentType').value,
+            visibility,
+            allowedRole,
+            shareKey,
+            senderId
+          };
+          result = await fetchJson(`${API}/api/grid/storage/store`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+        }
         renderJson('storeResult', result);
         renderJson('graphSummary', {
           graph: result.graph,
           preview: result.preview
         });
         document.getElementById('retrieveKey').value = result.storageKey;
-        document.getElementById('storeCommand').textContent = `curl -X POST http://localhost:3000/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${payload.visibility}\\"}"`;
+        document.getElementById('storeCommand').textContent = filePayload
+          ? `curl -X POST http://localhost:3000/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}"`
+          : `curl -X POST http://localhost:3000/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${visibility}\\"}"`;
         document.getElementById('manifestCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}"`;
         document.getElementById('replayCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/replay"`;
         document.getElementById('contentCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/content"`;
+        document.getElementById('ndjsonCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/graph.ndjson"`;
         await loadRecentItems();
         setStatus(`Stored ${result.fileName} with storage key ${result.storageKey.slice(0, 12)}...`, true);
       } catch (error) {

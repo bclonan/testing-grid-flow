@@ -119,6 +119,7 @@ async function main() {
         })
     }).then((r) => r.json());
     if (!gridStored.storageKey || !gridStored.workflowId) throw new Error('grid storage store failed');
+    if (!gridStored.graph?.relativeLattice?.basis) throw new Error('grid storage relative lattice missing');
     const gridManifestBlocked = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}`).then((r) => r.json());
     if (gridManifestBlocked.accessGranted !== false) throw new Error('grid storage should redact manifest for incorrect observer');
     const gridManifestAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}?role=ops`).then((r) => r.json());
@@ -127,6 +128,26 @@ async function main() {
     if (!gridReplayAllowed.replay?.matchesManifestHash) throw new Error('grid replay hash mismatch');
     const gridContentAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/content?role=ops`).then((r) => r.json());
     if (gridContentAllowed.utf8 !== 'grid storage smoke payload') throw new Error('grid stored content retrieval failed');
+    const gridNdjson = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/graph.ndjson?role=ops`).then((r) => r.text());
+    if (!gridNdjson.includes('"type":"manifest"') || !gridNdjson.includes('"type":"chunk"')) throw new Error('grid NDJSON manifest export failed');
+
+    console.log('3c. grid storage raw upload');
+    const rawUpload = await fetch(`${API}/api/grid/storage/upload`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/octet-stream',
+            'x-file-name': 'raw-upload.bin',
+            'x-visibility': 'private',
+            'x-share-key': 'raw-share',
+            'x-sender-id': 'smoke-raw'
+        },
+        body: Buffer.from([0, 1, 2, 3, 250, 251, 252, 253, 254, 255])
+    }).then((r) => r.json());
+    if (!rawUpload.storageKey) throw new Error('raw upload failed');
+    const rawReplayBlocked = await fetch(`${API}/api/grid/storage/${rawUpload.storageKey}/replay`).then((r) => r.json());
+    if (rawReplayBlocked.accessGranted !== false) throw new Error('raw upload should require access');
+    const rawReplayAllowed = await fetch(`${API}/api/grid/storage/${rawUpload.storageKey}/replay?shareKey=raw-share`).then((r) => r.json());
+    if (!rawReplayAllowed.replay?.matchesManifestHash) throw new Error('raw upload replay failed');
 
     console.log('4. benchmarks');
     const benchStart = await fetch(`${API}/api/benchmarks/transaction`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 1, scenarios: ['normal'], timeoutMs: 60000, pollMs: 250 }) }).then(r => r.json());
