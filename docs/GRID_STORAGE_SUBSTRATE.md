@@ -26,6 +26,12 @@ This feature demonstrates that the runtime can:
 - use the content hash as a stable lookup key
 - replay the content from chunk hashes and manifest order
 - expose public, role-scoped, or private access
+- show storage economics clearly enough to compare:
+  - original file size
+  - canonical replay size
+  - relative index size
+  - total stored bytes
+  - new bytes written versus reused bytes when dedupe applies
 
 ## Main Routes
 
@@ -63,6 +69,32 @@ The canonical lossless guarantee comes from:
 - deterministic state hash validation
 
 The graph point view is an index and inspection surface layered on top of that.
+
+## Representation Economics
+
+Each stored object now reports a representation summary. The important fields are:
+
+- `originalByteLength`
+  The original payload size.
+- `canonicalReplayByteLength`
+  The exact replay footprint required to reconstruct the payload from `unique chunks + NDJSON manifest`.
+- `sampledRepresentationByteLength`
+  The sampled relative index footprint from `compressed points + RGBD lattice + generators`.
+- `totalStoredByteLength`
+  Canonical replay bytes plus convenience artifacts such as the SVG visual artifact and optional raw cache file.
+- `newUniqueChunkByteLength`
+  Bytes newly written as unique chunks for this upload.
+- `reusedUniqueChunkByteLength`
+  Bytes reused from already-stored chunks.
+- `newBytesWrittenThisUpload`
+  The total bytes written for this upload, including manifest and visual artifact.
+
+Use these numbers carefully:
+
+- for a novel large binary such as a video, `canonicalReplayByteLength` is usually close to the original size, because the system is preserving the exact payload losslessly
+- `sampledRepresentationByteLength` is much smaller, but it is the index/diff layer, not the full canonical truth
+- real storage savings grow when related uploads reuse chunk hashes instead of writing fresh bytes
+- this is an honest content-addressed replay substrate, not a claim of globally minimal compression
 
 ## Access Model
 
@@ -191,6 +223,7 @@ Use it to:
 10. open the raw blob route for direct media/file preview
 11. fetch the NDJSON replay manifest
 12. test retrieval with or without the right role/share key
+13. compare original size, canonical replay size, relative index size, total stored bytes, and dedupe/write costs in the representation cards and recent-items table
 
 ## Code Surfaces
 

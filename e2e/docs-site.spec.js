@@ -42,6 +42,7 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('heading', { name: 'Replay Or Retrieve By Storage Key' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Visual Artifact' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Raw File / Media Preview' })).toBeVisible();
+        await expect(page.getByText('Representation Economics')).toBeVisible();
     });
 
     test('should load machine runner page', async ({ page }) => {
@@ -189,6 +190,7 @@ test.describe('Docs Site', () => {
         await page.getByRole('button', { name: 'Retrieve Stored Content' }).click();
         await expect(page.locator('#contentBox')).toContainText(payload, { timeout: 15000 });
         await expect(page.locator('#visualArtifact')).toHaveAttribute('src', /visual\.svg/, { timeout: 15000 });
+        await expect(page.locator('#representationSummary')).toContainText('canonical replay bytes', { timeout: 15000 });
     });
 
     test('should auto-fill file metadata and upload binary media through the docs demo', async ({ page }, testInfo) => {

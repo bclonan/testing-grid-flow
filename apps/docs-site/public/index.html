@@ -623,7 +623,7 @@
         </a>
         <a class="nav-card" href="./grid-storage-substrate.html">
           <h3>Grid Storage Demo</h3>
-            <p>Store text or files as lossless content-addressed chunk graphs, inspect relative RGBD basis deltas, open a derived SVG visual artifact, export NDJSON replay manifests, and test public, role-scoped, or private retrieval by storage key.</p>
+            <p>Store text or files as lossless content-addressed chunk graphs, compare original size against canonical replay bytes, relative index bytes, and total stored bytes, inspect RGBD basis deltas, open a derived SVG artifact, and replay by storage key.</p>
         </a>
         <a class="nav-card" href="./runtime-metrics.html">
           <h3>Runtime Metrics</h3>
@@ -1199,7 +1199,8 @@ npm run test:verify</pre>
     </section>
   </div>
   <script>
-    const API = 'http://localhost:3000';
+    const API_HOST = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname;
+    const API = `${window.location.protocol}//${API_HOST}:3000`;
     let channelWorkflowId = null;
     let channelStream = null;
     let channelRefreshTimer = null;

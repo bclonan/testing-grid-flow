@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-04-03
+
+### Grid storage economics and host-resolution hardening
+
+- Added storage representation economics to the grid-storage runtime and demo so each stored object can show:
+  - original bytes
+  - canonical replay bytes
+  - relative index bytes
+  - total stored bytes
+  - new versus reused bytes when chunk dedupe applies
+- Added best-effort representation backfill for older or reused grid-storage entries so the recent-items list stays useful even when earlier workflow rows predate the newer representation fields
+- Updated the grid storage demo to mark whether size metrics are stored directly or derived/backfilled from manifest files
+- Improved the recent-items table so it surfaces canonical replay, relative index, total stored bytes, and representation source instead of only basic file metadata
+- Normalized interactive docs-site API access to prefer `127.0.0.1` when the page is opened on `localhost`, which fixes browser-side hangs on this Windows host for:
+  - the scoped multi-subscriber channel demo
+  - the grid storage substrate demo
+- Expanded the hub and storage docs copy so the representation economics are visible from the main landing path and the storage guide
+- Revalidated with:
+  - `npm test`
+  - `npm run test:smoke`
+  - `npx playwright test --project=chromium e2e/docs-site.spec.js`
+
 ## 2026-04-02
 
 ### Simpler builder input and context references

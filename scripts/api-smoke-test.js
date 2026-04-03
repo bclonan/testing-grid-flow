@@ -1,4 +1,6 @@
-const API = 'http://localhost:3000';
+const API = process.env.API_URL || 'http://127.0.0.1:3000';
+const DOCS = process.env.DOCS_URL || 'http://127.0.0.1:3003';
+const BUILDER = process.env.BUILDER_URL || 'http://127.0.0.1:3004';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -19,7 +21,7 @@ async function main() {
     if (!String(root.summary || '').toLowerCase().includes('intent')) throw new Error('API root summary should describe intent-first runtime');
 
     console.log('0b. workflow builder copy');
-    const builderHtml = await fetch('http://localhost:3004/').then((r) => r.text());
+    const builderHtml = await fetch(`${BUILDER}/`).then((r) => r.text());
     if (!builderHtml.includes('Submit workflow intents as blocks')) throw new Error('workflow builder intent-first copy missing');
     if (!builderHtml.includes('Submit intent')) throw new Error('workflow builder submit intent CTA missing');
     if (!builderHtml.includes('Quick Start Recipes')) throw new Error('workflow builder quick start section missing');
@@ -27,7 +29,7 @@ async function main() {
     if (!builderHtml.includes('Available Values And Context Carry')) throw new Error('workflow builder context carry guide missing');
 
     console.log('0c. docs homepage copy');
-    const docsHtml = await fetch('http://localhost:3003/').then((r) => r.text());
+    const docsHtml = await fetch(`${DOCS}/`).then((r) => r.text());
     if (!docsHtml.includes('submit intent-ready workflow chains')) throw new Error('docs homepage builder wording missing');
     if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
@@ -38,44 +40,44 @@ async function main() {
     if (!docsHtml.includes('Start Here')) throw new Error('docs homepage start-here section missing');
 
     console.log('0d. session kernel page copy');
-    const sessionKernelHtml = await fetch('http://localhost:3003/session-kernel.html').then((r) => r.text());
+    const sessionKernelHtml = await fetch(`${DOCS}/session-kernel.html`).then((r) => r.text());
     if (!sessionKernelHtml.includes('Observer-Relative Tunnel Runtime')) throw new Error('session kernel demo page missing');
     if (!sessionKernelHtml.includes('Independent Subscribe Commands')) throw new Error('session kernel command section missing');
     if (!sessionKernelHtml.includes('Canonical State And Observer Snapshot')) throw new Error('session kernel canonical state section missing');
 
     console.log('0e. storage manager page copy');
-    const storageManagerHtml = await fetch('http://localhost:3003/storage-manager.html').then((r) => r.text());
+    const storageManagerHtml = await fetch(`${DOCS}/storage-manager.html`).then((r) => r.text());
     if (!storageManagerHtml.includes('Runtime Storage Manager')) throw new Error('storage manager page missing');
     if (!storageManagerHtml.includes('Workflow Storage')) throw new Error('storage manager workflow section missing');
     if (!storageManagerHtml.includes('Grid Encode / Decode Inspector')) throw new Error('storage manager grid encode/decode section missing');
 
     console.log('0f. machine runner page copy');
-    const machineRunnerHtml = await fetch('http://localhost:3003/machine-runner.html').then((r) => r.text());
+    const machineRunnerHtml = await fetch(`${DOCS}/machine-runner.html`).then((r) => r.text());
     if (!machineRunnerHtml.includes('Idempotent Machine Runner')) throw new Error('machine runner page missing');
     if (!machineRunnerHtml.includes('Re-submit Same Run Key')) throw new Error('machine runner resubmit flow missing');
 
     console.log('0g. runtime metrics page copy');
-    const metricsHtml = await fetch('http://localhost:3003/runtime-metrics.html').then((r) => r.text());
+    const metricsHtml = await fetch(`${DOCS}/runtime-metrics.html`).then((r) => r.text());
     if (!metricsHtml.includes('Runtime Metrics And Grid Topology')) throw new Error('runtime metrics page missing');
     if (!metricsHtml.includes('How The Grid Communicates')) throw new Error('runtime metrics communication explainer missing');
     if (!metricsHtml.includes('Independent Subscribe Commands')) throw new Error('runtime metrics subscribe commands missing');
 
     console.log('0h. universal substrate page copy');
-    const substrateHtml = await fetch('http://localhost:3003/universal-substrate.html').then((r) => r.text());
+    const substrateHtml = await fetch(`${DOCS}/universal-substrate.html`).then((r) => r.text());
     if (!substrateHtml.includes('Universal Substrate For Document Unification')) throw new Error('universal substrate page missing');
     if (!substrateHtml.includes('Canonical Envelope')) throw new Error('universal substrate canonical envelope section missing');
     if (!substrateHtml.includes('Observer-Relative Views Over The Same Record')) throw new Error('universal substrate observer-relative section missing');
     if (!substrateHtml.includes('IRS-Style Domain Coverage')) throw new Error('universal substrate IRS-style coverage missing');
 
     console.log('0i. grid collapse/expansion page copy');
-    const collapseHtml = await fetch('http://localhost:3003/grid-collapse-expansion.html').then((r) => r.text());
+    const collapseHtml = await fetch(`${DOCS}/grid-collapse-expansion.html`).then((r) => r.text());
     if (!collapseHtml.includes('Grid Collapse And Expansion Demo')) throw new Error('grid collapse page missing');
     if (!collapseHtml.includes('Expanded Grid Surface')) throw new Error('grid collapse expanded surface section missing');
     if (!collapseHtml.includes('Collapsed DB Core')) throw new Error('grid collapse db core section missing');
     if (!collapseHtml.includes('How To Read It')) throw new Error('grid collapse explainer missing');
 
     console.log('0j. grid storage substrate page copy');
-    const gridStorageHtml = await fetch('http://localhost:3003/grid-storage-substrate.html').then((r) => r.text());
+    const gridStorageHtml = await fetch(`${DOCS}/grid-storage-substrate.html`).then((r) => r.text());
     if (!gridStorageHtml.includes('Grid Storage Substrate Demo')) throw new Error('grid storage substrate page missing');
     if (!gridStorageHtml.includes('Store In Grid Substrate')) throw new Error('grid storage substrate store flow missing');
     if (!gridStorageHtml.includes('Replay Or Retrieve By Storage Key')) throw new Error('grid storage substrate retrieve flow missing');
@@ -123,6 +125,8 @@ async function main() {
     if (!gridStored.graph?.relativeLattice?.basis) throw new Error('grid storage relative lattice missing');
     if (gridStored.graph?.stats?.chunkingAlgorithm !== 'content-defined') throw new Error('grid storage should default to content-defined chunking');
     if (!gridStored.links?.visual) throw new Error('grid storage visual link missing');
+    if (!gridStored.representation?.canonicalReplayByteLength) throw new Error('grid storage canonical replay bytes missing');
+    if (!gridStored.representation?.sampledRepresentationByteLength && gridStored.representation?.sampledRepresentationByteLength !== 0) throw new Error('grid storage sampled representation bytes missing');
     const gridManifestBlocked = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}`).then((r) => r.json());
     if (gridManifestBlocked.accessGranted !== false) throw new Error('grid storage should redact manifest for incorrect observer');
     const gridManifestAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}?role=ops`).then((r) => r.json());
@@ -138,6 +142,9 @@ async function main() {
     const gridBlob = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/blob?role=ops`);
     if (!gridBlob.ok) throw new Error('grid blob route failed');
     if (!String(gridBlob.headers.get('content-type') || '').includes('text/plain')) throw new Error('grid blob content type mismatch');
+    const gridList = await fetch(`${API}/api/grid/storage`).then((r) => r.json());
+    const storedListItem = (gridList.items || []).find((item) => item.storageKey === gridStored.storageKey);
+    if (!storedListItem?.representation?.canonicalReplayByteLength) throw new Error('grid storage list representation missing');
 
     console.log('3c. grid storage raw upload');
     const rawUpload = await fetch(`${API}/api/grid/storage/upload`, {

@@ -533,6 +533,18 @@ export class GridEngine {
     const sampledBuffer = buffer.subarray(0, Math.min(buffer.length, sampleBytes));
     const sampledProjection = this.encodeBuffer(sampledBuffer, { chunkSize: Math.min(256, chunkSize) });
     const relativeLattice = this.buildRelativeRgbdLattice(sampledProjection.points);
+    const sampledCompressedPointBytes = Buffer.byteLength(JSON.stringify(sampledProjection.compressedPoints), 'utf8');
+    const sampledRelativeLatticeBytes = Buffer.byteLength(JSON.stringify(relativeLattice), 'utf8');
+    const generatorPreview = chunkPlan.chunks.map((chunk) => ({
+      generatorId: `chunk:${chunk.index}`,
+      algorithm: `content-addressed-${chunkPlan.stats.algorithm}`,
+      chunkIndex: chunk.index,
+      hash: chunk.hash,
+      start: chunk.start,
+      length: chunk.length,
+      bucket: chunk.bucket
+    }));
+    const generatorBytes = Buffer.byteLength(JSON.stringify(generatorPreview), 'utf8');
 
     return {
       stateHash,
@@ -547,15 +559,7 @@ export class GridEngine {
         model: 'content-addressed-chunk-graph',
         compressedPoints: sampledProjection.compressedPoints,
         relativeLattice,
-        generators: chunkPlan.chunks.map((chunk) => ({
-          generatorId: `chunk:${chunk.index}`,
-          algorithm: `content-addressed-${chunkPlan.stats.algorithm}`,
-          chunkIndex: chunk.index,
-          hash: chunk.hash,
-          start: chunk.start,
-          length: chunk.length,
-          bucket: chunk.bucket
-        })),
+        generators: generatorPreview,
         stats: {
           byteLength: buffer.length,
           sampledByteLength: sampledBuffer.length,
@@ -563,6 +567,10 @@ export class GridEngine {
           sampledCompressedPointCount: sampledProjection.compressedPoints.length,
           sampledRelativeDeltaCount: relativeLattice.stats.deltaCount,
           sampledRelativeDeltaSignatureCount: relativeLattice.stats.uniqueDeltaCount,
+          sampledCompressedPointBytes,
+          sampledRelativeLatticeBytes,
+          sampledGeneratorBytes: generatorBytes,
+          sampledRepresentationByteLength: sampledCompressedPointBytes + sampledRelativeLatticeBytes + generatorBytes,
           chunkingAlgorithm: chunkPlan.stats.algorithm,
           chunkSize: chunkPlan.stats.chunkSize || chunkPlan.stats.avgChunkSize,
           minChunkSize: chunkPlan.stats.minChunkSize || chunkPlan.stats.chunkSize,

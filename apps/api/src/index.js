@@ -19,6 +19,7 @@ const intentSurfaces = new DeterministicIntentSurfaceRuntime(runtime, { sessionK
 const grid = new GridEngine();
 const port = Number(process.env.PORT || 3000);
 const gridStorageUploadLimit = process.env.GRID_STORAGE_UPLOAD_LIMIT || '250mb';
+const writeGridRawCache = ['1', 'true', 'yes'].includes(String(process.env.GRID_STORAGE_WRITE_RAW_CACHE || '').toLowerCase());
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const outputsDir = path.resolve(__dirname, '../../../runtime-data/outputs');
 const gridStorageDir = path.resolve(__dirname, '../../../runtime-data/grid-storage');
@@ -118,6 +119,155 @@ function buildGridManifestResponse(manifest, accessResult) {
   };
 }
 
+function toRatio(numerator, denominator) {
+  if (!denominator) return 0;
+  return Number((numerator / denominator).toFixed(4));
+}
+
+function buildGridRepresentationStats({
+  byteLength,
+  envelope,
+  manifestText,
+  visualText,
+  newUniqueChunkByteLength,
+  reusedUniqueChunkByteLength,
+  rawCacheByteLength
+}) {
+  const uniqueChunkByteLength = (envelope.chunkPlan?.uniqueChunks || []).reduce((sum, chunk) => sum + Number(chunk.byteLength || 0), 0);
+  const manifestByteLength = Buffer.byteLength(manifestText || '', 'utf8');
+  const visualByteLength = Buffer.byteLength(visualText || '', 'utf8');
+  const sampledRepresentationByteLength = Number(envelope.graph?.stats?.sampledRepresentationByteLength || 0);
+  const canonicalReplayByteLength = uniqueChunkByteLength + manifestByteLength;
+  const totalStoredByteLength = canonicalReplayByteLength + visualByteLength + rawCacheByteLength;
+  const convenienceOverheadByteLength = visualByteLength + rawCacheByteLength;
+  const newBytesWrittenThisUpload = newUniqueChunkByteLength + manifestByteLength + visualByteLength + rawCacheByteLength;
+
+  return {
+    originalByteLength: byteLength,
+    uniqueChunkByteLength,
+    manifestByteLength,
+    visualByteLength,
+    rawCacheByteLength,
+    sampledRepresentationByteLength,
+    canonicalReplayByteLength,
+    convenienceOverheadByteLength,
+    totalStoredByteLength,
+    newUniqueChunkByteLength,
+    reusedUniqueChunkByteLength,
+    newBytesWrittenThisUpload,
+    canonicalReplayRatio: toRatio(canonicalReplayByteLength, byteLength),
+    sampledRepresentationRatio: toRatio(sampledRepresentationByteLength, byteLength),
+    totalStoredRatio: toRatio(totalStoredByteLength, byteLength)
+  };
+}
+
+async function rebuildGridBufferFromManifest(manifest) {
+  const manifestPath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.manifestRelativePath || `grid-storage/${manifest.storageKey}.ndjson`);
+  const ndjson = await fs.readFile(manifestPath, 'utf8');
+  const lines = ndjson.trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
+  const chunkEntries = lines.filter((line) => line.type === 'chunk');
+  const buffers = [];
+  for (const chunk of chunkEntries) {
+    const chunkPath = path.join(gridChunkDir, `${chunk.hash}.bin`);
+    buffers.push(await fs.readFile(chunkPath));
+  }
+  return {
+    buffer: Buffer.concat(buffers),
+    ndjson,
+    lines,
+    chunkEntries
+  };
+}
+
+async function readGridBufferFromStorage(manifest, storageKey) {
+  if (manifest.storage?.relativePath) {
+    try {
+      return await fs.readFile(path.resolve(__dirname, '../../../runtime-data', manifest.storage.relativePath));
+    } catch {
+      // Fall back to canonical manifest + chunk replay if the convenience cache is absent.
+    }
+  }
+  return (await rebuildGridBufferFromManifest({ ...manifest, storageKey })).buffer;
+}
+
+async function safeFileSize(absolutePath) {
+  try {
+    const stats = await fs.stat(absolutePath);
+    return Number(stats.size || 0);
+  } catch {
+    return 0;
+  }
+}
+
+async function resolveGridRepresentation(manifest = {}, workflow = null) {
+  const explicit = manifest.representation || manifest.storage?.representation;
+  if (explicit && explicit.canonicalReplayByteLength != null) {
+    return {
+      source: 'stored',
+      estimated: false,
+      ...explicit
+    };
+  }
+
+  const manifestRelativePath = manifest.storage?.manifestRelativePath || `grid-storage/${manifest.storageKey || workflow?.context_json?.storageKey || 'unknown'}.ndjson`;
+  const visualRelativePath = manifest.storage?.visualRelativePath || `grid-storage/${manifest.storageKey || workflow?.context_json?.storageKey || 'unknown'}.svg`;
+  const rawRelativePath = manifest.storage?.relativePath || null;
+
+  const manifestPath = path.resolve(__dirname, '../../../runtime-data', manifestRelativePath);
+  const visualPath = path.resolve(__dirname, '../../../runtime-data', visualRelativePath);
+  const rawPath = rawRelativePath ? path.resolve(__dirname, '../../../runtime-data', rawRelativePath) : null;
+
+  const manifestByteLength = await safeFileSize(manifestPath);
+  const visualByteLength = await safeFileSize(visualPath);
+  const rawCacheByteLength = rawPath ? await safeFileSize(rawPath) : 0;
+
+  let uniqueChunkByteLength = 0;
+  try {
+    const ndjson = await fs.readFile(manifestPath, 'utf8');
+    const lines = ndjson.split(/\r?\n/).filter(Boolean);
+    for (const line of lines) {
+      try {
+        const row = JSON.parse(line);
+        if (row.type === 'chunk.unique') uniqueChunkByteLength += Number(row.byteLength || 0);
+      } catch {
+        // Ignore malformed lines in best-effort backfill mode.
+      }
+    }
+  } catch {
+    uniqueChunkByteLength = 0;
+  }
+
+  const originalByteLength = Number(manifest.byteLength || workflow?.context_json?.byteLength || 0);
+  const sampledRepresentationByteLength = Number(
+    manifest.graph?.stats?.sampledRepresentationByteLength
+    || workflow?.context_json?.graph?.stats?.sampledRepresentationByteLength
+    || 0
+  );
+  const canonicalReplayByteLength = uniqueChunkByteLength + manifestByteLength;
+  const convenienceOverheadByteLength = visualByteLength + rawCacheByteLength;
+  const totalStoredByteLength = canonicalReplayByteLength + convenienceOverheadByteLength;
+
+  return {
+    source: 'derived',
+    estimated: true,
+    originalByteLength,
+    uniqueChunkByteLength,
+    manifestByteLength,
+    visualByteLength,
+    rawCacheByteLength,
+    sampledRepresentationByteLength,
+    canonicalReplayByteLength,
+    convenienceOverheadByteLength,
+    totalStoredByteLength,
+    newUniqueChunkByteLength: null,
+    reusedUniqueChunkByteLength: null,
+    newBytesWrittenThisUpload: null,
+    canonicalReplayRatio: toRatio(canonicalReplayByteLength, originalByteLength),
+    sampledRepresentationRatio: toRatio(sampledRepresentationByteLength, originalByteLength),
+    totalStoredRatio: toRatio(totalStoredByteLength, originalByteLength)
+  };
+}
+
 async function persistGridStorageObject({
   buffer,
   fileName,
@@ -146,18 +296,29 @@ async function persistGridStorageObject({
   const manifestAbsolutePath = path.join(gridStorageDir, `${storageKey}.ndjson`);
   const visualAbsolutePath = path.join(gridStorageDir, `${storageKey}.svg`);
 
+  let newUniqueChunkByteLength = 0;
+  let reusedUniqueChunkByteLength = 0;
+  const seenNewChunkHashes = new Set();
+  const seenExistingChunkHashes = new Set();
   for (const chunk of envelope.chunkPlan.chunks) {
     const chunkBuffer = buffer.subarray(chunk.start, chunk.start + chunk.length);
     const chunkPath = path.join(gridChunkDir, `${chunk.hash}.bin`);
     try {
       await fs.access(chunkPath);
+      if (!seenExistingChunkHashes.has(chunk.hash)) {
+        reusedUniqueChunkByteLength += chunkBuffer.length;
+        seenExistingChunkHashes.add(chunk.hash);
+      }
     } catch {
       await fs.writeFile(chunkPath, chunkBuffer);
+      if (!seenNewChunkHashes.has(chunk.hash)) {
+        newUniqueChunkByteLength += chunkBuffer.length;
+        seenNewChunkHashes.add(chunk.hash);
+      }
     }
   }
 
-  await fs.writeFile(absolutePath, buffer);
-  await fs.writeFile(manifestAbsolutePath, grid.exportStorageEnvelopeNdjson(envelope, {
+  const manifestText = grid.exportStorageEnvelopeNdjson(envelope, {
     fileName,
     contentType,
     access: {
@@ -166,11 +327,25 @@ async function persistGridStorageObject({
       ownerId: access.ownerId,
       shareKeyRequired: Boolean(access.shareKeyHash)
     }
-  }));
-  await fs.writeFile(visualAbsolutePath, grid.renderStorageEnvelopeSvg(envelope, {
+  });
+  const visualText = grid.renderStorageEnvelopeSvg(envelope, {
     fileName,
     contentType
-  }));
+  });
+  if (writeGridRawCache) {
+    await fs.writeFile(absolutePath, buffer);
+  }
+  await fs.writeFile(manifestAbsolutePath, manifestText);
+  await fs.writeFile(visualAbsolutePath, visualText);
+  const representation = buildGridRepresentationStats({
+    byteLength: buffer.length,
+    envelope,
+    manifestText,
+    visualText,
+    newUniqueChunkByteLength,
+    reusedUniqueChunkByteLength,
+    rawCacheByteLength: writeGridRawCache ? buffer.length : 0
+  });
 
   const stored = await runtime.createGridStorageWorkflow({
     senderId,
@@ -187,7 +362,7 @@ async function persistGridStorageObject({
     },
     preview: envelope.preview,
     storage: {
-      relativePath,
+      relativePath: writeGridRawCache ? relativePath : null,
       manifestRelativePath,
       visualRelativePath,
       chunkDirectory: 'grid-storage/chunks',
@@ -199,7 +374,9 @@ async function persistGridStorageObject({
       maxChunkSize: envelope.graph.stats.maxChunkSize,
       chunkCount: envelope.chunkPlan.stats.chunkCount,
       uniqueChunkCount: envelope.chunkPlan.stats.uniqueChunkCount,
-      bucket: envelope.graph.generators[0]?.bucket ?? 0
+      bucket: envelope.graph.generators[0]?.bucket ?? 0,
+      rawCacheEnabled: writeGridRawCache,
+      representation
     },
     visual: {
       relativePath: visualRelativePath,
@@ -215,6 +392,7 @@ async function persistGridStorageObject({
     storageKey,
     access,
     envelope,
+    representation,
     links: {
       manifest: `/api/grid/storage/${storageKey}`,
       replay: `/api/grid/storage/${storageKey}/replay`,
@@ -879,8 +1057,23 @@ app.post('/api/grid/decode', asyncHandler(async (req, res) => {
 
 app.get('/api/grid/storage', asyncHandler(async (req, res) => {
   const items = await runtime.listGridStorageWorkflows(req.query.limit || 20);
-  res.json({
-    items: items.map((item) => ({
+  const hydratedItems = await Promise.all(items.map(async (item) => {
+    const manifestArtifact = await runtime.getArtifactByType(item.id, 'grid.storage.manifest');
+    const manifest = manifestArtifact?.payload_json || {
+      workflowId: item.id,
+      storageKey: item.context_json?.storageKey,
+      stateHash: item.context_json?.stateHash,
+      fileName: item.context_json?.fileName,
+      contentType: item.context_json?.contentType,
+      byteLength: item.context_json?.byteLength,
+      access: item.context_json?.access,
+      preview: item.context_json?.preview,
+      storage: item.context_json?.storage,
+      graph: item.context_json?.graph,
+      representation: item.context_json?.storage?.representation || null
+    };
+    const representation = await resolveGridRepresentation(manifest, item);
+    return {
       workflowId: item.id,
       storageKey: item.context_json?.storageKey,
       fileName: item.context_json?.fileName,
@@ -889,9 +1082,13 @@ app.get('/api/grid/storage', asyncHandler(async (req, res) => {
       access: item.context_json?.access,
       stateHash: item.context_json?.stateHash,
       graph: item.context_json?.graph,
+      representation,
       createdAt: item.created_at,
       updatedAt: item.updated_at
-    }))
+    };
+  }));
+  res.json({
+    items: hydratedItems
   });
 }));
 
@@ -914,7 +1111,7 @@ app.post('/api/grid/storage/store', asyncHandler(async (req, res) => {
   const chunkingAlgorithm = String(req.body.chunkingAlgorithm || 'content-defined');
   const minChunkSize = req.body.minChunkSize != null ? Math.max(1024, Math.min(Number(req.body.minChunkSize), chunkSize)) : undefined;
   const maxChunkSize = req.body.maxChunkSize != null ? Math.max(chunkSize, Math.min(Number(req.body.maxChunkSize), 4 * 1024 * 1024)) : undefined;
-  const { stored, access, envelope, links } = await persistGridStorageObject({
+  const { stored, access, envelope, representation, links } = await persistGridStorageObject({
     buffer,
     fileName,
     contentType,
@@ -957,6 +1154,7 @@ app.post('/api/grid/storage/store', asyncHandler(async (req, res) => {
       width: 1120,
       height: 760
     },
+    representation,
     preview: envelope.preview,
     links
   });
@@ -978,7 +1176,7 @@ app.post('/api/grid/storage/upload', express.raw({ type: '*/*', limit: gridStora
   const minChunkSize = req.headers['x-min-chunk-size'] != null ? Math.max(1024, Math.min(Number(req.headers['x-min-chunk-size']), chunkSize)) : undefined;
   const maxChunkSize = req.headers['x-max-chunk-size'] != null ? Math.max(chunkSize, Math.min(Number(req.headers['x-max-chunk-size']), 4 * 1024 * 1024)) : undefined;
 
-  const { stored, access, envelope, links } = await persistGridStorageObject({
+  const { stored, access, envelope, representation, links } = await persistGridStorageObject({
     buffer,
     fileName,
     contentType,
@@ -1021,6 +1219,7 @@ app.post('/api/grid/storage/upload', express.raw({ type: '*/*', limit: gridStora
       width: 1120,
       height: 760
     },
+    representation,
     preview: envelope.preview,
     links
   });
@@ -1040,8 +1239,10 @@ app.get('/api/grid/storage/:storageKey', asyncHandler(async (req, res) => {
     access: workflow.context_json?.access,
     preview: workflow.context_json?.preview,
     storage: workflow.context_json?.storage,
-    graph: workflow.context_json?.graph
+    graph: workflow.context_json?.graph,
+    representation: workflow.context_json?.storage?.representation || null
   };
+  manifest.representation = await resolveGridRepresentation(manifest, workflow);
   const accessResult = checkGridAccess(manifest, {
     role: req.query.role,
     shareKey: req.query.shareKey,
@@ -1058,6 +1259,7 @@ app.get('/api/grid/storage/:storageKey/replay', asyncHandler(async (req, res) =>
     runtime.getArtifactByType(workflow.id, 'grid.storage.graph')
   ]);
   const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  manifest.representation = await resolveGridRepresentation(manifest, workflow);
   const accessResult = checkGridAccess(manifest, {
     role: req.query.role,
     shareKey: req.query.shareKey,
@@ -1071,16 +1273,7 @@ app.get('/api/grid/storage/:storageKey/replay', asyncHandler(async (req, res) =>
         replay: null
       });
     }
-  const manifestPath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.manifestRelativePath || `grid-storage/${req.params.storageKey}.ndjson`);
-  const ndjson = await fs.readFile(manifestPath, 'utf8');
-  const lines = ndjson.trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
-  const chunkEntries = lines.filter((line) => line.type === 'chunk');
-  const buffers = [];
-  for (const chunk of chunkEntries) {
-    const chunkPath = path.join(gridChunkDir, `${chunk.hash}.bin`);
-    buffers.push(await fs.readFile(chunkPath));
-  }
-  const replayBuffer = Buffer.concat(buffers);
+  const { buffer: replayBuffer, chunkEntries } = await rebuildGridBufferFromManifest({ ...manifest, storageKey: req.params.storageKey });
   const replayHash = grid.hashBuffer(replayBuffer);
   res.json({
     accessGranted: true,
@@ -1097,7 +1290,8 @@ app.get('/api/grid/storage/:storageKey/replay', asyncHandler(async (req, res) =>
       stats: graphArtifact?.payload_json?.stats || manifest.graph?.stats || {},
       generators: graphArtifact?.payload_json?.generators || [],
       chunkCount: chunkEntries.length
-    }
+    },
+    representation: manifest.representation || manifest.storage?.representation || null
   });
 }));
 
@@ -1106,6 +1300,7 @@ app.get('/api/grid/storage/:storageKey/content', asyncHandler(async (req, res) =
   if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
   const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
   const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  manifest.representation = await resolveGridRepresentation(manifest, workflow);
   const accessResult = checkGridAccess(manifest, {
     role: req.query.role,
     shareKey: req.query.shareKey,
@@ -1118,8 +1313,7 @@ app.get('/api/grid/storage/:storageKey/content', asyncHandler(async (req, res) =
       storageKey: req.params.storageKey
     });
   }
-  const filePath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.relativePath || `grid-storage/${req.params.storageKey}.bin`);
-  const buffer = await fs.readFile(filePath);
+  const buffer = await readGridBufferFromStorage(manifest, req.params.storageKey);
   res.json({
     accessGranted: true,
     accessReason: accessResult.reason,
@@ -1129,7 +1323,8 @@ app.get('/api/grid/storage/:storageKey/content', asyncHandler(async (req, res) =
     byteLength: buffer.length,
     base64: buffer.toString('base64'),
     utf8: manifest.preview?.isTextLike ? buffer.toString('utf8') : '',
-    stateHash: grid.hashBuffer(buffer)
+    stateHash: grid.hashBuffer(buffer),
+    representation: manifest.representation || manifest.storage?.representation || null
   });
 }));
 
@@ -1138,6 +1333,7 @@ app.get('/api/grid/storage/:storageKey/blob', asyncHandler(async (req, res) => {
   if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
   const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
   const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  manifest.representation = await resolveGridRepresentation(manifest, workflow);
   const accessResult = checkGridAccess(manifest, {
     role: req.query.role,
     shareKey: req.query.shareKey,
@@ -1150,8 +1346,7 @@ app.get('/api/grid/storage/:storageKey/blob', asyncHandler(async (req, res) => {
       storageKey: req.params.storageKey
     });
   }
-  const filePath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.relativePath || `grid-storage/${req.params.storageKey}.bin`);
-  const buffer = await fs.readFile(filePath);
+  const buffer = await readGridBufferFromStorage(manifest, req.params.storageKey);
   res.setHeader('Content-Type', manifest.contentType || 'application/octet-stream');
   res.setHeader('Content-Length', String(buffer.length));
   res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(manifest.fileName || 'grid-object.bin')}"`);
@@ -1163,6 +1358,7 @@ app.get('/api/grid/storage/:storageKey/graph.ndjson', asyncHandler(async (req, r
   if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
   const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
   const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  manifest.representation = await resolveGridRepresentation(manifest, workflow);
   const accessResult = checkGridAccess(manifest, {
     role: req.query.role,
     shareKey: req.query.shareKey,
@@ -1186,6 +1382,7 @@ app.get('/api/grid/storage/:storageKey/visual.svg', asyncHandler(async (req, res
   if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
   const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
   const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  manifest.representation = await resolveGridRepresentation(manifest, workflow);
   const accessResult = checkGridAccess(manifest, {
     role: req.query.role,
     shareKey: req.query.shareKey,

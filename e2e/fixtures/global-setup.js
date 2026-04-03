@@ -1,6 +1,6 @@
 import fetch from 'node-fetch';
 
-const apiURL = process.env.API_URL || 'http://localhost:3000';
+const apiURL = process.env.API_URL || 'http://127.0.0.1:3000';
 const maxRetries = 30;
 const retryDelay = 1000;
 

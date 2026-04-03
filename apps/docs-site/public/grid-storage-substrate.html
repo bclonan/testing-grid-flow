@@ -23,6 +23,7 @@
     .layout { grid-template-columns:1.15fr .85fr; align-items:start; }
     .grid2 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
     .grid3 { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    .grid4 { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; }
     .command-grid { grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
     .stack { display:grid; gap:18px; }
     .card { background:var(--panel2); border:1px solid var(--line); border-radius:18px; padding:14px; }
@@ -39,7 +40,7 @@
     th, td { text-align:left; border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; }
     th { color:var(--muted); text-transform:uppercase; font-size:.74rem; letter-spacing:.06em; }
     @media (max-width: 1100px) {
-      .layout, .grid2, .grid3 { grid-template-columns:1fr; }
+      .layout, .grid2, .grid3, .grid4 { grid-template-columns:1fr; }
     }
     @media (max-width: 760px) {
       .controls { grid-template-columns:1fr; }
@@ -145,6 +146,24 @@
             <div class="card">
               <strong>Graph, chunk, and relative-basis summary</strong>
               <pre id="graphSummary" class="mono">No graph summary yet.</pre>
+            </div>
+          </div>
+          <div class="grid4" style="margin-top:16px;">
+            <div class="card">
+              <strong>Representation Economics</strong>
+              <pre id="representationSummary" class="mono">No representation summary yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Chunk / Reuse Summary</strong>
+              <pre id="chunkSummaryCard" class="mono">No chunk summary yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Generator / Mapping Summary</strong>
+              <pre id="mappingSummaryCard" class="mono">No mapping summary yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Replay / Access Summary</strong>
+              <pre id="replaySummaryCard" class="mono">No replay summary yet.</pre>
             </div>
           </div>
           <div class="mini-cards" id="stateCards" style="margin-top:16px;">
@@ -296,7 +315,8 @@
   </div>
 
   <script>
-    const API = 'http://localhost:3000';
+    const API_HOST = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname;
+    const API = `${window.location.protocol}//${API_HOST}:3000`;
 
     function setStatus(message, ok = true) {
       document.getElementById('statusRow').innerHTML = `<span class="badge ${ok ? 'good' : ''}">${message}</span>`;
@@ -334,6 +354,14 @@
       return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
     }
 
+    function formatRatio(value = 0) {
+      return `${(Number(value || 0) * 100).toFixed(2)}%`;
+    }
+
+    function formatMaybeBytes(value) {
+      return value == null ? 'n/a' : formatBytes(value);
+    }
+
     function suggestChunkSize(byteLength = 0) {
       const size = Number(byteLength || 0);
       if (size >= 512 * 1024 * 1024) return 1024 * 1024;
@@ -356,6 +384,7 @@
     }
 
     function renderStateCards(result, replay = null) {
+      const representation = result.representation || {};
       const cards = [
         {
           title: 'Envelope',
@@ -363,7 +392,7 @@
         },
         {
           title: 'Chunks',
-          body: `algorithm: ${result.graph?.stats?.chunkingAlgorithm}\nchunks: ${result.graph?.stats?.chunkCount}\nunique: ${result.graph?.stats?.uniqueChunkCount}\ndedupe: ${result.graph?.stats?.dedupeRatio}`
+          body: `algorithm: ${result.graph?.stats?.chunkingAlgorithm}\nchunks: ${result.graph?.stats?.chunkCount}\nunique: ${result.graph?.stats?.uniqueChunkCount}\nunique bytes: ${formatBytes(representation.uniqueChunkByteLength || 0)}`
         },
         {
           title: 'Generators',
@@ -381,7 +410,7 @@
         },
         {
           title: 'Relative Mapping',
-          body: `sampled bytes: ${formatBytes(result.graph?.stats?.sampledByteLength || 0)}\nfull bytes: ${formatBytes(result.graph?.stats?.byteLength || result.byteLength || 0)}\nrelative coverage: ${result.graph?.stats?.sampledByteLength && result.graph?.stats?.byteLength ? `${((result.graph.stats.sampledByteLength / result.graph.stats.byteLength) * 100).toFixed(2)}%` : '0%'}\ndelta signatures: ${result.graph?.stats?.sampledRelativeDeltaSignatureCount || 0}`
+          body: `sampled bytes: ${formatBytes(result.graph?.stats?.sampledByteLength || 0)}\nfull bytes: ${formatBytes(result.graph?.stats?.byteLength || result.byteLength || 0)}\nrelative coverage: ${result.graph?.stats?.sampledByteLength && result.graph?.stats?.byteLength ? `${((result.graph.stats.sampledByteLength / result.graph.stats.byteLength) * 100).toFixed(2)}%` : '0%'}\nindex bytes: ${formatBytes(representation.sampledRepresentationByteLength || 0)}`
         }
       ];
       document.getElementById('stateCards').innerHTML = cards.map((card) => `
@@ -390,6 +419,42 @@
           <div class="mono">${card.body}</div>
         </div>
       `).join('');
+      document.getElementById('representationSummary').textContent = [
+        `original bytes: ${formatBytes(representation.originalByteLength || result.byteLength || 0)}`,
+        `canonical replay bytes: ${formatBytes(representation.canonicalReplayByteLength || 0)} (${formatRatio(representation.canonicalReplayRatio || 0)})`,
+        `relative index bytes: ${formatBytes(representation.sampledRepresentationByteLength || 0)} (${formatRatio(representation.sampledRepresentationRatio || 0)})`,
+        `total stored bytes: ${formatBytes(representation.totalStoredByteLength || 0)} (${formatRatio(representation.totalStoredRatio || 0)})`,
+        `representation source: ${representation.source || 'stored'}${representation.estimated ? ' (derived/backfilled)' : ''}`,
+        '',
+        'Canonical replay = unique chunks + manifest.',
+        'Relative index = sampled compressed points + lattice + generators.',
+        'Large novel files usually keep canonical replay near original size.',
+        'Savings become stronger when related uploads reuse chunks.'
+      ].join('\n');
+      document.getElementById('chunkSummaryCard').textContent = [
+        `chunking: ${result.graph?.stats?.chunkingAlgorithm || '-'}`,
+        `chunk count: ${result.graph?.stats?.chunkCount || 0}`,
+        `unique chunk count: ${result.graph?.stats?.uniqueChunkCount || 0}`,
+        `new unique bytes written: ${formatMaybeBytes(representation.newUniqueChunkByteLength)}`,
+        `reused unique bytes: ${formatMaybeBytes(representation.reusedUniqueChunkByteLength)}`,
+        `new bytes this upload: ${formatMaybeBytes(representation.newBytesWrittenThisUpload)}`
+      ].join('\n');
+      document.getElementById('mappingSummaryCard').textContent = [
+        `sampled bytes: ${formatBytes(result.graph?.stats?.sampledByteLength || 0)}`,
+        `sampled point count: ${result.graph?.stats?.sampledPointCount || 0}`,
+        `compressed point bytes: ${formatBytes(result.graph?.stats?.sampledCompressedPointBytes || 0)}`,
+        `relative lattice bytes: ${formatBytes(result.graph?.stats?.sampledRelativeLatticeBytes || 0)}`,
+        `generator bytes: ${formatBytes(result.graph?.stats?.sampledGeneratorBytes || 0)}`,
+        `delta signatures: ${result.graph?.stats?.sampledRelativeDeltaSignatureCount || 0}`
+      ].join('\n');
+      document.getElementById('replaySummaryCard').textContent = [
+        `state hash: ${(result.stateHash || '').slice(0, 24)}...`,
+        `visual artifact bytes: ${formatBytes(representation.visualByteLength || 0)}`,
+        `manifest bytes: ${formatBytes(representation.manifestByteLength || 0)}`,
+        `raw cache bytes: ${formatBytes(representation.rawCacheByteLength || 0)}`,
+        replay ? `replay matches: ${replay.replay?.matchesManifestHash}` : 'replay matches: not checked yet',
+        `blob preview: ${(result.contentType || '').startsWith('video/') ? 'video' : (result.contentType || 'generic file')}`
+      ].join('\n');
     }
 
     function renderVisualArtifact(storageKey, query = '') {
@@ -455,12 +520,15 @@
       const data = await fetchJson(`${API}/api/grid/storage`);
       const items = data.items || [];
       document.getElementById('recentItems').innerHTML = items.length
-        ? `<table><thead><tr><th>Storage key</th><th>Name</th><th>Bytes</th><th>Access</th></tr></thead><tbody>${items.map(item => `
+        ? `<table><thead><tr><th>Storage key</th><th>Name</th><th>Original</th><th>Canonical Replay</th><th>Relative Index</th><th>Total Stored</th><th>Access</th></tr></thead><tbody>${items.map(item => `
             <tr>
               <td class="mono">${item.storageKey}</td>
               <td>${item.fileName}<div class="subtle">${item.contentType || 'application/octet-stream'}</div></td>
-              <td>${formatBytes(item.byteLength)}</td>
-              <td>${item.access?.mode || 'public'}${item.access?.allowedRole ? `:${item.access.allowedRole}` : ''}<div class="subtle">${item.graph?.chunkCount || 0} chunks</div></td>
+              <td>${formatBytes(item.byteLength)}<div class="subtle">${item.graph?.chunkCount || 0} chunks</div></td>
+              <td>${formatBytes(item.representation?.canonicalReplayByteLength || 0)}<div class="subtle">${formatRatio(item.representation?.canonicalReplayRatio || 0)}</div></td>
+              <td>${formatBytes(item.representation?.sampledRepresentationByteLength || 0)}<div class="subtle">${formatRatio(item.representation?.sampledRepresentationRatio || 0)}</div></td>
+              <td>${formatBytes(item.representation?.totalStoredByteLength || 0)}<div class="subtle">${item.representation?.estimated ? 'derived' : 'stored'}${item.representation?.newBytesWrittenThisUpload != null ? ` | new ${formatBytes(item.representation.newBytesWrittenThisUpload)}` : ''}</div></td>
+              <td>${item.access?.mode || 'public'}${item.access?.allowedRole ? `:${item.access.allowedRole}` : ''}<div class="subtle">${item.representation?.source || 'stored'} representation</div></td>
             </tr>`).join('')}</tbody></table>`
         : 'No grid storage items loaded yet.';
     }
@@ -518,12 +586,12 @@
         renderStateCards(result);
         document.getElementById('retrieveKey').value = result.storageKey;
         document.getElementById('storeCommand').textContent = filePayload
-          ? `curl -X POST http://localhost:3000/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}" -H "x-chunking-algorithm: ${chunkingAlgorithm}" -H "x-chunk-size: ${chunkSize}"`
-          : `curl -X POST http://localhost:3000/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${visibility}\\",\\"chunkingAlgorithm\\":\\"${chunkingAlgorithm}\\",\\"chunkSize\\":${chunkSize}}"`;
-        document.getElementById('manifestCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}"`;
-        document.getElementById('replayCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/replay"`;
-        document.getElementById('contentCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/content"`;
-        document.getElementById('ndjsonCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/graph.ndjson"`;
+          ? `curl -X POST ${API}/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}" -H "x-chunking-algorithm: ${chunkingAlgorithm}" -H "x-chunk-size: ${chunkSize}"`
+          : `curl -X POST ${API}/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${visibility}\\",\\"chunkingAlgorithm\\":\\"${chunkingAlgorithm}\\",\\"chunkSize\\":${chunkSize}}"`;
+        document.getElementById('manifestCommand').textContent = `curl "${API}/api/grid/storage/${result.storageKey}"`;
+        document.getElementById('replayCommand').textContent = `curl "${API}/api/grid/storage/${result.storageKey}/replay"`;
+        document.getElementById('contentCommand').textContent = `curl "${API}/api/grid/storage/${result.storageKey}/content"`;
+        document.getElementById('ndjsonCommand').textContent = `curl "${API}/api/grid/storage/${result.storageKey}/graph.ndjson"`;
         renderVisualArtifact(result.storageKey);
         renderBlobPreview(result.storageKey, result.contentType, result.fileName);
         await loadRecentItems();

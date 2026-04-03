@@ -16,7 +16,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
  */
 
 const baseURL = process.env.BASE_URL || 'http://localhost:3003';
-const apiURL = process.env.API_URL || 'http://localhost:3000';
+const apiURL = process.env.API_URL || 'http://127.0.0.1:3000';
 
 export default defineConfig({
     testDir: './e2e',
