@@ -120,6 +120,7 @@ async function main() {
     }).then((r) => r.json());
     if (!gridStored.storageKey || !gridStored.workflowId) throw new Error('grid storage store failed');
     if (!gridStored.graph?.relativeLattice?.basis) throw new Error('grid storage relative lattice missing');
+    if (gridStored.graph?.stats?.chunkingAlgorithm !== 'content-defined') throw new Error('grid storage should default to content-defined chunking');
     const gridManifestBlocked = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}`).then((r) => r.json());
     if (gridManifestBlocked.accessGranted !== false) throw new Error('grid storage should redact manifest for incorrect observer');
     const gridManifestAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}?role=ops`).then((r) => r.json());

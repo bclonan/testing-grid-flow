@@ -109,6 +109,19 @@
               </div>
               <div class="controls">
                 <div>
+                  <label for="chunkingAlgorithm">Chunking algorithm</label>
+                  <select id="chunkingAlgorithm">
+                    <option value="content-defined">content-defined</option>
+                    <option value="fixed">fixed</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="chunkSize">Target chunk size (bytes)</label>
+                  <input id="chunkSize" value="65536" />
+                </div>
+              </div>
+              <div class="controls">
+                <div>
                   <label for="shareKey">Optional share key</label>
                   <input id="shareKey" value="graph-share" />
                 </div>
@@ -306,6 +319,8 @@
         const filePayload = await readSelectedFile();
         const visibility = document.getElementById('visibility').value;
         const allowedRole = document.getElementById('allowedRole').value;
+        const chunkingAlgorithm = document.getElementById('chunkingAlgorithm').value;
+        const chunkSize = Number(document.getElementById('chunkSize').value || 65536);
         const shareKey = document.getElementById('shareKey').value;
         const senderId = document.getElementById('senderId').value;
         let result;
@@ -320,6 +335,8 @@
               'x-file-name': filePayload.fileName,
               'x-visibility': visibility,
               'x-allowed-role': allowedRole,
+              'x-chunking-algorithm': chunkingAlgorithm,
+              'x-chunk-size': String(chunkSize),
               'x-share-key': shareKey,
               'x-sender-id': senderId
             },
@@ -332,6 +349,8 @@
             contentType: document.getElementById('contentType').value,
             visibility,
             allowedRole,
+            chunkingAlgorithm,
+            chunkSize,
             shareKey,
             senderId
           };
@@ -348,8 +367,8 @@
         });
         document.getElementById('retrieveKey').value = result.storageKey;
         document.getElementById('storeCommand').textContent = filePayload
-          ? `curl -X POST http://localhost:3000/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}"`
-          : `curl -X POST http://localhost:3000/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${visibility}\\"}"`;
+          ? `curl -X POST http://localhost:3000/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}" -H "x-chunking-algorithm: ${chunkingAlgorithm}" -H "x-chunk-size: ${chunkSize}"`
+          : `curl -X POST http://localhost:3000/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${visibility}\\",\\"chunkingAlgorithm\\":\\"${chunkingAlgorithm}\\",\\"chunkSize\\":${chunkSize}}"`;
         document.getElementById('manifestCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}"`;
         document.getElementById('replayCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/replay"`;
         document.getElementById('contentCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/content"`;

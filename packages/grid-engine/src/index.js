@@ -51,13 +51,18 @@ function safeUtf8Preview(buffer, maxLength = 2000) {
   try {
     const preview = buffer.toString('utf8');
     if (!preview) return '';
-    // Treat very lossy replacements as binary-ish content.
     const replacementCount = (preview.match(/\uFFFD/g) || []).length;
     if (replacementCount > Math.max(4, Math.floor(preview.length * 0.03))) return '';
-    return preview.length > maxLength ? `${preview.slice(0, maxLength)}…` : preview;
+    return preview.length > maxLength ? `${preview.slice(0, maxLength)}...` : preview;
   } catch {
     return '';
   }
+}
+
+function nextPowerOfTwo(value) {
+  let power = 1;
+  while (power < value) power <<= 1;
+  return power;
 }
 
 export class GridEngine {
@@ -111,8 +116,13 @@ export class GridEngine {
     for (const token of tokens) {
       const last = out[out.length - 1];
       if (
-        last && last.x === token.x && last.y === token.y && last.z === token.z &&
-        last.channel === token.channel && last.source === token.source && last.key === token.key &&
+        last &&
+        last.x === token.x &&
+        last.y === token.y &&
+        last.z === token.z &&
+        last.channel === token.channel &&
+        last.source === token.source &&
+        last.key === token.key &&
         last.charCode === token.charCode
       ) {
         last.count += 1;
@@ -278,7 +288,10 @@ export class GridEngine {
       previous = next;
     }
 
-    const deltaSignatureCount = new Set(deltas.map((delta) => `${delta.di}:${delta.dv}:${delta.dx}:${delta.dy}:${delta.dz}:${delta.db}:${delta.dc}`)).size;
+    const deltaSignatureCount = new Set(
+      deltas.map((delta) => `${delta.di}:${delta.dv}:${delta.dx}:${delta.dy}:${delta.dz}:${delta.db}:${delta.dc}`)
+    ).size;
+
     return {
       basis,
       deltas,
@@ -362,7 +375,7 @@ export class GridEngine {
     };
   }
 
-  chunkBuffer(input, { chunkSize = 65536 } = {}) {
+  chunkBufferFixed(input, { chunkSize = 65536 } = {}) {
     const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
     const chunks = [];
     const uniqueChunks = new Map();
@@ -390,6 +403,7 @@ export class GridEngine {
       chunks,
       uniqueChunks: Array.from(uniqueChunks.values()),
       stats: {
+        algorithm: 'fixed',
         chunkSize,
         chunkCount: chunks.length,
         uniqueChunkCount: uniqueChunks.size,
@@ -398,10 +412,113 @@ export class GridEngine {
     };
   }
 
-  buildStorageEnvelope(input, { chunkSize = 65536, sampleBytes = 8192 } = {}) {
+  chunkBufferContentDefined(input, {
+    avgChunkSize = 65536,
+    minChunkSize = Math.max(2048, Math.floor(avgChunkSize / 4)),
+    maxChunkSize = Math.max(avgChunkSize * 2, minChunkSize + 1)
+  } = {}) {
+    const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
+    const chunks = [];
+    const uniqueChunks = new Map();
+    if (!buffer.length) {
+      return {
+        chunks,
+        uniqueChunks: [],
+        stats: {
+          algorithm: 'content-defined',
+          avgChunkSize,
+          minChunkSize,
+          maxChunkSize,
+          chunkCount: 0,
+          uniqueChunkCount: 0,
+          dedupeRatio: 0
+        }
+      };
+    }
+
+    const normalizedAvg = nextPowerOfTwo(Math.max(1024, avgChunkSize));
+    const mask = normalizedAvg - 1;
+    let start = 0;
+    let rolling = 0;
+
+    for (let index = 0; index < buffer.length; index++) {
+      const value = buffer[index];
+      rolling = (((rolling << 5) - rolling) + value) >>> 0;
+      const currentLength = index - start + 1;
+      const atBoundary =
+        currentLength >= minChunkSize &&
+        (((rolling & mask) === 0) || currentLength >= maxChunkSize);
+
+      if (!atBoundary && index !== buffer.length - 1) continue;
+
+      const end = index + 1;
+      const chunk = buffer.subarray(start, end);
+      const chunkHash = this.hashBuffer(chunk);
+      const chunkIndex = chunks.length;
+      const entry = {
+        index: chunkIndex,
+        start,
+        length: chunk.length,
+        hash: chunkHash,
+        bucket: chunkIndex
+      };
+      chunks.push(entry);
+      if (!uniqueChunks.has(chunkHash)) {
+        uniqueChunks.set(chunkHash, {
+          hash: chunkHash,
+          byteLength: chunk.length,
+          sampleHex: chunk.subarray(0, 24).toString('hex')
+        });
+      }
+      start = end;
+      rolling = 0;
+    }
+
+    return {
+      chunks,
+      uniqueChunks: Array.from(uniqueChunks.values()),
+      stats: {
+        algorithm: 'content-defined',
+        avgChunkSize: normalizedAvg,
+        minChunkSize,
+        maxChunkSize,
+        chunkCount: chunks.length,
+        uniqueChunkCount: uniqueChunks.size,
+        dedupeRatio: chunks.length ? Number((uniqueChunks.size / chunks.length).toFixed(4)) : 0
+      }
+    };
+  }
+
+  chunkBuffer(input, options = {}) {
+    const algorithm = options.algorithm || 'content-defined';
+    if (algorithm === 'fixed') {
+      return this.chunkBufferFixed(input, {
+        chunkSize: options.chunkSize || options.avgChunkSize || 65536
+      });
+    }
+    return this.chunkBufferContentDefined(input, {
+      avgChunkSize: options.avgChunkSize || options.chunkSize || 65536,
+      minChunkSize: options.minChunkSize,
+      maxChunkSize: options.maxChunkSize
+    });
+  }
+
+  buildStorageEnvelope(input, {
+    chunkSize = 65536,
+    chunkingAlgorithm = 'content-defined',
+    minChunkSize,
+    maxChunkSize,
+    sampleBytes = 8192
+  } = {}) {
     const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
     const stateHash = this.hashBuffer(buffer);
-    const chunkPlan = this.chunkBuffer(buffer, { chunkSize });
+    const chunkPlan = this.chunkBuffer(buffer, {
+      algorithm: chunkingAlgorithm,
+      chunkSize,
+      avgChunkSize: chunkSize,
+      minChunkSize,
+      maxChunkSize
+    });
     const sampledBuffer = buffer.subarray(0, Math.min(buffer.length, sampleBytes));
     const sampledProjection = this.encodeBuffer(sampledBuffer, { chunkSize: Math.min(256, chunkSize) });
     const relativeLattice = this.buildRelativeRgbdLattice(sampledProjection.points);
@@ -421,7 +538,7 @@ export class GridEngine {
         relativeLattice,
         generators: chunkPlan.chunks.map((chunk) => ({
           generatorId: `chunk:${chunk.index}`,
-          algorithm: 'content-addressed-fixed-window',
+          algorithm: `content-addressed-${chunkPlan.stats.algorithm}`,
           chunkIndex: chunk.index,
           hash: chunk.hash,
           start: chunk.start,
@@ -435,7 +552,10 @@ export class GridEngine {
           sampledCompressedPointCount: sampledProjection.compressedPoints.length,
           sampledRelativeDeltaCount: relativeLattice.stats.deltaCount,
           sampledRelativeDeltaSignatureCount: relativeLattice.stats.uniqueDeltaCount,
-          chunkSize: chunkPlan.stats.chunkSize,
+          chunkingAlgorithm: chunkPlan.stats.algorithm,
+          chunkSize: chunkPlan.stats.chunkSize || chunkPlan.stats.avgChunkSize,
+          minChunkSize: chunkPlan.stats.minChunkSize || chunkPlan.stats.chunkSize,
+          maxChunkSize: chunkPlan.stats.maxChunkSize || chunkPlan.stats.chunkSize,
           chunkCount: chunkPlan.stats.chunkCount,
           uniqueChunkCount: chunkPlan.stats.uniqueChunkCount,
           dedupeRatio: chunkPlan.stats.dedupeRatio

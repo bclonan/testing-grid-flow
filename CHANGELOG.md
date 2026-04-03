@@ -57,6 +57,19 @@
 - Added engineering documentation in [docs/GRID_STORAGE_SUBSTRATE.md](docs/GRID_STORAGE_SUBSTRATE.md)
 - Expanded unit, smoke, and Playwright coverage to verify store, replay, and retrieval behavior
 
+### Grid storage substrate improvements
+
+- Added support for `content-defined` chunking, with `fixed` chunking kept as an explicit comparison mode
+- Extended the sampled graph model with a relative RGBD basis and delta lattice for direct state-transition style indexing
+- Improved the grid storage demo so the chunking algorithm and chunk size are visible and configurable from the page
+- Expanded integrity tests to cover:
+  - plain text
+  - JSON
+  - SVG-like text
+  - arbitrary binary payloads
+  - relative RGBD lattice reconstruction
+- Cleaned up the grid storage docs and demo copy so the lossless chunk/NDJSON model is clearer than the earlier point-compression-only framing
+
 ## 2026-03-30
 
 ### Shared session addressing pass

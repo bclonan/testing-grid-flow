@@ -19,7 +19,11 @@ describe('grid storage graph encoding', () => {
     const grid = new GridEngine();
     const source = Buffer.from([0, 1, 2, 3, 250, 251, 252, 253, 254, 255, 0, 1, 2, 3]);
 
-    const envelope = grid.buildStorageEnvelope(source, { chunkSize: 4, sampleBytes: 14 });
+    const envelope = grid.buildStorageEnvelope(source, {
+      chunkSize: 4,
+      chunkingAlgorithm: 'fixed',
+      sampleBytes: 14
+    });
     const ndjson = grid.exportStorageEnvelopeNdjson(envelope, { fileName: 'bytes.bin' });
 
     expect(envelope.chunkPlan.stats.chunkCount).toBe(4);
@@ -58,5 +62,21 @@ describe('grid storage graph encoding', () => {
     expect(ndjson).toContain('"type":"basis"');
     expect(ndjson).toContain('"type":"delta"');
     expect(envelope.chunkPlan.stats.chunkCount).toBeGreaterThan(0);
+  });
+
+  test('supports content-defined chunking metadata', () => {
+    const grid = new GridEngine();
+    const source = Buffer.from('A'.repeat(4096) + 'B'.repeat(4096) + 'A'.repeat(4096), 'utf8');
+
+    const envelope = grid.buildStorageEnvelope(source, {
+      chunkSize: 2048,
+      chunkingAlgorithm: 'content-defined',
+      sampleBytes: 2048
+    });
+
+    expect(envelope.graph.stats.chunkingAlgorithm).toBe('content-defined');
+    expect(envelope.graph.stats.chunkCount).toBeGreaterThan(0);
+    expect(envelope.graph.stats.minChunkSize).toBeGreaterThan(0);
+    expect(envelope.graph.stats.maxChunkSize).toBeGreaterThanOrEqual(envelope.graph.stats.chunkSize);
   });
 });

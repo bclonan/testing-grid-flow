@@ -33,11 +33,11 @@ This feature demonstrates that the runtime can:
 |---|---|
 | `GET /api/grid/storage` | list recent stored grid objects |
 | `POST /api/grid/storage/store` | store text or base64 content |
+| `POST /api/grid/storage/upload` | raw binary upload path for arbitrary file types |
 | `GET /api/grid/storage/:storageKey` | load manifest with redacted or full observer-relative response |
-| `GET /api/grid/storage/:storageKey/replay` | rebuild content from compressed graph points |
+| `GET /api/grid/storage/:storageKey/replay` | rebuild content from the ordered chunk manifest |
 | `GET /api/grid/storage/:storageKey/content` | retrieve stored raw content when access is granted |
 | `GET /api/grid/storage/:storageKey/graph.ndjson` | download the ordered NDJSON replay manifest |
-| `POST /api/grid/storage/upload` | raw binary upload path for arbitrary file types |
 
 ## Storage Model
 
@@ -81,11 +81,13 @@ That keeps the demo aligned with the broader observer-relative design of the run
 
 The current implementation uses:
 
-- content-addressed fixed-size chunks for canonical replay
+- content-addressed chunks for canonical replay
 - NDJSON manifest lines for ordered reconstruction
 - sampled byte-level compressed point spans for graph inspection
 - a relative RGBD basis and delta lattice over sampled points
 - generator windows derived from chunk order
+
+The default chunker is now `content-defined`, with `fixed` still available for comparison or deterministic window sizing.
 
 The current graph is intentionally simple and deterministic:
 
@@ -106,7 +108,7 @@ The current graph is intentionally simple and deterministic:
   "generators": [
     {
       "generatorId": "chunk:0",
-      "algorithm": "content-addressed-fixed-window",
+      "algorithm": "content-addressed-content-defined",
       "start": 0,
       "length": 65536,
       "bucket": 0,
@@ -127,7 +129,7 @@ This still does not claim mathematically minimal compression. The stronger claim
 
 ## Relative RGBD Lattice
 
-To better match the “state as a cube of bases” idea, the sampled graph is also expressed as:
+To better match the "state as a cube of bases" idea, the sampled graph is also expressed as:
 
 - one basis point
 - a run-compressed sequence of relative deltas
@@ -167,14 +169,15 @@ Open:
 Use it to:
 
 1. paste text or upload a file
-2. pick `public`, `role`, or `private`
-3. store the payload
-4. inspect the storage key, chunk summary, graph summary, and generator windows
-5. inspect the relative RGBD basis and delta lattice
-5. replay by storage key
-6. retrieve the stored content
-7. fetch the NDJSON replay manifest
-8. test retrieval with or without the right role/share key
+2. choose `content-defined` or `fixed` chunking
+3. pick `public`, `role`, or `private`
+4. store the payload
+5. inspect the storage key, chunk summary, graph summary, and generator windows
+6. inspect the relative RGBD basis and delta lattice
+7. replay by storage key
+8. retrieve the stored content
+9. fetch the NDJSON replay manifest
+10. test retrieval with or without the right role/share key
 
 ## Code Surfaces
 
@@ -188,7 +191,7 @@ Main implementation files:
 ## Important Limits
 
 - this is a real runtime-backed demo, but still optimized for local/internal use
-- the new raw upload route supports arbitrary binary payloads, but very large files should still move to true streaming/multipart ingestion in a future pass
+- the new raw upload route supports arbitrary binary payloads, but very large files should still move to true streaming or multipart ingestion in a future pass
 - access rules are useful and meaningful, but they are not a replacement for full production auth/RBAC
-- the current chunker is fixed-window, not yet content-defined or globally optimal
+- the current chunker supports both `content-defined` and `fixed`, but it is still a pragmatic deterministic chunker rather than a globally optimal compression codec
 - the relative RGBD lattice currently covers the sampled graph/index layer, not the full raw payload directly

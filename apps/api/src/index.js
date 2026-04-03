@@ -125,9 +125,17 @@ async function persistGridStorageObject({
   allowedRole,
   shareKey,
   senderId,
-  chunkSize = 65536
+  chunkSize = 65536,
+  chunkingAlgorithm = 'content-defined',
+  minChunkSize,
+  maxChunkSize
 }) {
-  const envelope = grid.buildStorageEnvelope(buffer, { chunkSize });
+  const envelope = grid.buildStorageEnvelope(buffer, {
+    chunkSize,
+    chunkingAlgorithm,
+    minChunkSize,
+    maxChunkSize
+  });
   const storageKey = envelope.stateHash;
   const access = buildGridAccessPolicy({ visibility, allowedRole, shareKey, senderId });
   const relativePath = `grid-storage/${storageKey}.bin`;
@@ -177,7 +185,10 @@ async function persistGridStorageObject({
       chunkDirectory: 'grid-storage/chunks',
       engine: 'grid-storage-v2',
       lookup: 'content-addressed-chunk-map',
-      chunkSize,
+      chunkingAlgorithm: envelope.graph.stats.chunkingAlgorithm,
+      chunkSize: envelope.graph.stats.chunkSize,
+      minChunkSize: envelope.graph.stats.minChunkSize,
+      maxChunkSize: envelope.graph.stats.maxChunkSize,
       chunkCount: envelope.chunkPlan.stats.chunkCount,
       uniqueChunkCount: envelope.chunkPlan.stats.uniqueChunkCount,
       bucket: envelope.graph.generators[0]?.bucket ?? 0
@@ -883,6 +894,9 @@ app.post('/api/grid/storage/store', asyncHandler(async (req, res) => {
   const contentType = String(req.body.contentType || (base64 ? 'application/octet-stream' : 'text/plain; charset=utf-8'));
   const senderId = String(req.body.senderId || 'grid-storage-demo');
   const chunkSize = Math.max(4096, Math.min(Number(req.body.chunkSize || 65536), 1024 * 1024));
+  const chunkingAlgorithm = String(req.body.chunkingAlgorithm || 'content-defined');
+  const minChunkSize = req.body.minChunkSize != null ? Math.max(1024, Math.min(Number(req.body.minChunkSize), chunkSize)) : undefined;
+  const maxChunkSize = req.body.maxChunkSize != null ? Math.max(chunkSize, Math.min(Number(req.body.maxChunkSize), 4 * 1024 * 1024)) : undefined;
   const { stored, access, envelope, links } = await persistGridStorageObject({
     buffer,
     fileName,
@@ -891,7 +905,10 @@ app.post('/api/grid/storage/store', asyncHandler(async (req, res) => {
     allowedRole: req.body.allowedRole || '',
     shareKey: req.body.shareKey || '',
     senderId,
-    chunkSize
+    chunkSize,
+    chunkingAlgorithm,
+    minChunkSize,
+    maxChunkSize
   });
 
   res.status(stored.reused ? 200 : 201).json({
@@ -935,6 +952,9 @@ app.post('/api/grid/storage/upload', express.raw({ type: '*/*', limit: '50mb' })
   const shareKey = String(req.headers['x-share-key'] || '');
   const senderId = String(req.headers['x-sender-id'] || 'grid-upload');
   const chunkSize = Math.max(4096, Math.min(Number(req.headers['x-chunk-size'] || 65536), 1024 * 1024));
+  const chunkingAlgorithm = String(req.headers['x-chunking-algorithm'] || 'content-defined');
+  const minChunkSize = req.headers['x-min-chunk-size'] != null ? Math.max(1024, Math.min(Number(req.headers['x-min-chunk-size']), chunkSize)) : undefined;
+  const maxChunkSize = req.headers['x-max-chunk-size'] != null ? Math.max(chunkSize, Math.min(Number(req.headers['x-max-chunk-size']), 4 * 1024 * 1024)) : undefined;
 
   const { stored, access, envelope, links } = await persistGridStorageObject({
     buffer,
@@ -944,7 +964,10 @@ app.post('/api/grid/storage/upload', express.raw({ type: '*/*', limit: '50mb' })
     allowedRole,
     shareKey,
     senderId,
-    chunkSize
+    chunkSize,
+    chunkingAlgorithm,
+    minChunkSize,
+    maxChunkSize
   });
 
   res.status(stored.reused ? 200 : 201).json({
