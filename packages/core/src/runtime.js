@@ -526,7 +526,8 @@ export class RuntimeStore {
     access = {},
     graph = {},
     preview = {},
-    storage = {}
+    storage = {},
+    visual = {}
   }) {
     return withTransaction(async (client) => {
       const existing = (await client.query(
@@ -559,6 +560,7 @@ export class RuntimeStore {
           chunkCount: graph.stats?.chunkCount || 0
         },
         preview,
+        visual,
         storage,
         uploadedAt: new Date().toISOString()
       };
@@ -601,6 +603,13 @@ export class RuntimeStore {
         generators: (graph.generators || []).slice(0, 64),
         stats: graph.stats || {}
       });
+      await this._insertArtifact(client, workflowId, 'grid.storage.visual', 1, {
+        storageKey,
+        stateHash,
+        fileName,
+        contentType,
+        visual
+      });
       await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
         workflowId,
         artifactType: 'grid.storage.manifest',
@@ -609,6 +618,11 @@ export class RuntimeStore {
       await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
         workflowId,
         artifactType: 'grid.storage.graph',
+        version: 1
+      });
+      await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
+        workflowId,
+        artifactType: 'grid.storage.visual',
         version: 1
       });
       await this._insertEvent(client, workflowId, EVENT_TYPES.HEAD_UPDATED, {

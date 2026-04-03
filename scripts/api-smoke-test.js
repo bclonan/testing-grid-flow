@@ -79,6 +79,7 @@ async function main() {
     if (!gridStorageHtml.includes('Grid Storage Substrate Demo')) throw new Error('grid storage substrate page missing');
     if (!gridStorageHtml.includes('Store In Grid Substrate')) throw new Error('grid storage substrate store flow missing');
     if (!gridStorageHtml.includes('Replay Or Retrieve By Storage Key')) throw new Error('grid storage substrate retrieve flow missing');
+    if (!gridStorageHtml.includes('Visual Artifact')) throw new Error('grid storage substrate visual artifact section missing');
 
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());
@@ -121,6 +122,7 @@ async function main() {
     if (!gridStored.storageKey || !gridStored.workflowId) throw new Error('grid storage store failed');
     if (!gridStored.graph?.relativeLattice?.basis) throw new Error('grid storage relative lattice missing');
     if (gridStored.graph?.stats?.chunkingAlgorithm !== 'content-defined') throw new Error('grid storage should default to content-defined chunking');
+    if (!gridStored.links?.visual) throw new Error('grid storage visual link missing');
     const gridManifestBlocked = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}`).then((r) => r.json());
     if (gridManifestBlocked.accessGranted !== false) throw new Error('grid storage should redact manifest for incorrect observer');
     const gridManifestAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}?role=ops`).then((r) => r.json());
@@ -131,6 +133,11 @@ async function main() {
     if (gridContentAllowed.utf8 !== 'grid storage smoke payload') throw new Error('grid stored content retrieval failed');
     const gridNdjson = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/graph.ndjson?role=ops`).then((r) => r.text());
     if (!gridNdjson.includes('"type":"manifest"') || !gridNdjson.includes('"type":"chunk"')) throw new Error('grid NDJSON manifest export failed');
+    const gridVisual = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/visual.svg?role=ops`).then((r) => r.text());
+    if (!gridVisual.includes('<svg') || !gridVisual.includes(gridStored.storageKey)) throw new Error('grid visual artifact failed');
+    const gridBlob = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/blob?role=ops`);
+    if (!gridBlob.ok) throw new Error('grid blob route failed');
+    if (!String(gridBlob.headers.get('content-type') || '').includes('text/plain')) throw new Error('grid blob content type mismatch');
 
     console.log('3c. grid storage raw upload');
     const rawUpload = await fetch(`${API}/api/grid/storage/upload`, {

@@ -37,7 +37,9 @@ This feature demonstrates that the runtime can:
 | `GET /api/grid/storage/:storageKey` | load manifest with redacted or full observer-relative response |
 | `GET /api/grid/storage/:storageKey/replay` | rebuild content from the ordered chunk manifest |
 | `GET /api/grid/storage/:storageKey/content` | retrieve stored raw content when access is granted |
+| `GET /api/grid/storage/:storageKey/blob` | stream the original stored file bytes back with the original content type |
 | `GET /api/grid/storage/:storageKey/graph.ndjson` | download the ordered NDJSON replay manifest |
+| `GET /api/grid/storage/:storageKey/visual.svg` | retrieve the derived SVG visual artifact for the same stored state |
 
 ## Storage Model
 
@@ -46,8 +48,10 @@ Each stored object gets:
 - a canonical workflow of type `grid_storage`
 - a `grid.storage.manifest` artifact
 - a `grid.storage.graph` artifact
+- a `grid.storage.visual` artifact
 - a raw file written under `runtime-data/grid-storage/<storageKey>.bin`
 - a line-delimited manifest written under `runtime-data/grid-storage/<storageKey>.ndjson`
+- a rendered SVG visual artifact written under `runtime-data/grid-storage/<storageKey>.svg`
 - content-addressed chunk files under `runtime-data/grid-storage/chunks/<chunkHash>.bin`
 
 The `storageKey` is the SHA-256 hash of the raw bytes.
@@ -127,6 +131,13 @@ This still does not claim mathematically minimal compression. The stronger claim
 - chunk dedupe keeps the atomic storage pieces smaller and reusable
 - relative RGBD deltas reduce the sampled graph description compared with only absolute points
 
+For larger files, this is the intended split:
+
+- the full payload remains canonical in the content-addressed chunk store
+- replay remains exact from manifest + chunk bytes
+- the relative RGBD lattice acts as a sampled diff/index layer over representative state windows
+- generator windows and chunk hashes give stable anchors for relating small changes back to large files
+
 ## Relative RGBD Lattice
 
 To better match the "state as a cube of bases" idea, the sampled graph is also expressed as:
@@ -174,10 +185,12 @@ Use it to:
 4. store the payload
 5. inspect the storage key, chunk summary, graph summary, and generator windows
 6. inspect the relative RGBD basis and delta lattice
-7. replay by storage key
-8. retrieve the stored content
-9. fetch the NDJSON replay manifest
-10. test retrieval with or without the right role/share key
+7. inspect the rendered SVG artifact for the same stored state
+8. replay by storage key
+9. retrieve the stored content
+10. open the raw blob route for direct media/file preview
+11. fetch the NDJSON replay manifest
+12. test retrieval with or without the right role/share key
 
 ## Code Surfaces
 
@@ -191,7 +204,7 @@ Main implementation files:
 ## Important Limits
 
 - this is a real runtime-backed demo, but still optimized for local/internal use
-- the new raw upload route supports arbitrary binary payloads, but very large files should still move to true streaming or multipart ingestion in a future pass
+- the raw upload route now defaults to a higher configurable size cap for local/internal use via `GRID_STORAGE_UPLOAD_LIMIT`, but very large files should still move to true streaming or multipart ingestion in a future pass
 - access rules are useful and meaningful, but they are not a replacement for full production auth/RBAC
 - the current chunker supports both `content-defined` and `fixed`, but it is still a pragmatic deterministic chunker rather than a globally optimal compression codec
-- the relative RGBD lattice currently covers the sampled graph/index layer, not the full raw payload directly
+- the relative RGBD lattice intentionally covers the sampled graph/index layer, not the full raw payload directly; the full payload remains lossless in chunk storage

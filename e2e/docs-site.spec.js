@@ -40,6 +40,8 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('heading', { name: 'Grid Storage Substrate Demo' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Store Representable State' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Replay Or Retrieve By Storage Key' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Visual Artifact' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Raw File / Media Preview' })).toBeVisible();
     });
 
     test('should load machine runner page', async ({ page }) => {
@@ -186,6 +188,33 @@ test.describe('Docs Site', () => {
 
         await page.getByRole('button', { name: 'Retrieve Stored Content' }).click();
         await expect(page.locator('#contentBox')).toContainText(payload, { timeout: 15000 });
+        await expect(page.locator('#visualArtifact')).toHaveAttribute('src', /visual\.svg/, { timeout: 15000 });
+    });
+
+    test('should auto-fill file metadata and upload binary media through the docs demo', async ({ page }, testInfo) => {
+        await page.goto('/grid-storage-substrate.html', { waitUntil: 'domcontentloaded' });
+
+        const fileName = `playwright-${testInfo.project.name}.mp4`;
+        await page.locator('#fileInput').setInputFiles({
+            name: fileName,
+            mimeType: 'video/mp4',
+            buffer: Buffer.from([
+                0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70,
+                0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x00,
+                0x6d, 0x70, 0x34, 0x32, 0x69, 0x73, 0x6f, 0x6d
+            ])
+        });
+
+        await expect(page.locator('#fileName')).toHaveValue(fileName);
+        await expect(page.locator('#contentType')).toHaveValue('video/mp4');
+        await expect(page.locator('#fileSelectionMeta')).toContainText('raw binary upload');
+
+        await page.locator('#visibility').selectOption('public');
+        await page.getByRole('button', { name: 'Store In Grid Substrate' }).click();
+
+        await expect(page.locator('#storeResult')).toContainText(fileName, { timeout: 15000 });
+        await expect(page.locator('#blobPreview video')).toBeVisible({ timeout: 15000 });
+        await expect(page.locator('#blobCommand')).toContainText('/blob');
     });
 
     test('should keep homepage readable on mobile', async ({ page }) => {

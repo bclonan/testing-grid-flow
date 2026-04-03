@@ -52,7 +52,9 @@ function safeUtf8Preview(buffer, maxLength = 2000) {
     const preview = buffer.toString('utf8');
     if (!preview) return '';
     const replacementCount = (preview.match(/\uFFFD/g) || []).length;
+    const controlCount = (preview.match(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g) || []).length;
     if (replacementCount > Math.max(4, Math.floor(preview.length * 0.03))) return '';
+    if (controlCount > Math.max(0, Math.floor(preview.length * 0.01))) return '';
     return preview.length > maxLength ? `${preview.slice(0, maxLength)}...` : preview;
   } catch {
     return '';
@@ -63,6 +65,15 @@ function nextPowerOfTwo(value) {
   let power = 1;
   while (power < value) power <<= 1;
   return power;
+}
+
+function escapeXml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
 }
 
 export class GridEngine {
@@ -602,5 +613,126 @@ export class GridEngine {
       }
     }
     return `${lines.join('\n')}\n`;
+  }
+
+  renderStorageEnvelopeSvg(envelope, metadata = {}) {
+    const width = 1120;
+    const height = 760;
+    const margin = 36;
+    const preview = envelope.preview || {};
+    const stats = envelope.graph?.stats || {};
+    const chunks = envelope.chunkPlan?.chunks || [];
+    const uniqueChunks = envelope.chunkPlan?.uniqueChunks || [];
+    const lattice = envelope.graph?.relativeLattice || { basis: null, deltas: [], stats: {} };
+    const generators = envelope.graph?.generators || [];
+    const maxChunkLength = Math.max(...chunks.map((chunk) => chunk.length), 1);
+    const maxUniqueLength = Math.max(...uniqueChunks.map((chunk) => chunk.byteLength), 1);
+    const deltaMagnitudes = (lattice.deltas || []).map((delta) => (
+      Math.abs(delta.dv) + Math.abs(delta.dx) + Math.abs(delta.dy) + Math.abs(delta.dz) + Math.abs(delta.dc)
+    ));
+    const maxDeltaMagnitude = Math.max(...deltaMagnitudes, 1);
+    const chunkBarWidth = chunks.length ? Math.max(8, Math.floor(480 / chunks.length)) : 8;
+    const deltaBarWidth = lattice.deltas?.length ? Math.max(8, Math.floor(480 / lattice.deltas.length)) : 8;
+
+    const chunkBars = chunks.map((chunk, index) => {
+      const barHeight = Math.max(8, Math.round((chunk.length / maxChunkLength) * 170));
+      const x = margin + index * chunkBarWidth;
+      const y = 278 - barHeight;
+      const fill = ['#38bdf8', '#22c55e', '#f59e0b', '#f97316'][chunk.bucket % 4];
+      return `<g>
+        <rect x="${x}" y="${y}" width="${chunkBarWidth - 2}" height="${barHeight}" rx="4" fill="${fill}" opacity="0.88" />
+        <title>chunk ${chunk.index} | ${chunk.length} bytes | ${chunk.hash}</title>
+      </g>`;
+    }).join('\n');
+
+    const deltaBars = (lattice.deltas || []).slice(0, 48).map((delta, index) => {
+      const magnitude = Math.abs(delta.dv) + Math.abs(delta.dx) + Math.abs(delta.dy) + Math.abs(delta.dz) + Math.abs(delta.dc);
+      const barHeight = Math.max(6, Math.round((magnitude / maxDeltaMagnitude) * 150));
+      const x = 598 + index * deltaBarWidth;
+      const y = 278 - barHeight;
+      const fill = delta.dv >= 0 ? '#a78bfa' : '#f472b6';
+      return `<g>
+        <rect x="${x}" y="${y}" width="${deltaBarWidth - 2}" height="${barHeight}" rx="4" fill="${fill}" opacity="0.86" />
+        <title>delta ${index} | di ${delta.di} dv ${delta.dv} dx ${delta.dx} dy ${delta.dy} dz ${delta.dz} count ${delta.count}</title>
+      </g>`;
+    }).join('\n');
+
+    const uniquePoints = uniqueChunks.slice(0, 24).map((chunk, index) => {
+      const radius = Math.max(10, Math.round((chunk.byteLength / maxUniqueLength) * 28));
+      const cx = 80 + (index % 6) * 72;
+      const cy = 410 + Math.floor(index / 6) * 72;
+      const fill = ['#0ea5e9', '#10b981', '#f59e0b', '#fb7185', '#818cf8', '#14b8a6'][index % 6];
+      return `<g>
+        <circle cx="${cx}" cy="${cy}" r="${radius}" fill="${fill}" opacity="0.82" />
+        <text x="${cx}" y="${cy + 4}" font-size="10" font-family="Consolas, monospace" text-anchor="middle" fill="#04111f">${index + 1}</text>
+        <title>${chunk.hash} | ${chunk.byteLength} bytes</title>
+      </g>`;
+    }).join('\n');
+
+    const generatorPoints = generators.slice(0, 32).map((generator, index) => {
+      const cx = 612 + (index % 8) * 56;
+      const cy = 398 + Math.floor(index / 8) * 58;
+      const lengthScale = Math.max(8, Math.min(26, Math.round((generator.length / maxChunkLength) * 26)));
+      return `<g>
+        <rect x="${cx - lengthScale}" y="${cy - 8}" width="${lengthScale * 2}" height="16" rx="8" fill="#38bdf8" opacity="0.26" />
+        <circle cx="${cx}" cy="${cy}" r="7" fill="#e2e8f0" />
+        <title>${generator.generatorId} | ${generator.hash} | ${generator.length} bytes</title>
+      </g>`;
+    }).join('\n');
+
+    const textPreview = escapeXml(preview.utf8 || metadata.fileName || envelope.stateHash);
+    const safeName = escapeXml(metadata.fileName || 'upload.bin');
+    const safeType = escapeXml(metadata.contentType || 'application/octet-stream');
+    const storageKey = escapeXml(envelope.stateHash);
+    const chunkingAlgorithm = escapeXml(stats.chunkingAlgorithm || 'content-defined');
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-labelledby="title desc">
+  <title id="title">Runtime Grid visual artifact for ${safeName}</title>
+  <desc id="desc">A visual artifact showing chunk structure, relative RGBD deltas, unique chunk nodes, and generator windows for storage key ${storageKey}.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#07111f" />
+      <stop offset="100%" stop-color="#0f2038" />
+    </linearGradient>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#112139" />
+      <stop offset="100%" stop-color="#0c1728" />
+    </linearGradient>
+  </defs>
+  <rect width="${width}" height="${height}" rx="28" fill="url(#bg)" />
+  <rect x="18" y="18" width="${width - 36}" height="${height - 36}" rx="24" fill="none" stroke="#2d4666" stroke-width="1.5" />
+
+  <text x="${margin}" y="54" fill="#eaf2fb" font-size="28" font-weight="700" font-family="Segoe UI, Arial, sans-serif">Grid Storage Visual Artifact</text>
+  <text x="${margin}" y="82" fill="#9fb3ca" font-size="13" font-family="Segoe UI, Arial, sans-serif">${safeName} • ${safeType} • ${stats.byteLength || envelope.byteLength || 0} bytes • ${chunkingAlgorithm}</text>
+  <text x="${margin}" y="106" fill="#7dd3fc" font-size="12" font-family="Consolas, monospace">${storageKey}</text>
+
+  <rect x="${margin}" y="132" width="510" height="170" rx="18" fill="url(#card)" stroke="#314661" />
+  <text x="${margin + 16}" y="158" fill="#eaf2fb" font-size="18" font-weight="600" font-family="Segoe UI, Arial, sans-serif">Chunk graph</text>
+  <text x="${margin + 16}" y="180" fill="#9fb3ca" font-size="12" font-family="Segoe UI, Arial, sans-serif">${chunks.length} ordered chunks • ${uniqueChunks.length} unique chunks • dedupe ${stats.dedupeRatio || 0}</text>
+  <line x1="${margin + 12}" y1="278" x2="${margin + 490}" y2="278" stroke="#37506d" />
+  ${chunkBars}
+
+  <rect x="582" y="132" width="502" height="170" rx="18" fill="url(#card)" stroke="#314661" />
+  <text x="598" y="158" fill="#eaf2fb" font-size="18" font-weight="600" font-family="Segoe UI, Arial, sans-serif">Relative RGBD lattice</text>
+  <text x="598" y="180" fill="#9fb3ca" font-size="12" font-family="Segoe UI, Arial, sans-serif">${lattice.stats?.pointCount || 0} sampled points • ${lattice.stats?.deltaCount || 0} deltas • ${lattice.stats?.uniqueDeltaCount || 0} unique signatures</text>
+  <line x1="594" y1="278" x2="1068" y2="278" stroke="#37506d" />
+  ${deltaBars}
+
+  <rect x="${margin}" y="330" width="510" height="282" rx="18" fill="url(#card)" stroke="#314661" />
+  <text x="${margin + 16}" y="356" fill="#eaf2fb" font-size="18" font-weight="600" font-family="Segoe UI, Arial, sans-serif">Unique chunk basis</text>
+  <text x="${margin + 16}" y="378" fill="#9fb3ca" font-size="12" font-family="Segoe UI, Arial, sans-serif">Circles represent unique content-addressed chunk atoms; radius scales by byte length.</text>
+  ${uniquePoints}
+
+  <rect x="582" y="330" width="502" height="282" rx="18" fill="url(#card)" stroke="#314661" />
+  <text x="598" y="356" fill="#eaf2fb" font-size="18" font-weight="600" font-family="Segoe UI, Arial, sans-serif">Generator windows</text>
+  <text x="598" y="378" fill="#9fb3ca" font-size="12" font-family="Segoe UI, Arial, sans-serif">${generators.length} generator windows anchor replay and inspection over the same state hash.</text>
+  ${generatorPoints}
+
+  <rect x="${margin}" y="630" width="${width - (margin * 2)}" height="88" rx="18" fill="#0a1424" stroke="#314661" />
+  <text x="${margin + 16}" y="656" fill="#eaf2fb" font-size="16" font-weight="600" font-family="Segoe UI, Arial, sans-serif">Replay spine</text>
+  <text x="${margin + 16}" y="680" fill="#9fb3ca" font-size="12" font-family="Segoe UI, Arial, sans-serif">raw bytes → chunk manifest → NDJSON replay → workflow/artifact anchor → observer-relative retrieval</text>
+  <text x="${margin + 16}" y="702" fill="#c4d3e5" font-size="12" font-family="Consolas, monospace">${textPreview.slice(0, 120)}</text>
+</svg>`;
   }
 }

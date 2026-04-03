@@ -79,4 +79,34 @@ describe('grid storage graph encoding', () => {
     expect(envelope.graph.stats.minChunkSize).toBeGreaterThan(0);
     expect(envelope.graph.stats.maxChunkSize).toBeGreaterThanOrEqual(envelope.graph.stats.chunkSize);
   });
+
+  test('renders a reusable SVG visual artifact from the same storage envelope', () => {
+    const grid = new GridEngine();
+    const source = Buffer.from('visual artifact substrate example', 'utf8');
+
+    const envelope = grid.buildStorageEnvelope(source, {
+      chunkSize: 1024,
+      chunkingAlgorithm: 'content-defined',
+      sampleBytes: source.length
+    });
+    const svg = grid.renderStorageEnvelopeSvg(envelope, {
+      fileName: 'visual.txt',
+      contentType: 'text/plain'
+    });
+
+    expect(svg).toContain('<svg');
+    expect(svg).toContain('Grid Storage Visual Artifact');
+    expect(svg).toContain(envelope.stateHash);
+    expect(svg).toContain('Relative RGBD lattice');
+  });
+
+  test('suppresses utf8 previews for binary payloads with control characters', () => {
+    const grid = new GridEngine();
+    const source = Buffer.from([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x6d, 0x70, 0x34, 0x32]);
+
+    const envelope = grid.buildStorageEnvelope(source, { chunkSize: 8, sampleBytes: source.length });
+
+    expect(envelope.preview.utf8).toBe('');
+    expect(envelope.preview.isTextLike).toBe(false);
+  });
 });

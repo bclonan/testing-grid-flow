@@ -26,6 +26,9 @@
     .command-grid { grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
     .stack { display:grid; gap:18px; }
     .card { background:var(--panel2); border:1px solid var(--line); border-radius:18px; padding:14px; }
+    .mini-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
+    .mini-card { background:#0a1424; border:1px solid var(--line); border-radius:16px; padding:12px; }
+    .mini-card strong { display:block; margin-bottom:8px; }
     .mono { font-family:Consolas, "Courier New", monospace; white-space:pre-wrap; word-break:break-word; font-size:.84rem; line-height:1.45; }
     .badge-row { display:flex; flex-wrap:wrap; gap:8px; }
     .badge { display:inline-flex; border-radius:999px; border:1px solid var(--line); background:#0a1220; padding:7px 10px; font-size:.82rem; }
@@ -62,7 +65,7 @@
 
     <section class="hero">
       <h1>Grid Storage Substrate Demo</h1>
-      <p class="hint">This demo treats any uploaded state as a hash-addressed chunk graph with a relative RGBD lattice. Raw bytes are stored losslessly as content-addressed chunks, the ordered chunk manifest is exported as NDJSON, and the sampled graph is also expressed as relative cube-style RGBD deltas. The content hash becomes the storage key, so the same state can be replayed or retrieved by the same key.</p>
+      <p class="hint">This demo treats any uploaded state as a hash-addressed chunk graph with a relative RGBD lattice. Raw bytes are stored losslessly as content-addressed chunks, the ordered chunk manifest is exported as NDJSON, and the sampled graph is also expressed as relative cube-style RGBD deltas. The content hash becomes the storage key, so the same state can be replayed or retrieved by the same key. For larger files, the whole payload stays canonical in chunk storage while the relative cube mapping remains a sampled diff/index layer for inspection and replay guidance.</p>
       <div class="status badge-row" id="statusRow">
         <span class="badge">Idle</span>
       </div>
@@ -72,7 +75,7 @@
       <div class="stack">
         <section class="panel">
           <h2>Store Representable State</h2>
-          <p class="hint">Paste text or upload a file. Text can still travel through JSON for convenience. Files are uploaded as raw bytes. In both cases the API stores lossless chunk data, writes a workflow/artifact anchor, and saves a streamable NDJSON manifest plus graph metadata so the content can be replayed from its hash key later.</p>
+          <p class="hint">Paste text or upload a file. Text can still travel through JSON for convenience. Files are uploaded as raw bytes. In both cases the API stores lossless chunk data, writes a workflow/artifact anchor, and saves a streamable NDJSON manifest plus graph metadata so the content can be replayed from its hash key later. Larger files use the same canonical chunk store, while the relative RGBD mapping stays compact by sampling and diffing representative state windows instead of mirroring the entire file as absolute points.</p>
           <div class="controls">
             <div>
               <label for="storeText">Text payload</label>
@@ -83,6 +86,7 @@
                 <label for="fileInput">Optional file upload</label>
                 <input id="fileInput" type="file" />
               </div>
+              <div id="fileSelectionMeta" class="card mono">No file selected. If you upload a file, the page will automatically fill the file name and content type, suggest a larger chunk size when appropriate, and switch to raw binary upload mode.</div>
               <div class="controls">
                 <div>
                   <label for="fileName">File name</label>
@@ -142,6 +146,14 @@
               <strong>Graph, chunk, and relative-basis summary</strong>
               <pre id="graphSummary" class="mono">No graph summary yet.</pre>
             </div>
+          </div>
+          <div class="mini-cards" id="stateCards" style="margin-top:16px;">
+            <div class="mini-card"><strong>Envelope</strong><div class="mono">No state yet.</div></div>
+            <div class="mini-card"><strong>Chunks</strong><div class="mono">No state yet.</div></div>
+            <div class="mini-card"><strong>Generators</strong><div class="mono">No state yet.</div></div>
+            <div class="mini-card"><strong>Replay</strong><div class="mono">No state yet.</div></div>
+            <div class="mini-card"><strong>Access</strong><div class="mono">No state yet.</div></div>
+            <div class="mini-card"><strong>Relative Mapping</strong><div class="mono">No state yet.</div></div>
           </div>
         </section>
 
@@ -221,6 +233,32 @@
         </section>
 
         <section class="panel">
+          <h2>Visual Artifact</h2>
+          <p class="hint">The same stored state also produces a reusable SVG artifact. It is derived from the canonical grid envelope, so it can be reopened later by storage key just like the manifest, replay, and content views.</p>
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+              <strong>Stored lattice / chunk artifact</strong>
+              <a id="visualOpenLink" href="#" target="_blank" rel="noreferrer">Open raw SVG</a>
+            </div>
+            <img id="visualArtifact" alt="Grid storage visual artifact" style="width:100%; min-height:260px; border:1px solid var(--line); border-radius:16px; background:#08111d; object-fit:contain;" />
+            <pre id="visualCaption" class="mono" style="margin-top:12px;">No visual artifact loaded yet.</pre>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Raw File / Media Preview</h2>
+          <p class="hint">If the stored content is directly previewable, this panel opens the raw blob route from the same storage key. Video, audio, images, PDFs, and plain text-like content can all use the same stored object.</p>
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:12px;">
+              <strong>Observer-relative blob view</strong>
+              <a id="blobOpenLink" href="#" target="_blank" rel="noreferrer">Open raw file</a>
+            </div>
+            <div id="blobPreview" class="mono">No raw preview loaded yet.</div>
+            <pre id="blobCaption" class="mono" style="margin-top:12px;">No blob route loaded yet.</pre>
+          </div>
+        </section>
+
+        <section class="panel">
           <h2>Commands</h2>
           <div class="command-grid">
             <div class="card">
@@ -242,6 +280,14 @@
             <div class="card">
               <strong>NDJSON manifest</strong>
               <pre id="ndjsonCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/graph.ndjson</pre>
+            </div>
+            <div class="card">
+              <strong>Visual artifact</strong>
+              <pre id="visualCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/visual.svg</pre>
+            </div>
+            <div class="card">
+              <strong>Raw blob</strong>
+              <pre id="blobCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/blob</pre>
             </div>
           </div>
         </section>
@@ -273,6 +319,115 @@
       document.getElementById(id).textContent = JSON.stringify(value, null, 2);
     }
 
+    function tryReadRenderedJson(id) {
+      try {
+        return JSON.parse(document.getElementById(id).textContent || '{}');
+      } catch {
+        return {};
+      }
+    }
+
+    function formatBytes(value = 0) {
+      const bytes = Number(value || 0);
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function suggestChunkSize(byteLength = 0) {
+      const size = Number(byteLength || 0);
+      if (size >= 512 * 1024 * 1024) return 1024 * 1024;
+      if (size >= 128 * 1024 * 1024) return 512 * 1024;
+      if (size >= 32 * 1024 * 1024) return 256 * 1024;
+      if (size >= 8 * 1024 * 1024) return 128 * 1024;
+      return 65536;
+    }
+
+    function updateSelectedFileMeta(file) {
+      const box = document.getElementById('fileSelectionMeta');
+      if (!file) {
+        box.textContent = 'No file selected. If you upload a file, the page will automatically fill the file name and content type and switch to raw binary upload mode.';
+        return;
+      }
+      document.getElementById('fileName').value = file.name || 'upload.bin';
+      document.getElementById('contentType').value = file.type || 'application/octet-stream';
+      document.getElementById('chunkSize').value = String(suggestChunkSize(file.size));
+      box.textContent = `Selected file\nname: ${file.name}\ntype: ${file.type || 'application/octet-stream'}\nsize: ${formatBytes(file.size)}\nmode: raw binary upload\nsuggested chunk size: ${formatBytes(suggestChunkSize(file.size))}`;
+    }
+
+    function renderStateCards(result, replay = null) {
+      const cards = [
+        {
+          title: 'Envelope',
+          body: `name: ${result.fileName}\ntype: ${result.contentType}\nbytes: ${formatBytes(result.byteLength)}\nstate hash: ${result.stateHash.slice(0, 24)}...`
+        },
+        {
+          title: 'Chunks',
+          body: `algorithm: ${result.graph?.stats?.chunkingAlgorithm}\nchunks: ${result.graph?.stats?.chunkCount}\nunique: ${result.graph?.stats?.uniqueChunkCount}\ndedupe: ${result.graph?.stats?.dedupeRatio}`
+        },
+        {
+          title: 'Generators',
+          body: `windows: ${result.graph?.generators?.length || 0}\nsampled points: ${result.graph?.stats?.sampledPointCount || 0}\nrelative deltas: ${result.graph?.relativeLattice?.stats?.deltaCount || 0}`
+        },
+        {
+          title: 'Replay',
+          body: replay
+            ? `matches hash: ${replay.replay?.matchesManifestHash}\nreplayed bytes: ${formatBytes(replay.replay?.byteLength || 0)}\nreplay hash: ${(replay.replay?.stateHash || '').slice(0, 24)}...`
+            : 'Load replay to verify chunk->manifest->hash reconstruction.'
+        },
+        {
+          title: 'Access',
+          body: `mode: ${result.access?.mode || 'public'}\nrole: ${result.access?.allowedRole || '-'}\nshare key required: ${result.access?.shareKeyRequired ? 'yes' : 'no'}`
+        },
+        {
+          title: 'Relative Mapping',
+          body: `sampled bytes: ${formatBytes(result.graph?.stats?.sampledByteLength || 0)}\nfull bytes: ${formatBytes(result.graph?.stats?.byteLength || result.byteLength || 0)}\nrelative coverage: ${result.graph?.stats?.sampledByteLength && result.graph?.stats?.byteLength ? `${((result.graph.stats.sampledByteLength / result.graph.stats.byteLength) * 100).toFixed(2)}%` : '0%'}\ndelta signatures: ${result.graph?.stats?.sampledRelativeDeltaSignatureCount || 0}`
+        }
+      ];
+      document.getElementById('stateCards').innerHTML = cards.map((card) => `
+        <div class="mini-card">
+          <strong>${card.title}</strong>
+          <div class="mono">${card.body}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderVisualArtifact(storageKey, query = '') {
+      const visualUrl = `${API}/api/grid/storage/${storageKey}/visual.svg${query}`;
+      const img = document.getElementById('visualArtifact');
+      img.src = visualUrl;
+      document.getElementById('visualOpenLink').href = visualUrl;
+      document.getElementById('visualCommand').textContent = `curl "${visualUrl}"`;
+      document.getElementById('visualCaption').textContent = `Visual artifact for ${storageKey}\n${visualUrl}`;
+    }
+
+    function renderBlobPreview(storageKey, contentType = 'application/octet-stream', fileName = 'upload.bin', query = '') {
+      const blobUrl = `${API}/api/grid/storage/${storageKey}/blob${query}`;
+      const preview = document.getElementById('blobPreview');
+      const type = String(contentType || 'application/octet-stream').toLowerCase();
+      document.getElementById('blobOpenLink').href = blobUrl;
+      document.getElementById('blobCommand').textContent = `curl "${blobUrl}"`;
+      document.getElementById('blobCaption').textContent = `Raw blob for ${fileName}\n${blobUrl}`;
+
+      if (type.startsWith('video/')) {
+        preview.innerHTML = `<video controls style="width:100%; max-height:320px; border-radius:16px; background:#000;"><source src="${blobUrl}" type="${contentType}"></video>`;
+        return;
+      }
+      if (type.startsWith('audio/')) {
+        preview.innerHTML = `<audio controls style="width:100%;"><source src="${blobUrl}" type="${contentType}"></audio>`;
+        return;
+      }
+      if (type.startsWith('image/')) {
+        preview.innerHTML = `<img alt="${fileName}" src="${blobUrl}" style="width:100%; max-height:360px; object-fit:contain; border-radius:16px; background:#08111d;" />`;
+        return;
+      }
+      if (type.includes('pdf')) {
+        preview.innerHTML = `<iframe title="${fileName}" src="${blobUrl}" style="width:100%; height:360px; border:1px solid var(--line); border-radius:16px; background:#fff;"></iframe>`;
+        return;
+      }
+      preview.textContent = `Preview not embedded for ${contentType}.\nUse "Open raw file" or the blob route to inspect the original bytes directly.\nThe relative grid mapping still exists through the manifest, chunk stats, generators, and lattice cards above.`;
+    }
+
     function buildQuery() {
       const params = new URLSearchParams();
       const role = document.getElementById('retrieveRole').value.trim();
@@ -288,14 +443,11 @@
     async function readSelectedFile() {
       const file = document.getElementById('fileInput').files[0];
       if (!file) return null;
-      const arrayBuffer = await file.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuffer);
-      let binary = '';
-      for (const byte of bytes) binary += String.fromCharCode(byte);
       return {
-        base64: btoa(binary),
+        file,
         fileName: file.name,
-        contentType: file.type || 'application/octet-stream'
+        contentType: file.type || 'application/octet-stream',
+        byteLength: file.size
       };
     }
 
@@ -306,9 +458,9 @@
         ? `<table><thead><tr><th>Storage key</th><th>Name</th><th>Bytes</th><th>Access</th></tr></thead><tbody>${items.map(item => `
             <tr>
               <td class="mono">${item.storageKey}</td>
-              <td>${item.fileName}</td>
-              <td>${item.byteLength}</td>
-              <td>${item.access?.mode || 'public'}${item.access?.allowedRole ? `:${item.access.allowedRole}` : ''}</td>
+              <td>${item.fileName}<div class="subtle">${item.contentType || 'application/octet-stream'}</div></td>
+              <td>${formatBytes(item.byteLength)}</td>
+              <td>${item.access?.mode || 'public'}${item.access?.allowedRole ? `:${item.access.allowedRole}` : ''}<div class="subtle">${item.graph?.chunkCount || 0} chunks</div></td>
             </tr>`).join('')}</tbody></table>`
         : 'No grid storage items loaded yet.';
     }
@@ -325,9 +477,7 @@
         const senderId = document.getElementById('senderId').value;
         let result;
         if (filePayload) {
-          const binary = atob(filePayload.base64);
-          const bytes = new Uint8Array(binary.length);
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const rawBody = await filePayload.file.arrayBuffer();
           result = await fetchJson(`${API}/api/grid/storage/upload`, {
             method: 'POST',
             headers: {
@@ -340,7 +490,7 @@
               'x-share-key': shareKey,
               'x-sender-id': senderId
             },
-            body: bytes
+            body: rawBody
           });
         } else {
           const payload = {
@@ -365,6 +515,7 @@
           graph: result.graph,
           preview: result.preview
         });
+        renderStateCards(result);
         document.getElementById('retrieveKey').value = result.storageKey;
         document.getElementById('storeCommand').textContent = filePayload
           ? `curl -X POST http://localhost:3000/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}" -H "x-chunking-algorithm: ${chunkingAlgorithm}" -H "x-chunk-size: ${chunkSize}"`
@@ -373,6 +524,8 @@
         document.getElementById('replayCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/replay"`;
         document.getElementById('contentCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/content"`;
         document.getElementById('ndjsonCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/graph.ndjson"`;
+        renderVisualArtifact(result.storageKey);
+        renderBlobPreview(result.storageKey, result.contentType, result.fileName);
         await loadRecentItems();
         setStatus(`Stored ${result.fileName} with storage key ${result.storageKey.slice(0, 12)}...`, true);
       } catch (error) {
@@ -384,8 +537,13 @@
       try {
         const key = document.getElementById('retrieveKey').value.trim();
         if (!key) throw new Error('Storage key required');
-        const result = await fetchJson(`${API}/api/grid/storage/${key}${buildQuery()}`);
+        const query = buildQuery();
+        const result = await fetchJson(`${API}/api/grid/storage/${key}${query}`);
         renderJson('manifestBox', result);
+        if (result.accessGranted) {
+          renderVisualArtifact(key, query);
+          renderBlobPreview(key, result.manifest?.contentType, result.manifest?.fileName, query);
+        }
         setStatus(`Loaded manifest for ${key.slice(0, 12)}...`, true);
       } catch (error) {
         setStatus(error.message, false);
@@ -398,6 +556,8 @@
         if (!key) throw new Error('Storage key required');
         const result = await fetchJson(`${API}/api/grid/storage/${key}/replay${buildQuery()}`);
         renderJson('replayBox', result);
+        const storeResult = tryReadRenderedJson('storeResult');
+        if (storeResult.storageKey === key) renderStateCards(storeResult, result);
         setStatus(`Loaded replay for ${key.slice(0, 12)}...`, true);
       } catch (error) {
         setStatus(error.message, false);
@@ -408,14 +568,20 @@
       try {
         const key = document.getElementById('retrieveKey').value.trim();
         if (!key) throw new Error('Storage key required');
-        const result = await fetchJson(`${API}/api/grid/storage/${key}/content${buildQuery()}`);
+        const query = buildQuery();
+        const result = await fetchJson(`${API}/api/grid/storage/${key}/content${query}`);
         renderJson('contentBox', result);
+        renderBlobPreview(key, result.contentType, result.fileName, query);
         setStatus(`Loaded stored content for ${key.slice(0, 12)}...`, true);
       } catch (error) {
         setStatus(error.message, false);
       }
     }
 
+    document.getElementById('fileInput').addEventListener('change', (event) => {
+      const file = event.target.files[0];
+      updateSelectedFileMeta(file);
+    });
     document.getElementById('storeBtn').addEventListener('click', storePayload);
     document.getElementById('manifestBtn').addEventListener('click', loadManifest);
     document.getElementById('replayBtn').addEventListener('click', loadReplay);

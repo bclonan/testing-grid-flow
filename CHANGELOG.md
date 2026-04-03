@@ -61,13 +61,19 @@
 
 - Added support for `content-defined` chunking, with `fixed` chunking kept as an explicit comparison mode
 - Extended the sampled graph model with a relative RGBD basis and delta lattice for direct state-transition style indexing
+- Added a first-class SVG visual artifact derived from the same storage envelope, so each stored state now has a reopenable visual surface by storage key
 - Improved the grid storage demo so the chunking algorithm and chunk size are visible and configurable from the page
+- Reworked the browser upload path to send selected files directly as raw binary, which is much more reliable for media like MP4 than converting whole files to browser-side base64 first
+- Added automatic file metadata selection plus raw blob/media preview support so uploaded images, audio, video, and other files can be reopened from the same storage key
+- Increased the default raw upload limit for local/internal grid storage flows and made it configurable through `GRID_STORAGE_UPLOAD_LIMIT`
+- Added clearer relative-mapping state cards so larger files show the sampled diff/index layer separately from the full canonical chunk store
 - Expanded integrity tests to cover:
   - plain text
   - JSON
   - SVG-like text
   - arbitrary binary payloads
   - relative RGBD lattice reconstruction
+- Expanded smoke and docs coverage so the visual artifact route and page rendering are validated too
 - Cleaned up the grid storage docs and demo copy so the lossless chunk/NDJSON model is clearer than the earlier point-compression-only framing
 
 ## 2026-03-30

@@ -18,6 +18,7 @@ const sessionKernel = new SessionKernelRuntime(runtime);
 const intentSurfaces = new DeterministicIntentSurfaceRuntime(runtime, { sessionKernel });
 const grid = new GridEngine();
 const port = Number(process.env.PORT || 3000);
+const gridStorageUploadLimit = process.env.GRID_STORAGE_UPLOAD_LIMIT || '250mb';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const outputsDir = path.resolve(__dirname, '../../../runtime-data/outputs');
 const gridStorageDir = path.resolve(__dirname, '../../../runtime-data/grid-storage');
@@ -140,8 +141,10 @@ async function persistGridStorageObject({
   const access = buildGridAccessPolicy({ visibility, allowedRole, shareKey, senderId });
   const relativePath = `grid-storage/${storageKey}.bin`;
   const manifestRelativePath = `grid-storage/${storageKey}.ndjson`;
+  const visualRelativePath = `grid-storage/${storageKey}.svg`;
   const absolutePath = path.join(gridStorageDir, `${storageKey}.bin`);
   const manifestAbsolutePath = path.join(gridStorageDir, `${storageKey}.ndjson`);
+  const visualAbsolutePath = path.join(gridStorageDir, `${storageKey}.svg`);
 
   for (const chunk of envelope.chunkPlan.chunks) {
     const chunkBuffer = buffer.subarray(chunk.start, chunk.start + chunk.length);
@@ -164,6 +167,10 @@ async function persistGridStorageObject({
       shareKeyRequired: Boolean(access.shareKeyHash)
     }
   }));
+  await fs.writeFile(visualAbsolutePath, grid.renderStorageEnvelopeSvg(envelope, {
+    fileName,
+    contentType
+  }));
 
   const stored = await runtime.createGridStorageWorkflow({
     senderId,
@@ -182,6 +189,7 @@ async function persistGridStorageObject({
     storage: {
       relativePath,
       manifestRelativePath,
+      visualRelativePath,
       chunkDirectory: 'grid-storage/chunks',
       engine: 'grid-storage-v2',
       lookup: 'content-addressed-chunk-map',
@@ -192,6 +200,13 @@ async function persistGridStorageObject({
       chunkCount: envelope.chunkPlan.stats.chunkCount,
       uniqueChunkCount: envelope.chunkPlan.stats.uniqueChunkCount,
       bucket: envelope.graph.generators[0]?.bucket ?? 0
+    },
+    visual: {
+      relativePath: visualRelativePath,
+      format: 'image/svg+xml',
+      width: 1120,
+      height: 760,
+      model: 'grid-storage-visual-artifact'
     }
   });
 
@@ -204,7 +219,9 @@ async function persistGridStorageObject({
       manifest: `/api/grid/storage/${storageKey}`,
       replay: `/api/grid/storage/${storageKey}/replay`,
       content: `/api/grid/storage/${storageKey}/content`,
-      ndjson: `/api/grid/storage/${storageKey}/graph.ndjson`
+      ndjson: `/api/grid/storage/${storageKey}/graph.ndjson`,
+      visual: `/api/grid/storage/${storageKey}/visual.svg`,
+      blob: `/api/grid/storage/${storageKey}/blob`
     }
   };
 }
@@ -935,12 +952,17 @@ app.post('/api/grid/storage/store', asyncHandler(async (req, res) => {
       },
       uniqueChunkSample: envelope.chunkPlan.uniqueChunks.slice(0, 8)
     },
+    visual: {
+      format: 'image/svg+xml',
+      width: 1120,
+      height: 760
+    },
     preview: envelope.preview,
     links
   });
 }));
 
-app.post('/api/grid/storage/upload', express.raw({ type: '*/*', limit: '50mb' }), asyncHandler(async (req, res) => {
+app.post('/api/grid/storage/upload', express.raw({ type: '*/*', limit: gridStorageUploadLimit }), asyncHandler(async (req, res) => {
   const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || []);
   if (!buffer.length) {
     return res.status(400).json({ error: 'Binary body required' });
@@ -993,6 +1015,11 @@ app.post('/api/grid/storage/upload', express.raw({ type: '*/*', limit: '50mb' })
         stats: envelope.graph.relativeLattice?.stats || {}
       },
       uniqueChunkSample: envelope.chunkPlan.uniqueChunks.slice(0, 8)
+    },
+    visual: {
+      format: 'image/svg+xml',
+      width: 1120,
+      height: 760
     },
     preview: envelope.preview,
     links
@@ -1106,6 +1133,31 @@ app.get('/api/grid/storage/:storageKey/content', asyncHandler(async (req, res) =
   });
 }));
 
+app.get('/api/grid/storage/:storageKey/blob', asyncHandler(async (req, res) => {
+  const workflow = await runtime.findGridStorageWorkflow(req.params.storageKey);
+  if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
+  const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
+  const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  const accessResult = checkGridAccess(manifest, {
+    role: req.query.role,
+    shareKey: req.query.shareKey,
+    senderId: req.query.senderId
+  });
+  if (!accessResult.granted) {
+    return res.status(403).json({
+      error: accessResult.reason,
+      accessGranted: false,
+      storageKey: req.params.storageKey
+    });
+  }
+  const filePath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.relativePath || `grid-storage/${req.params.storageKey}.bin`);
+  const buffer = await fs.readFile(filePath);
+  res.setHeader('Content-Type', manifest.contentType || 'application/octet-stream');
+  res.setHeader('Content-Length', String(buffer.length));
+  res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(manifest.fileName || 'grid-object.bin')}"`);
+  res.send(buffer);
+}));
+
 app.get('/api/grid/storage/:storageKey/graph.ndjson', asyncHandler(async (req, res) => {
   const workflow = await runtime.findGridStorageWorkflow(req.params.storageKey);
   if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
@@ -1127,6 +1179,29 @@ app.get('/api/grid/storage/:storageKey/graph.ndjson', asyncHandler(async (req, r
   const ndjson = await fs.readFile(manifestPath, 'utf8');
   res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
   res.send(ndjson);
+}));
+
+app.get('/api/grid/storage/:storageKey/visual.svg', asyncHandler(async (req, res) => {
+  const workflow = await runtime.findGridStorageWorkflow(req.params.storageKey);
+  if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
+  const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
+  const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  const accessResult = checkGridAccess(manifest, {
+    role: req.query.role,
+    shareKey: req.query.shareKey,
+    senderId: req.query.senderId
+  });
+  if (!accessResult.granted) {
+    return res.status(403).json({
+      error: accessResult.reason,
+      accessGranted: false,
+      storageKey: req.params.storageKey
+    });
+  }
+  const visualPath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.visualRelativePath || `grid-storage/${req.params.storageKey}.svg`);
+  const svg = await fs.readFile(visualPath, 'utf8');
+  res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.send(svg);
 }));
 
 app.post('/api/benchmarks/transaction', asyncHandler(async (req, res) => {
