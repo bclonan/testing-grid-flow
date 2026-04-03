@@ -31,6 +31,7 @@ async function main() {
     if (!docsHtml.includes('submit intent-ready workflow chains')) throw new Error('docs homepage builder wording missing');
     if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
+    if (!docsHtml.includes('Grid Storage Demo')) throw new Error('docs homepage grid storage demo link missing');
     if (!docsHtml.includes('Runtime Metrics')) throw new Error('docs homepage runtime metrics link missing');
     if (!docsHtml.includes('Universal Substrate')) throw new Error('docs homepage universal substrate link missing');
     if (!docsHtml.includes('Grid Collapse Demo')) throw new Error('docs homepage grid collapse demo link missing');
@@ -73,6 +74,12 @@ async function main() {
     if (!collapseHtml.includes('Collapsed DB Core')) throw new Error('grid collapse db core section missing');
     if (!collapseHtml.includes('How To Read It')) throw new Error('grid collapse explainer missing');
 
+    console.log('0j. grid storage substrate page copy');
+    const gridStorageHtml = await fetch('http://localhost:3003/grid-storage-substrate.html').then((r) => r.text());
+    if (!gridStorageHtml.includes('Grid Storage Substrate Demo')) throw new Error('grid storage substrate page missing');
+    if (!gridStorageHtml.includes('Store In Grid Substrate')) throw new Error('grid storage substrate store flow missing');
+    if (!gridStorageHtml.includes('Replay Or Retrieve By Storage Key')) throw new Error('grid storage substrate retrieve flow missing');
+
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());
     console.log('health', health);
@@ -96,6 +103,30 @@ async function main() {
     const dec = await fetch(`${API}/api/grid/decode`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ compressed: enc.compressed }) }).then(r => r.json());
     console.log('decode', dec.text);
     if (dec.text !== text) throw new Error('grid decode mismatch');
+
+    console.log('3b. grid storage substrate store and replay');
+    const gridStored = await fetch(`${API}/api/grid/storage/store`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            text: 'grid storage smoke payload',
+            fileName: 'smoke-grid.txt',
+            contentType: 'text/plain',
+            visibility: 'role',
+            allowedRole: 'ops',
+            shareKey: 'smoke-share',
+            senderId: 'smoke-grid-demo'
+        })
+    }).then((r) => r.json());
+    if (!gridStored.storageKey || !gridStored.workflowId) throw new Error('grid storage store failed');
+    const gridManifestBlocked = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}`).then((r) => r.json());
+    if (gridManifestBlocked.accessGranted !== false) throw new Error('grid storage should redact manifest for incorrect observer');
+    const gridManifestAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}?role=ops`).then((r) => r.json());
+    if (gridManifestAllowed.accessGranted !== true) throw new Error('grid storage role-based manifest access failed');
+    const gridReplayAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/replay?role=ops`).then((r) => r.json());
+    if (!gridReplayAllowed.replay?.matchesManifestHash) throw new Error('grid replay hash mismatch');
+    const gridContentAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/content?role=ops`).then((r) => r.json());
+    if (gridContentAllowed.utf8 !== 'grid storage smoke payload') throw new Error('grid stored content retrieval failed');
 
     console.log('4. benchmarks');
     const benchStart = await fetch(`${API}/api/benchmarks/transaction`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 1, scenarios: ['normal'], timeoutMs: 60000, pollMs: 250 }) }).then(r => r.json());

@@ -193,6 +193,14 @@ export class RuntimeStore {
     return rows;
   }
 
+  async getArtifactByType(workflowId, type) {
+    const { rows } = await getPool().query(
+      `SELECT * FROM artifacts WHERE workflow_id = $1 AND type = $2 ORDER BY version DESC LIMIT 1`,
+      [workflowId, type]
+    );
+    return rows[0] || null;
+  }
+
   async getHeads(workflowId) {
     const { rows } = await getPool().query(
       `SELECT * FROM heads WHERE workflow_id = $1 ORDER BY created_at DESC`,
@@ -482,6 +490,130 @@ export class RuntimeStore {
 
   async _touchWorkflow(client, workflowId) {
     await client.query(`UPDATE workflows SET updated_at=NOW() WHERE id=$1`, [workflowId]);
+  }
+
+  async findGridStorageWorkflow(storageKey) {
+    const { rows } = await getPool().query(
+      `SELECT * FROM workflows
+       WHERE type = $1 AND context_json->>'storageKey' = $2
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [WORKFLOW_TYPES.GRID_STORAGE, storageKey]
+    );
+    return rows[0] || null;
+  }
+
+  async listGridStorageWorkflows(limit = 20) {
+    const safeLimit = Math.max(1, Math.min(Number(limit || 20), 100));
+    const { rows } = await getPool().query(
+      `SELECT id, type, status, context_json, created_at, updated_at
+       FROM workflows
+       WHERE type = $1
+       ORDER BY created_at DESC
+       LIMIT $2`,
+      [WORKFLOW_TYPES.GRID_STORAGE, safeLimit]
+    );
+    return rows;
+  }
+
+  async createGridStorageWorkflow({
+    senderId = 'grid-storage',
+    storageKey,
+    stateHash,
+    fileName = 'upload.bin',
+    contentType = 'application/octet-stream',
+    byteLength = 0,
+    access = {},
+    graph = {},
+    preview = {},
+    storage = {}
+  }) {
+    return withTransaction(async (client) => {
+      const existing = (await client.query(
+        `SELECT id, current_head_id
+         FROM workflows
+         WHERE type = $1 AND context_json->>'storageKey' = $2
+         ORDER BY created_at DESC
+         LIMIT 1`,
+        [WORKFLOW_TYPES.GRID_STORAGE, storageKey]
+      )).rows[0];
+      if (existing) {
+        return { workflowId: existing.id, headId: existing.current_head_id, storageKey, reused: true };
+      }
+
+      const workflowId = uuid();
+      const patchId = uuid();
+      const headId = uuid();
+      const context = {
+        storageKey,
+        stateHash,
+        fileName,
+        contentType,
+        byteLength,
+        access,
+        graph: {
+          stats: graph.stats || {},
+          generatorCount: graph.generators?.length || 0,
+          compressedPointCount: graph.compressedPoints?.length || 0
+        },
+        preview,
+        storage,
+        uploadedAt: new Date().toISOString()
+      };
+
+      await client.query(
+        `INSERT INTO workflows (id, type, status, account_id, context_json, current_head_id)
+         VALUES ($1, $2, $3, NULL, $4, $5)`,
+        [workflowId, WORKFLOW_TYPES.GRID_STORAGE, WORKFLOW_STATUS.COMPLETED, JSON.stringify(context), headId]
+      );
+      await client.query(
+        `INSERT INTO patch_bundles (id, workflow_id, actor_id, parent_head_id, changes_json, state_hash)
+         VALUES ($1, $2, $3, NULL, $4, $5)`,
+        [patchId, workflowId, senderId, JSON.stringify([{ path: 'gridStorage', op: 'set', value: context }]), hashJson(context)]
+      );
+      await client.query(
+        `INSERT INTO heads (id, workflow_id, parent_id, committed_by, status, summary, state_hash)
+         VALUES ($1, $2, NULL, $3, $4, $5, $6)`,
+        [headId, workflowId, senderId, WORKFLOW_STATUS.COMPLETED, `Stored ${fileName} as ${storageKey}`, hashJson(context)]
+      );
+
+      await this._insertArtifact(client, workflowId, 'grid.storage.manifest', 1, {
+        workflowId,
+        storageKey,
+        stateHash,
+        fileName,
+        contentType,
+        byteLength,
+        access,
+        preview,
+        storage,
+        graph: { stats: graph.stats || {}, generators: graph.generators || [] }
+      });
+      await this._insertArtifact(client, workflowId, 'grid.storage.graph', 1, {
+        storageKey,
+        stateHash,
+        compressedPoints: graph.compressedPoints || [],
+        generators: graph.generators || [],
+        stats: graph.stats || {}
+      });
+      await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
+        workflowId,
+        artifactType: 'grid.storage.manifest',
+        version: 1
+      });
+      await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
+        workflowId,
+        artifactType: 'grid.storage.graph',
+        version: 1
+      });
+      await this._insertEvent(client, workflowId, EVENT_TYPES.HEAD_UPDATED, {
+        workflowId,
+        headId,
+        summary: `Grid storage created for ${fileName}`,
+        storageKey
+      });
+      return { workflowId, headId, storageKey, reused: false };
+    });
   }
 
 

@@ -84,6 +84,7 @@ npm run test:verify
 - [Full orchestration architecture, replay, observer security, and extension model](docs/ORCHESTRATION_ARCHITECTURE.md)
 - [Session kernel runtime, observer-relative projections, intent surfaces, and replay checkpoints](docs/SESSION_KERNEL_ARCHITECTURE.md)
 - [Prompt splitting, variable extraction, and deterministic intent composition](docs/PROMPT_INTENT_COMPOSITION.md)
+- [Grid storage substrate, hash-addressed graph storage, replay, and access modes](docs/GRID_STORAGE_SUBSTRATE.md)
 - [Local setup and operations](docs/LOCAL_SETUP_AND_EXTENSION.md)
 - [Builder transforms and chain step types](docs/BUILDER_TRANSFORMS.md)
 - [Reusable workflow templates, observer backend studio, and scoped session projections](docs/WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md)

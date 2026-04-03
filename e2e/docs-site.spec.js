@@ -10,6 +10,7 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('link', { name: /Workflow Builder/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Session Kernel Demo/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Storage Manager/i }).first()).toBeVisible();
+        await expect(page.getByRole('link', { name: /Grid Storage Demo/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Runtime Metrics/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Universal Substrate/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Grid Collapse Demo/i }).first()).toBeVisible();
@@ -32,6 +33,13 @@ test.describe('Docs Site', () => {
         await expect(page.locator('body')).toContainText('Runtime Storage Manager');
         await expect(page.locator('body')).toContainText('Workflow Storage');
         await expect(page.getByRole('heading', { name: 'Grid Encode / Decode Inspector' })).toBeVisible();
+    });
+
+    test('should load grid storage substrate page', async ({ page }) => {
+        await page.goto('/grid-storage-substrate.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Grid Storage Substrate Demo' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Store Representable State' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Replay Or Retrieve By Storage Key' })).toBeVisible();
     });
 
     test('should load machine runner page', async ({ page }) => {
@@ -161,6 +169,23 @@ test.describe('Docs Site', () => {
 
         await pageA.close();
         await pageB.close();
+    });
+
+    test('should store and replay graph substrate content from the docs demo', async ({ page }, testInfo) => {
+        await page.goto('/grid-storage-substrate.html', { waitUntil: 'domcontentloaded' });
+        const payload = `grid substrate playwright ${testInfo.project.name} ${Date.now()}`;
+
+        await page.locator('#storeText').fill(payload);
+        await page.locator('#visibility').selectOption('public');
+        await page.getByRole('button', { name: 'Store In Grid Substrate' }).click();
+
+        await expect(page.locator('#storeResult')).toContainText('storageKey', { timeout: 15000 });
+
+        await page.getByRole('button', { name: 'Replay From Graph' }).click();
+        await expect(page.locator('#replayBox')).toContainText(payload, { timeout: 15000 });
+
+        await page.getByRole('button', { name: 'Retrieve Stored Content' }).click();
+        await expect(page.locator('#contentBox')).toContainText(payload, { timeout: 15000 });
     });
 
     test('should keep homepage readable on mobile', async ({ page }) => {

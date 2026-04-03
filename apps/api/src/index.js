@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { v4 as uuid } from 'uuid';
 import fs from 'node:fs/promises';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DeterministicIntentSurfaceRuntime, RuntimeStore, SessionKernelRuntime, getPool, hashJson } from '@runtime-grid/core';
@@ -19,7 +20,9 @@ const grid = new GridEngine();
 const port = Number(process.env.PORT || 3000);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const outputsDir = path.resolve(__dirname, '../../../runtime-data/outputs');
+const gridStorageDir = path.resolve(__dirname, '../../../runtime-data/grid-storage');
 await fs.mkdir(outputsDir, { recursive: true });
+await fs.mkdir(gridStorageDir, { recursive: true });
 await sessionKernel.ensureSchema();
 const activeStreamConnections = new Map();
 
@@ -31,13 +34,86 @@ const validateUuid = (str) => {
 };
 
 app.use(cors({ origin: true }));
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '10mb' }));
 app.use('/api/session-kernel', buildSessionKernelRouter({ kernel: sessionKernel, validateUuid }));
 
 // Async error wrapper
 const asyncHandler = (fn) => (req, res, next) => {
   Promise.resolve(fn(req, res, next)).catch(next);
 };
+
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+
+function buildGridAccessPolicy({ visibility = 'public', allowedRole = '', shareKey = '', senderId = 'grid-demo' } = {}) {
+  const normalizedVisibility = ['public', 'role', 'private'].includes(String(visibility || '').toLowerCase())
+    ? String(visibility).toLowerCase()
+    : 'public';
+  return {
+    mode: normalizedVisibility,
+    allowedRole: normalizedVisibility === 'role' ? String(allowedRole || '').trim() || 'viewer' : null,
+    shareKeyHash: shareKey ? sha256(String(shareKey)) : null,
+    ownerId: senderId || 'grid-demo'
+  };
+}
+
+function checkGridAccess(manifest, { role = '', shareKey = '', senderId = '' } = {}) {
+  const access = manifest?.access || {};
+  if (access.mode === 'public') return { granted: true, reason: 'public' };
+  if (shareKey && access.shareKeyHash && sha256(String(shareKey)) === access.shareKeyHash) {
+    return { granted: true, reason: 'share-key' };
+  }
+  if (access.mode === 'role' && role && role === access.allowedRole) {
+    return { granted: true, reason: 'role' };
+  }
+  if (senderId && access.ownerId && senderId === access.ownerId) {
+    return { granted: true, reason: 'owner' };
+  }
+  return {
+    granted: false,
+    reason: access.mode === 'private'
+      ? 'private-content-requires-share-key'
+      : access.mode === 'role'
+        ? `role-${access.allowedRole}-or-share-key-required`
+        : 'access-denied'
+  };
+}
+
+function redactPreview(value = '') {
+  return String(value || '').replace(/[^\s]/g, '•');
+}
+
+function buildGridManifestResponse(manifest, accessResult) {
+  const preview = manifest.preview || {};
+  const sanitizedAccess = {
+    mode: manifest.access?.mode || 'public',
+    allowedRole: manifest.access?.allowedRole || null,
+    ownerId: manifest.access?.ownerId || null,
+    shareKeyRequired: Boolean(manifest.access?.shareKeyHash)
+  };
+  if (accessResult.granted) {
+    return {
+      accessGranted: true,
+      accessReason: accessResult.reason,
+      manifest: {
+        ...manifest,
+        access: sanitizedAccess
+      }
+    };
+  }
+  return {
+    accessGranted: false,
+    accessReason: accessResult.reason,
+    manifest: {
+      ...manifest,
+      preview: {
+        ...preview,
+        utf8: preview.utf8 ? redactPreview(preview.utf8) : '',
+        isTextLike: preview.isTextLike || false
+      },
+      access: sanitizedAccess
+    }
+  };
+}
 
 
 function projectForView(view, payload) {
@@ -688,6 +764,199 @@ app.post('/api/grid/decode', asyncHandler(async (req, res) => {
   const tokens = compressed ? grid.decompressTokens(compressed) : (Array.isArray(req.body.tokens) ? req.body.tokens : []);
   const text = await grid.decodeTokens(tokens);
   res.json({ text, tokenCount: tokens.length });
+}));
+
+app.get('/api/grid/storage', asyncHandler(async (req, res) => {
+  const items = await runtime.listGridStorageWorkflows(req.query.limit || 20);
+  res.json({
+    items: items.map((item) => ({
+      workflowId: item.id,
+      storageKey: item.context_json?.storageKey,
+      fileName: item.context_json?.fileName,
+      contentType: item.context_json?.contentType,
+      byteLength: item.context_json?.byteLength,
+      access: item.context_json?.access,
+      stateHash: item.context_json?.stateHash,
+      graph: item.context_json?.graph,
+      createdAt: item.created_at,
+      updatedAt: item.updated_at
+    }))
+  });
+}));
+
+app.post('/api/grid/storage/store', asyncHandler(async (req, res) => {
+  const text = typeof req.body.text === 'string' ? req.body.text : null;
+  const base64 = typeof req.body.base64 === 'string' ? req.body.base64 : null;
+  if (!text && !base64) {
+    return res.status(400).json({ error: 'text or base64 payload is required' });
+  }
+
+  const buffer = base64 ? Buffer.from(base64, 'base64') : Buffer.from(text || '', 'utf8');
+  if (!buffer.length) {
+    return res.status(400).json({ error: 'payload must not be empty' });
+  }
+
+  const chunkSize = Math.max(16, Math.min(Number(req.body.chunkSize || 64), 256));
+  const encoded = grid.encodeBuffer(buffer, { chunkSize });
+  const storageKey = encoded.stateHash;
+  const fileName = String(req.body.fileName || (base64 ? 'upload.bin' : 'grid-text.txt'));
+  const contentType = String(req.body.contentType || (base64 ? 'application/octet-stream' : 'text/plain; charset=utf-8'));
+  const senderId = String(req.body.senderId || 'grid-storage-demo');
+  const access = buildGridAccessPolicy({
+    visibility: req.body.visibility || 'public',
+    allowedRole: req.body.allowedRole || '',
+    shareKey: req.body.shareKey || '',
+    senderId
+  });
+
+  const relativePath = `grid-storage/${storageKey}.bin`;
+  const absolutePath = path.join(gridStorageDir, `${storageKey}.bin`);
+  await fs.writeFile(absolutePath, buffer);
+
+  const stored = await runtime.createGridStorageWorkflow({
+    senderId,
+    storageKey,
+    stateHash: encoded.stateHash,
+    fileName,
+    contentType,
+    byteLength: buffer.length,
+    access,
+    graph: {
+      compressedPoints: encoded.compressedPoints,
+      generators: encoded.generators,
+      stats: encoded.stats
+    },
+    preview: encoded.preview,
+    storage: {
+      relativePath,
+      engine: 'grid-storage-v1',
+      lookup: 'hashmap-addressed',
+      bucket: encoded.generators[0]?.bucket ?? 0
+    }
+  });
+
+  res.status(stored.reused ? 200 : 201).json({
+    workflowId: stored.workflowId,
+    storageKey,
+    stateHash: encoded.stateHash,
+    reused: stored.reused,
+    fileName,
+    contentType,
+    byteLength: buffer.length,
+    access: {
+      mode: access.mode,
+      allowedRole: access.allowedRole,
+      shareKeyRequired: Boolean(access.shareKeyHash)
+    },
+    graph: {
+      stats: encoded.stats,
+      generators: encoded.generators.slice(0, 8),
+      compressedPointSample: encoded.compressedPoints.slice(0, 24)
+    },
+    preview: encoded.preview,
+    links: {
+      manifest: `/api/grid/storage/${storageKey}`,
+      replay: `/api/grid/storage/${storageKey}/replay`,
+      content: `/api/grid/storage/${storageKey}/content`
+    }
+  });
+}));
+
+app.get('/api/grid/storage/:storageKey', asyncHandler(async (req, res) => {
+  const workflow = await runtime.findGridStorageWorkflow(req.params.storageKey);
+  if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
+  const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
+  const manifest = manifestArtifact?.payload_json || {
+    workflowId: workflow.id,
+    storageKey: workflow.context_json?.storageKey,
+    stateHash: workflow.context_json?.stateHash,
+    fileName: workflow.context_json?.fileName,
+    contentType: workflow.context_json?.contentType,
+    byteLength: workflow.context_json?.byteLength,
+    access: workflow.context_json?.access,
+    preview: workflow.context_json?.preview,
+    storage: workflow.context_json?.storage,
+    graph: workflow.context_json?.graph
+  };
+  const accessResult = checkGridAccess(manifest, {
+    role: req.query.role,
+    shareKey: req.query.shareKey,
+    senderId: req.query.senderId
+  });
+  res.json(buildGridManifestResponse(manifest, accessResult));
+}));
+
+app.get('/api/grid/storage/:storageKey/replay', asyncHandler(async (req, res) => {
+  const workflow = await runtime.findGridStorageWorkflow(req.params.storageKey);
+  if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
+  const [manifestArtifact, graphArtifact] = await Promise.all([
+    runtime.getArtifactByType(workflow.id, 'grid.storage.manifest'),
+    runtime.getArtifactByType(workflow.id, 'grid.storage.graph')
+  ]);
+  const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  const accessResult = checkGridAccess(manifest, {
+    role: req.query.role,
+    shareKey: req.query.shareKey,
+    senderId: req.query.senderId
+  });
+  if (!accessResult.granted) {
+    return res.json({
+      accessGranted: false,
+      accessReason: accessResult.reason,
+      storageKey: req.params.storageKey,
+      replay: null
+    });
+  }
+  const compressedPoints = graphArtifact?.payload_json?.compressedPoints || [];
+  const replay = grid.decodeBufferFromCompressed(compressedPoints);
+  res.json({
+    accessGranted: true,
+    accessReason: accessResult.reason,
+    storageKey: req.params.storageKey,
+    replay: {
+      stateHash: replay.stateHash,
+      byteLength: replay.byteLength,
+      utf8: replay.utf8,
+      base64: replay.base64,
+      matchesManifestHash: replay.stateHash === manifest.stateHash
+    },
+    graph: {
+      stats: graphArtifact?.payload_json?.stats || manifest.graph?.stats || {},
+      generators: graphArtifact?.payload_json?.generators || []
+    }
+  });
+}));
+
+app.get('/api/grid/storage/:storageKey/content', asyncHandler(async (req, res) => {
+  const workflow = await runtime.findGridStorageWorkflow(req.params.storageKey);
+  if (!workflow) return res.status(404).json({ error: 'Grid storage item not found' });
+  const manifestArtifact = await runtime.getArtifactByType(workflow.id, 'grid.storage.manifest');
+  const manifest = manifestArtifact?.payload_json || workflow.context_json || {};
+  const accessResult = checkGridAccess(manifest, {
+    role: req.query.role,
+    shareKey: req.query.shareKey,
+    senderId: req.query.senderId
+  });
+  if (!accessResult.granted) {
+    return res.status(403).json({
+      error: accessResult.reason,
+      accessGranted: false,
+      storageKey: req.params.storageKey
+    });
+  }
+  const filePath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.relativePath || `grid-storage/${req.params.storageKey}.bin`);
+  const buffer = await fs.readFile(filePath);
+  res.json({
+    accessGranted: true,
+    accessReason: accessResult.reason,
+    storageKey: req.params.storageKey,
+    fileName: manifest.fileName,
+    contentType: manifest.contentType,
+    byteLength: buffer.length,
+    base64: buffer.toString('base64'),
+    utf8: manifest.preview?.isTextLike ? buffer.toString('utf8') : '',
+    stateHash: grid.hashBuffer(buffer)
+  });
 }));
 
 app.post('/api/benchmarks/transaction', asyncHandler(async (req, res) => {

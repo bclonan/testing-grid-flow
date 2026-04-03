@@ -3,6 +3,7 @@ export const WORKFLOW_TYPES = {
   KV_BINDING: 'kv_binding',
   FORM_SESSION: 'form_session',
   SESSION_KERNEL: 'session_kernel',
+  GRID_STORAGE: 'grid_storage',
   SCHEDULED_JOB: 'scheduled_job',
   BENCHMARK_RUN: 'benchmark_run',
   CHANNEL_DEMO: 'channel_demo',

@@ -37,6 +37,24 @@
   - thin, empty, secondary, and likely cleanup areas
 - Linked the new audit doc from the root readme and docs index
 
+### Grid storage substrate demo
+
+- Extended the grid engine so it can encode arbitrary byte payloads into:
+  - point graphs
+  - compressed point spans
+  - generator windows
+  - deterministic state hashes
+- Added a runtime-backed grid storage flow that:
+  - stores uploaded text or file content
+  - writes raw bytes under `runtime-data/grid-storage`
+  - records `grid_storage` workflow anchors
+  - saves `grid.storage.manifest` and `grid.storage.graph` artifacts
+  - replays content from compressed graph points
+- Added public, role-scoped, and private/share-key retrieval behavior to demonstrate observer-relative storage access
+- Added the live demo page at `http://localhost:3003/grid-storage-substrate.html`
+- Added engineering documentation in [docs/GRID_STORAGE_SUBSTRATE.md](docs/GRID_STORAGE_SUBSTRATE.md)
+- Expanded unit, smoke, and Playwright coverage to verify store, replay, and retrieval behavior
+
 ## 2026-03-30
 
 ### Shared session addressing pass

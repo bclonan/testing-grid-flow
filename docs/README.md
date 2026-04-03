@@ -22,6 +22,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Full architecture and design decisions | [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md) |
 | Session kernel, tunnel memory, observer projections, and intent surfaces | [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md) |
 | Prompt decomposition and deterministic intent composition | [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md) |
+| Hash-addressed grid storage, compressed point graphs, replay, and public/role/private retrieval | [GRID_STORAGE_SUBSTRATE.md](GRID_STORAGE_SUBSTRATE.md) |
 | Local setup, Docker, DB, and extension notes | [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md) |
 | Testing scripts, where to add tests, and validation flow | [TESTING.md](TESTING.md) |
 | Load-test commands, benchmark path, metric deltas, and operator reading guide | [LOAD_TESTING.md](LOAD_TESTING.md) |

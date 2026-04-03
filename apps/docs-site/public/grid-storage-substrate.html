@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Storage Substrate Demo</title>
+  <style>
+    :root { --bg:#0c1220; --panel:#131d30; --panel2:#0d1626; --line:#30445f; --ink:#edf3fb; --muted:#9eb0c6; --accent:#38bdf8; --ok:#22c55e; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:radial-gradient(circle at top, #10203d 0%, var(--bg) 55%); color:var(--ink); }
+    .page { max-width:1500px; margin:0 auto; padding:24px; }
+    .top, .panel, .hero { background:rgba(19,29,48,.95); border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,.25); }
+    .top { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; padding:14px 16px; margin-bottom:18px; }
+    .top a, button, select, input[type="file"]::file-selector-button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; font:inherit; }
+    button { cursor:pointer; }
+    input, select, textarea { width:100%; border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--ink); padding:12px 14px; font:inherit; }
+    textarea { min-height:140px; resize:vertical; }
+    .hero, .panel { padding:22px; }
+    .hero { margin-bottom:18px; }
+    .hero h1 { margin:0 0 10px; font-size:2.5rem; }
+    .hint, .subtle { color:var(--muted); line-height:1.6; }
+    .layout, .grid2, .grid3, .command-grid { display:grid; gap:16px; }
+    .layout { grid-template-columns:1.15fr .85fr; align-items:start; }
+    .grid2 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .grid3 { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    .command-grid { grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
+    .stack { display:grid; gap:18px; }
+    .card { background:var(--panel2); border:1px solid var(--line); border-radius:18px; padding:14px; }
+    .mono { font-family:Consolas, "Courier New", monospace; white-space:pre-wrap; word-break:break-word; font-size:.84rem; line-height:1.45; }
+    .badge-row { display:flex; flex-wrap:wrap; gap:8px; }
+    .badge { display:inline-flex; border-radius:999px; border:1px solid var(--line); background:#0a1220; padding:7px 10px; font-size:.82rem; }
+    .badge.good { background:#123622; border-color:#20573a; color:#dcfce7; }
+    .controls { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+    .status { margin-top:12px; }
+    table { width:100%; border-collapse:collapse; }
+    th, td { text-align:left; border-bottom:1px solid var(--line); padding:10px 8px; vertical-align:top; }
+    th { color:var(--muted); text-transform:uppercase; font-size:.74rem; letter-spacing:.06em; }
+    @media (max-width: 1100px) {
+      .layout, .grid2, .grid3 { grid-template-columns:1fr; }
+    }
+    @media (max-width: 760px) {
+      .controls { grid-template-columns:1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/">Back to Hub</a>
+        <a href="/storage-manager.html">Storage Manager</a>
+        <a href="/universal-substrate.html">Universal Substrate</a>
+        <a href="/grid-collapse-expansion.html">Grid Collapse Demo</a>
+      </div>
+      <div class="badge-row">
+        <span class="badge">Hash-addressed</span>
+        <span class="badge">Point graph</span>
+        <span class="badge">Replay from compressed graph</span>
+        <span class="badge">Public / role / private</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <h1>Grid Storage Substrate Demo</h1>
+      <p class="hint">This demo treats any uploaded state as a hash-addressed graph envelope. Raw bytes become graph points, compressed point spans, and generator windows. The content hash becomes the storage key, so the same state can always be replayed from the graph envelope or retrieved from storage by the same key.</p>
+      <div class="status badge-row" id="statusRow">
+        <span class="badge">Idle</span>
+      </div>
+    </section>
+
+    <div class="layout">
+      <div class="stack">
+        <section class="panel">
+          <h2>Store Representable State</h2>
+          <p class="hint">Paste text or upload a file. The API stores the raw bytes, writes a workflow/artifact anchor, and saves the compressed graph and generator metadata so the content can be replayed from its hash key later.</p>
+          <div class="controls">
+            <div>
+              <label for="storeText">Text payload</label>
+              <textarea id="storeText" class="mono">Any representable state can be reduced into a graph of points plus generator windows.</textarea>
+            </div>
+            <div class="stack">
+              <div>
+                <label for="fileInput">Optional file upload</label>
+                <input id="fileInput" type="file" />
+              </div>
+              <div class="controls">
+                <div>
+                  <label for="fileName">File name</label>
+                  <input id="fileName" value="graph-demo.txt" />
+                </div>
+                <div>
+                  <label for="contentType">Content type</label>
+                  <input id="contentType" value="text/plain; charset=utf-8" />
+                </div>
+              </div>
+              <div class="controls">
+                <div>
+                  <label for="visibility">Visibility</label>
+                  <select id="visibility">
+                    <option value="public">public</option>
+                    <option value="role">role</option>
+                    <option value="private">private</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="allowedRole">Allowed role</label>
+                  <input id="allowedRole" value="ops" />
+                </div>
+              </div>
+              <div class="controls">
+                <div>
+                  <label for="shareKey">Optional share key</label>
+                  <input id="shareKey" value="graph-share" />
+                </div>
+                <div>
+                  <label for="senderId">Owner / sender id</label>
+                  <input id="senderId" value="docs-grid-demo" />
+                </div>
+              </div>
+              <button id="storeBtn" type="button">Store In Grid Substrate</button>
+            </div>
+          </div>
+          <div class="grid2" style="margin-top:16px;">
+            <div class="card">
+              <strong>Store result</strong>
+              <pre id="storeResult" class="mono">No storage result yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Graph summary</strong>
+              <pre id="graphSummary" class="mono">No graph summary yet.</pre>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Replay Or Retrieve By Storage Key</h2>
+          <div class="controls">
+            <div>
+              <label for="retrieveKey">Storage key</label>
+              <input id="retrieveKey" placeholder="Paste storage key" />
+            </div>
+            <div>
+              <label for="retrieveRole">Observer role</label>
+              <input id="retrieveRole" placeholder="Optional role such as ops" />
+            </div>
+          </div>
+          <div class="controls" style="margin-top:12px;">
+            <div>
+              <label for="retrieveShareKey">Share key</label>
+              <input id="retrieveShareKey" placeholder="Optional share key" />
+            </div>
+            <div>
+              <label for="retrieveSenderId">Sender id</label>
+              <input id="retrieveSenderId" placeholder="Optional owner id" />
+            </div>
+          </div>
+          <div class="grid3" style="margin-top:16px;">
+            <button id="manifestBtn" type="button">Load Manifest</button>
+            <button id="replayBtn" type="button">Replay From Graph</button>
+            <button id="contentBtn" type="button">Retrieve Stored Content</button>
+          </div>
+          <div class="grid3" style="margin-top:16px;">
+            <div class="card">
+              <strong>Manifest</strong>
+              <pre id="manifestBox" class="mono">No manifest loaded yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Replay result</strong>
+              <pre id="replayBox" class="mono">No replay loaded yet.</pre>
+            </div>
+            <div class="card">
+              <strong>Stored content</strong>
+              <pre id="contentBox" class="mono">No content loaded yet.</pre>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <div class="stack">
+        <section class="panel">
+          <h2>How To Read The Model</h2>
+          <div class="card mono">raw upload
+-> byte stream
+-> graph points
+-> compressed point spans
+-> generator windows
+-> state hash
+-> storage key
+-> workflow + artifact anchor
+-> replay / retrieve by key</div>
+          <div class="card" style="margin-top:14px;">
+            <strong>What this shows</strong>
+            <ul class="hint">
+              <li>Any text or file can collapse into a deterministic point graph.</li>
+              <li>The content hash becomes a stable key for replay and retrieval.</li>
+              <li>The graph can rebuild the state without depending only on the raw file path.</li>
+              <li>Observers can see full, partial, or redacted responses depending on role or share key.</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Recent Stored Items</h2>
+          <div id="recentItems" class="card">No grid storage items loaded yet.</div>
+        </section>
+
+        <section class="panel">
+          <h2>Commands</h2>
+          <div class="command-grid">
+            <div class="card">
+              <strong>Store</strong>
+              <pre id="storeCommand" class="mono">curl -X POST http://localhost:3000/api/grid/storage/store ...</pre>
+            </div>
+            <div class="card">
+              <strong>Manifest</strong>
+              <pre id="manifestCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;</pre>
+            </div>
+            <div class="card">
+              <strong>Replay</strong>
+              <pre id="replayCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/replay</pre>
+            </div>
+            <div class="card">
+              <strong>Content</strong>
+              <pre id="contentCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/content</pre>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API = 'http://localhost:3000';
+
+    function setStatus(message, ok = true) {
+      document.getElementById('statusRow').innerHTML = `<span class="badge ${ok ? 'good' : ''}">${message}</span>`;
+    }
+
+    async function fetchJson(url, options = {}) {
+      const response = await fetch(url, options);
+      const text = await response.text();
+      let data = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        throw new Error(text || `Request failed with ${response.status}`);
+      }
+      if (!response.ok) throw new Error(data.error || `Request failed with ${response.status}`);
+      return data;
+    }
+
+    function renderJson(id, value) {
+      document.getElementById(id).textContent = JSON.stringify(value, null, 2);
+    }
+
+    function buildQuery() {
+      const params = new URLSearchParams();
+      const role = document.getElementById('retrieveRole').value.trim();
+      const shareKey = document.getElementById('retrieveShareKey').value.trim();
+      const senderId = document.getElementById('retrieveSenderId').value.trim();
+      if (role) params.set('role', role);
+      if (shareKey) params.set('shareKey', shareKey);
+      if (senderId) params.set('senderId', senderId);
+      const query = params.toString();
+      return query ? `?${query}` : '';
+    }
+
+    async function readSelectedFile() {
+      const file = document.getElementById('fileInput').files[0];
+      if (!file) return null;
+      const arrayBuffer = await file.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = '';
+      for (const byte of bytes) binary += String.fromCharCode(byte);
+      return {
+        base64: btoa(binary),
+        fileName: file.name,
+        contentType: file.type || 'application/octet-stream'
+      };
+    }
+
+    async function loadRecentItems() {
+      const data = await fetchJson(`${API}/api/grid/storage`);
+      const items = data.items || [];
+      document.getElementById('recentItems').innerHTML = items.length
+        ? `<table><thead><tr><th>Storage key</th><th>Name</th><th>Bytes</th><th>Access</th></tr></thead><tbody>${items.map(item => `
+            <tr>
+              <td class="mono">${item.storageKey}</td>
+              <td>${item.fileName}</td>
+              <td>${item.byteLength}</td>
+              <td>${item.access?.mode || 'public'}${item.access?.allowedRole ? `:${item.access.allowedRole}` : ''}</td>
+            </tr>`).join('')}</tbody></table>`
+        : 'No grid storage items loaded yet.';
+    }
+
+    async function storePayload() {
+      try {
+        setStatus('Storing payload into graph substrate...', true);
+        const filePayload = await readSelectedFile();
+        const payload = {
+          text: filePayload ? undefined : document.getElementById('storeText').value,
+          base64: filePayload ? filePayload.base64 : undefined,
+          fileName: filePayload ? filePayload.fileName : document.getElementById('fileName').value,
+          contentType: filePayload ? filePayload.contentType : document.getElementById('contentType').value,
+          visibility: document.getElementById('visibility').value,
+          allowedRole: document.getElementById('allowedRole').value,
+          shareKey: document.getElementById('shareKey').value,
+          senderId: document.getElementById('senderId').value
+        };
+        const result = await fetchJson(`${API}/api/grid/storage/store`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        renderJson('storeResult', result);
+        renderJson('graphSummary', {
+          graph: result.graph,
+          preview: result.preview
+        });
+        document.getElementById('retrieveKey').value = result.storageKey;
+        document.getElementById('storeCommand').textContent = `curl -X POST http://localhost:3000/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${payload.visibility}\\"}"`;
+        document.getElementById('manifestCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}"`;
+        document.getElementById('replayCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/replay"`;
+        document.getElementById('contentCommand').textContent = `curl "http://localhost:3000/api/grid/storage/${result.storageKey}/content"`;
+        await loadRecentItems();
+        setStatus(`Stored ${result.fileName} with storage key ${result.storageKey.slice(0, 12)}...`, true);
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+    }
+
+    async function loadManifest() {
+      try {
+        const key = document.getElementById('retrieveKey').value.trim();
+        if (!key) throw new Error('Storage key required');
+        const result = await fetchJson(`${API}/api/grid/storage/${key}${buildQuery()}`);
+        renderJson('manifestBox', result);
+        setStatus(`Loaded manifest for ${key.slice(0, 12)}...`, true);
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+    }
+
+    async function loadReplay() {
+      try {
+        const key = document.getElementById('retrieveKey').value.trim();
+        if (!key) throw new Error('Storage key required');
+        const result = await fetchJson(`${API}/api/grid/storage/${key}/replay${buildQuery()}`);
+        renderJson('replayBox', result);
+        setStatus(`Loaded replay for ${key.slice(0, 12)}...`, true);
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+    }
+
+    async function loadContent() {
+      try {
+        const key = document.getElementById('retrieveKey').value.trim();
+        if (!key) throw new Error('Storage key required');
+        const result = await fetchJson(`${API}/api/grid/storage/${key}/content${buildQuery()}`);
+        renderJson('contentBox', result);
+        setStatus(`Loaded stored content for ${key.slice(0, 12)}...`, true);
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+    }
+
+    document.getElementById('storeBtn').addEventListener('click', storePayload);
+    document.getElementById('manifestBtn').addEventListener('click', loadManifest);
+    document.getElementById('replayBtn').addEventListener('click', loadReplay);
+    document.getElementById('contentBtn').addEventListener('click', loadContent);
+    loadRecentItems().catch((error) => setStatus(error.message, false));
+  </script>
+</body>
+</html>

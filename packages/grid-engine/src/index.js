@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { getPool } from '@runtime-grid/core';
 
 function channelForChar(char) {
@@ -14,6 +15,38 @@ function coordFromCharCode(charCode) {
     z: 2,
     channel: 'B'
   };
+}
+
+function channelForByte(value) {
+  if (value < 64) return 'R';
+  if (value < 128) return 'G';
+  if (value < 192) return 'B';
+  return 'D';
+}
+
+function pointFromByte(value, index, chunkSize) {
+  return {
+    index,
+    value,
+    x: value % 16,
+    y: Math.floor(value / 16),
+    z: index % chunkSize,
+    bucket: Math.floor(index / chunkSize),
+    channel: channelForByte(value)
+  };
+}
+
+function safeUtf8Preview(buffer, maxLength = 2000) {
+  try {
+    const preview = buffer.toString('utf8');
+    if (!preview) return '';
+    // Treat very lossy replacements as binary-ish content.
+    const replacementCount = (preview.match(/\uFFFD/g) || []).length;
+    if (replacementCount > Math.max(4, Math.floor(preview.length * 0.03))) return '';
+    return preview.length > maxLength ? `${preview.slice(0, maxLength)}…` : preview;
+  } catch {
+    return '';
+  }
 }
 
 export class GridEngine {
@@ -113,5 +146,108 @@ export class GridEngine {
       }
     }
     return text;
+  }
+
+  hashBuffer(buffer) {
+    return crypto.createHash('sha256').update(buffer).digest('hex');
+  }
+
+  compressBytePoints(points) {
+    const out = [];
+    for (const point of points) {
+      const last = out[out.length - 1];
+      if (
+        last &&
+        last.value === point.value &&
+        last.channel === point.channel &&
+        last.x === point.x &&
+        last.y === point.y &&
+        last.bucket === point.bucket &&
+        last.indexStart + last.count === point.index
+      ) {
+        last.count += 1;
+        last.indexEnd = point.index;
+      } else {
+        out.push({
+          indexStart: point.index,
+          indexEnd: point.index,
+          count: 1,
+          value: point.value,
+          x: point.x,
+          y: point.y,
+          bucket: point.bucket,
+          channel: point.channel
+        });
+      }
+    }
+    return out;
+  }
+
+  decodeBytePoints(compressed = []) {
+    const bytes = [];
+    for (const point of compressed) {
+      const count = Number(point.count || 1);
+      for (let i = 0; i < count; i++) bytes.push(Number(point.value || 0));
+    }
+    return Buffer.from(bytes);
+  }
+
+  buildGenerators(buffer, { chunkSize = 64, compressedPoints = [] } = {}) {
+    const generators = [];
+    for (let offset = 0; offset < buffer.length; offset += chunkSize) {
+      const chunk = buffer.subarray(offset, offset + chunkSize);
+      const overlappingPoints = compressedPoints.filter((point) => point.indexStart < offset + chunk.length && point.indexEnd >= offset);
+      generators.push({
+        generatorId: `g${Math.floor(offset / chunkSize)}`,
+        algorithm: 'byte-window',
+        start: offset,
+        length: chunk.length,
+        bucket: Math.floor(offset / chunkSize),
+        hash: this.hashBuffer(chunk).slice(0, 16),
+        firstValue: chunk.length ? chunk[0] : null,
+        lastValue: chunk.length ? chunk[chunk.length - 1] : null,
+        pointCount: overlappingPoints.length
+      });
+    }
+    return generators;
+  }
+
+  encodeBuffer(input, { chunkSize = 64 } = {}) {
+    const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
+    const points = Array.from(buffer).map((value, index) => pointFromByte(value, index, chunkSize));
+    const compressedPoints = this.compressBytePoints(points);
+    const generators = this.buildGenerators(buffer, { chunkSize, compressedPoints });
+    const stateHash = this.hashBuffer(buffer);
+    const utf8Preview = safeUtf8Preview(buffer);
+    return {
+      stateHash,
+      points,
+      compressedPoints,
+      generators,
+      stats: {
+        byteLength: buffer.length,
+        pointCount: points.length,
+        compressedPointCount: compressedPoints.length,
+        generatorCount: generators.length,
+        chunkSize,
+        compressionRatio: buffer.length ? Number((compressedPoints.length / buffer.length).toFixed(4)) : 0
+      },
+      preview: {
+        utf8: utf8Preview,
+        hexHead: buffer.subarray(0, 48).toString('hex'),
+        isTextLike: Boolean(utf8Preview)
+      }
+    };
+  }
+
+  decodeBufferFromCompressed(compressedPoints = []) {
+    const buffer = this.decodeBytePoints(compressedPoints);
+    return {
+      buffer,
+      utf8: safeUtf8Preview(buffer),
+      base64: buffer.toString('base64'),
+      stateHash: this.hashBuffer(buffer),
+      byteLength: buffer.length
+    };
   }
 }
