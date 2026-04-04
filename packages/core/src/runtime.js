@@ -630,6 +630,8 @@ export class RuntimeStore {
         compressedPoints: graph.compressedPoints || [],
         generators: (graph.generators || []).slice(0, 64),
         relativeLattice: graph.relativeLattice || null,
+        chunks: graph.chunks || [],
+        uniqueChunks: graph.uniqueChunks || [],
         stats: graph.stats || {}
       });
       await this._insertArtifact(client, workflowId, 'grid.storage.visual', 1, {

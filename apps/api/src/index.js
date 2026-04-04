@@ -199,27 +199,23 @@ function buildGridRepresentationStats({
   };
 }
 
-async function rebuildGridBufferFromManifest(manifest) {
-  const manifestPath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.manifestRelativePath || `grid-storage/${manifest.storageKey}.ndjson`);
-  let ndjson;
-  try {
-    ndjson = await fs.readFile(manifestPath, 'utf8');
-  } catch (error) {
-    if (error?.code === 'ENOENT') {
-      const wrapped = new Error(`Canonical manifest missing for storage key ${manifest.storageKey}`);
-      wrapped.statusCode = 410;
-      throw wrapped;
-    }
-    throw error;
-  }
+async function rebuildGridBufferFromManifest(manifest, graphPayload = {}) {
+  const ndjson = await ensureGridManifestText({ manifest, graphPayload });
   const lines = ndjson.trim().split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line));
   const chunkEntries = lines.filter((line) => line.type === 'chunk');
+  const rawCacheBuffer = await readGridRawCacheBuffer(manifest);
   const buffers = [];
   for (const chunk of chunkEntries) {
     const chunkPath = path.join(gridChunkDir, `${chunk.hash}.bin`);
     try {
       buffers.push(await fs.readFile(chunkPath));
     } catch (error) {
+      if (error?.code === 'ENOENT' && rawCacheBuffer) {
+        const recoveredChunk = rawCacheBuffer.subarray(chunk.start, chunk.start + chunk.length);
+        await fs.writeFile(chunkPath, recoveredChunk);
+        buffers.push(recoveredChunk);
+        continue;
+      }
       if (error?.code === 'ENOENT') {
         const wrapped = new Error(`Canonical chunk ${chunk.hash} is missing for storage key ${manifest.storageKey}`);
         wrapped.statusCode = 410;
@@ -282,7 +278,115 @@ async function readRequestBodyToTempBuffer(req, { limitBytes = gridStorageUpload
   }
 }
 
-async function resolveGridRepresentation(manifest = {}, workflow = null) {
+function getGridStorageChunkingOptions(manifest = {}) {
+  return {
+    chunkSize: Number(manifest.storage?.chunkSize || manifest.graph?.stats?.chunkSize || 65536),
+    chunkingAlgorithm: manifest.storage?.chunkingAlgorithm || manifest.graph?.stats?.chunkingAlgorithm || 'content-defined',
+    minChunkSize: manifest.storage?.minChunkSize || manifest.graph?.stats?.minChunkSize,
+    maxChunkSize: manifest.storage?.maxChunkSize || manifest.graph?.stats?.maxChunkSize
+  };
+}
+
+function buildGridRecoveryEnvelopeFromGraph(manifest = {}, graphPayload = {}) {
+  if (!Array.isArray(graphPayload.chunks) || !graphPayload.chunks.length) return null;
+  if (!Array.isArray(graphPayload.uniqueChunks) || !graphPayload.uniqueChunks.length) return null;
+  const chunkStats = {
+    ...(manifest.graph?.stats || {}),
+    ...(graphPayload.stats || {})
+  };
+  return {
+    stateHash: manifest.stateHash || manifest.storageKey,
+    byteLength: Number(manifest.byteLength || chunkStats.byteLength || 0),
+    preview: manifest.preview || {},
+    chunkPlan: {
+      chunks: graphPayload.chunks,
+      uniqueChunks: graphPayload.uniqueChunks,
+      stats: {
+        ...chunkStats,
+        chunkCount: chunkStats.chunkCount || graphPayload.chunks.length,
+        uniqueChunkCount: chunkStats.uniqueChunkCount || graphPayload.uniqueChunks.length
+      }
+    },
+    graph: {
+      model: 'content-addressed-chunk-graph',
+      compressedPoints: graphPayload.compressedPoints || [],
+      relativeLattice: graphPayload.relativeLattice || null,
+      generators: graphPayload.generators || manifest.graph?.generatorSample || [],
+      stats: chunkStats
+    }
+  };
+}
+
+async function readGridRawCacheBuffer(manifest = {}) {
+  if (!manifest.storage?.relativePath) return null;
+  try {
+    return await fs.readFile(path.resolve(__dirname, '../../../runtime-data', manifest.storage.relativePath));
+  } catch {
+    return null;
+  }
+}
+
+async function buildGridRecoveryEnvelope({ manifest = {}, graphPayload = {} } = {}) {
+  const rawBuffer = await readGridRawCacheBuffer(manifest);
+  if (rawBuffer) {
+    return grid.buildStorageEnvelope(rawBuffer, getGridStorageChunkingOptions(manifest));
+  }
+  return buildGridRecoveryEnvelopeFromGraph(manifest, graphPayload);
+}
+
+async function ensureGridManifestText({ manifest = {}, graphPayload = {} } = {}) {
+  const manifestPath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.manifestRelativePath || `grid-storage/${manifest.storageKey}.ndjson`);
+  try {
+    return await fs.readFile(manifestPath, 'utf8');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+
+  const envelope = await buildGridRecoveryEnvelope({ manifest, graphPayload });
+  if (!envelope) {
+    const wrapped = new Error(`Canonical manifest missing for storage key ${manifest.storageKey} and no recoverable graph envelope is available`);
+    wrapped.statusCode = 410;
+    throw wrapped;
+  }
+
+  const manifestText = grid.exportStorageEnvelopeNdjson(envelope, {
+    fileName: manifest.fileName,
+    contentType: manifest.contentType,
+    access: {
+      mode: manifest.access?.mode || 'public',
+      allowedRole: manifest.access?.allowedRole || null,
+      ownerId: manifest.access?.ownerId || null,
+      shareKeyRequired: Boolean(manifest.access?.shareKeyHash)
+    }
+  });
+  await fs.writeFile(manifestPath, manifestText);
+  return manifestText;
+}
+
+async function ensureGridVisualText({ manifest = {}, graphPayload = {} } = {}) {
+  const visualPath = path.resolve(__dirname, '../../../runtime-data', manifest.storage?.visualRelativePath || `grid-storage/${manifest.storageKey}.svg`);
+  try {
+    return await fs.readFile(visualPath, 'utf8');
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error;
+  }
+
+  const envelope = await buildGridRecoveryEnvelope({ manifest, graphPayload });
+  if (!envelope) {
+    const wrapped = new Error(`Visual artifact missing for storage key ${manifest.storageKey} and no recoverable graph envelope is available`);
+    wrapped.statusCode = 410;
+    throw wrapped;
+  }
+
+  const visualText = grid.renderStorageEnvelopeSvg(envelope, {
+    fileName: manifest.fileName,
+    contentType: manifest.contentType
+  });
+  await fs.writeFile(visualPath, visualText);
+  return visualText;
+}
+
+async function resolveGridRepresentation(manifest = {}, workflow = null, graphPayload = null) {
   const explicit = manifest.representation || manifest.storage?.representation;
   if (explicit && explicit.canonicalReplayByteLength != null) {
     return {
@@ -317,7 +421,11 @@ async function resolveGridRepresentation(manifest = {}, workflow = null) {
       }
     }
   } catch {
-    uniqueChunkByteLength = 0;
+    if (Array.isArray(graphPayload?.uniqueChunks) && graphPayload.uniqueChunks.length) {
+      uniqueChunkByteLength = graphPayload.uniqueChunks.reduce((sum, chunk) => sum + Number(chunk.byteLength || 0), 0);
+    } else {
+      uniqueChunkByteLength = 0;
+    }
   }
 
   const originalByteLength = Number(manifest.byteLength || workflow?.context_json?.byteLength || 0);
@@ -362,7 +470,11 @@ async function loadGridStorageBinding(bindingKey) {
     error.statusCode = 404;
     throw error;
   }
-  const manifestArtifact = await runtime.getArtifactByType(storageWorkflow.id, 'grid.storage.manifest');
+  const [manifestArtifact, graphArtifact] = await Promise.all([
+    runtime.getArtifactByType(storageWorkflow.id, 'grid.storage.manifest'),
+    runtime.getArtifactByType(storageWorkflow.id, 'grid.storage.graph')
+  ]);
+  const graphPayload = graphArtifact?.payload_json || {};
   const manifest = manifestArtifact?.payload_json || {
     workflowId: storageWorkflow.id,
     storageKey: storageWorkflow.context_json?.storageKey,
@@ -376,12 +488,13 @@ async function loadGridStorageBinding(bindingKey) {
     graph: storageWorkflow.context_json?.graph,
     representation: storageWorkflow.context_json?.storage?.representation || null
   };
-  manifest.representation = await resolveGridRepresentation(manifest, storageWorkflow);
+  manifest.representation = await resolveGridRepresentation(manifest, storageWorkflow, graphPayload);
   return {
     bindingWorkflow,
     binding,
     storageWorkflow,
-    manifest
+    manifest,
+    graphPayload
   };
 }
 
@@ -537,6 +650,8 @@ async function persistGridStorageObject({
       compressedPoints: envelope.graph.compressedPoints,
       generators: envelope.graph.generators,
       relativeLattice: envelope.graph.relativeLattice,
+      chunks: envelope.chunkPlan.chunks,
+      uniqueChunks: envelope.chunkPlan.uniqueChunks,
       stats: envelope.graph.stats
     },
     preview: envelope.preview,
