@@ -33,6 +33,8 @@ The next real frontier is:
 2. richer format-aware overlays and diffs
 3. stronger reusable delta artifacts over the same canonical storage spine
 
+The project now also has a formal research ledger around those frontier items, so candidates can be tracked as experiments instead of remaining narrative-only ideas. See [GRID_RESEARCH_AND_VALIDATION.md](GRID_RESEARCH_AND_VALIDATION.md).
+
 ## Zero-Copy Streamed Chunk Processing
 
 Today the runtime supports both raw streamed upload and multipart upload. That is already better than only buffering JSON bodies, but the pipeline still reads enough state back into memory to build the storage envelope.

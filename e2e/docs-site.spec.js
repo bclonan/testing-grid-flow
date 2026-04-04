@@ -11,6 +11,7 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('link', { name: /Session Kernel Demo/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Storage Manager/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Grid Storage Demo/i }).first()).toBeVisible();
+        await expect(page.getByRole('link', { name: /Research Ledger/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Runtime Metrics/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Universal Substrate/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Grid Collapse Demo/i }).first()).toBeVisible();
@@ -81,6 +82,13 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('heading', { name: 'Grid Frontier And Remaining Gaps' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Zero-Copy Streamed Chunking' })).toBeVisible();
         await expect(page.getByRole('heading', { name: 'Format-Aware Diffs' })).toBeVisible();
+    });
+
+    test('should load grid research ledger page', async ({ page }) => {
+        await page.goto('/grid-research-ledger.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Grid Research Ledger' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Domain Taxonomy' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Experiments' })).toBeVisible();
     });
 
     test('should render scoped channel demo outputs for all panes', async ({ page }, testInfo) => {
@@ -198,6 +206,7 @@ test.describe('Docs Site', () => {
         await expect(page.locator('#contentBox')).toContainText(payload, { timeout: 15000 });
         await expect(page.locator('#visualArtifact')).toHaveAttribute('src', /visual\.svg/, { timeout: 15000 });
         await expect(page.locator('#representationSummary')).toContainText('canonical replay bytes', { timeout: 15000 });
+        await expect(page.locator('#stateCards')).toContainText('Overlay', { timeout: 15000 });
         await page.locator('#bindingName').fill(`binding-${testInfo.project.name}`);
         await page.getByRole('button', { name: 'Create Binding' }).click();
         await expect(page.locator('#bindingResult')).toContainText('bindingKey', { timeout: 15000 });

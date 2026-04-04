@@ -517,6 +517,76 @@ Encodes free text into grid tokens and compressed output.
 
 Decodes compressed or raw tokens back to text.
 
+## Grid Storage
+
+### `GET /api/grid/storage`
+
+Lists recent grid-storage objects with representation economics.
+
+### `POST /api/grid/storage/store`
+
+Stores text or base64 content through the canonical grid-storage workflow path.
+
+### `POST /api/grid/storage/upload`
+
+Stores arbitrary file bytes through the dual-ingest path:
+
+- raw stream uploads
+- multipart form-data uploads
+
+Both transports land in the same canonical chunk/topology pipeline.
+
+### `GET /api/grid/storage/:storageKey`
+
+Returns the observer-relative manifest payload for one stored object.
+
+### `GET /api/grid/storage/:storageKey/replay`
+
+Rebuilds bytes from the ordered chunk manifest and returns replay integrity status.
+
+### `GET /api/grid/storage/:storageKey/content`
+
+Returns base64 and text-like content when access is granted.
+
+### `GET /api/grid/storage/:storageKey/blob`
+
+Streams the original stored bytes back with the original content type.
+
+### `GET /api/grid/storage/:storageKey/graph.ndjson`
+
+Downloads the NDJSON topology/manifold export.
+
+### `GET /api/grid/storage/:storageKey/visual.svg`
+
+Returns the derived SVG visual artifact.
+
+### `GET /api/grid/storage/:storageKey/overlay`
+
+Returns the derived family-aware overlay for the same canonical bytes.
+
+### `GET /api/grid/storage/compare?left=...&right=...`
+
+Returns shared-chunk, changed-region, and overlay-aware compare output.
+
+### `GET /api/grid/storage/bindings`
+### `POST /api/grid/storage/:storageKey/bind`
+
+List or create explicit access/share bindings over canonical content identity.
+
+## Grid Research Ledger
+
+### `GET /api/grid/research/registry`
+
+Returns the machine-readable experiment registry and domain taxonomy.
+
+### `GET /api/grid/research/results`
+
+Returns the latest research sweep output. `?refresh=1` recomputes the scorecard before returning it.
+
+### `GET /api/grid/research/summary`
+
+Returns the compact production/research scorecard used by operator surfaces.
+
 ## Scenarios, Code Analysis, Codebase, GitHub Repo Storage
 
 ### `POST /api/scenarios/store`

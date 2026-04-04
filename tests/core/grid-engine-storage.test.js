@@ -1,4 +1,6 @@
 import { GridEngine } from '../../packages/grid-engine/src/index.js';
+import { runGridResearchSweep, readGridResearchRegistry } from '../../packages/grid-engine/src/research.js';
+import { Readable } from 'node:stream';
 
 describe('grid storage graph encoding', () => {
   test('encodes bytes into compressed points and replays the same state hash', () => {
@@ -108,5 +110,62 @@ describe('grid storage graph encoding', () => {
 
     expect(envelope.preview.utf8).toBe('');
     expect(envelope.preview.isTextLike).toBe(false);
+  });
+
+  test('builds family-aware overlays for text, json, image, media, archive, and pdf payloads', () => {
+    const grid = new GridEngine();
+    const png = Buffer.alloc(33);
+    Buffer.from('89504e470d0a1a0a', 'hex').copy(png, 0);
+    png.writeUInt32BE(13, 8);
+    png.write('IHDR', 12, 'ascii');
+    png.writeUInt32BE(320, 16);
+    png.writeUInt32BE(180, 20);
+    const mp4 = Buffer.concat([
+      Buffer.from([
+        0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70,
+        0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x00,
+        0x6d, 0x70, 0x34, 0x32, 0x69, 0x73, 0x6f, 0x6d
+      ]),
+      Buffer.from('moovtrakmdia', 'ascii')
+    ]);
+    const zip = Buffer.concat([Buffer.from('504b0304', 'hex'), Buffer.from('alpha.txt', 'utf8'), Buffer.from('504b0102', 'hex')]);
+    const pdf = Buffer.from('%PDF-1.7\n1 0 obj\n<< /Type /Page >>\nendobj\n%%EOF', 'utf8');
+
+    expect(grid.buildFormatOverlay(Buffer.from('alpha\n\nbeta', 'utf8'), { contentType: 'text/plain' })).toMatchObject({ family: 'text', lineCount: 3 });
+    expect(grid.buildFormatOverlay(Buffer.from(JSON.stringify({ ok: true, nested: { value: 1 } }), 'utf8'), { contentType: 'application/json' })).toMatchObject({ family: 'json', valid: true });
+    expect(grid.buildFormatOverlay(png, { contentType: 'image/png' })).toMatchObject({ family: 'image', width: 320, height: 180 });
+    expect(grid.buildFormatOverlay(mp4, { contentType: 'video/mp4' })).toMatchObject({ family: 'media', format: 'mp4' });
+    expect(grid.buildFormatOverlay(zip, { contentType: 'application/zip' })).toMatchObject({ family: 'archive', format: 'zip' });
+    expect(grid.buildFormatOverlay(pdf, { contentType: 'application/pdf' })).toMatchObject({ family: 'pdf', format: 'pdf' });
+  });
+
+  test('streamed storage envelope matches buffered content-defined envelope', async () => {
+    const grid = new GridEngine();
+    const source = Buffer.from('streamed envelope parity '.repeat(200), 'utf8');
+
+    const buffered = grid.buildStorageEnvelope(source, {
+      chunkSize: 4096,
+      chunkingAlgorithm: 'content-defined',
+      sampleBytes: 4096
+    });
+    const streamed = await grid.buildStorageEnvelopeFromStream(Readable.from(source), {
+      chunkSize: 4096,
+      chunkingAlgorithm: 'content-defined',
+      sampleBytes: 4096
+    });
+
+    expect(streamed.stateHash).toBe(buffered.stateHash);
+    expect(streamed.chunkPlan.stats.chunkCount).toBe(buffered.chunkPlan.stats.chunkCount);
+    expect(streamed.chunkPlan.uniqueChunks).toEqual(buffered.chunkPlan.uniqueChunks);
+  });
+
+  test('runs the grid research sweep and returns experiment scorecards', async () => {
+    const registry = await readGridResearchRegistry();
+    const results = await runGridResearchSweep({ registry });
+
+    expect(results.primaryGoal).toBe('production_substrate_quality');
+    expect(results.corpora.length).toBeGreaterThanOrEqual(10);
+    expect(results.experiments.some((entry) => entry.experimentId === 'streamed_zero_copy_envelope_v1' && entry.pass === true)).toBe(true);
+    expect(results.experiments.some((entry) => entry.experimentId === 'format_overlay_pack_v1')).toBe(true);
   });
 });

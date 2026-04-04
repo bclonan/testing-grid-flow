@@ -630,7 +630,9 @@ export class RuntimeStore {
     graph = {},
     preview = {},
     storage = {},
-    visual = {}
+    visual = {},
+    overlay = {},
+    ingest = {}
   }) {
     return withTransaction(async (client) => {
       const existing = (await client.query(
@@ -665,6 +667,8 @@ export class RuntimeStore {
         preview,
         visual,
         storage,
+        overlay,
+        ingest,
         uploadedAt: new Date().toISOString()
       };
 
@@ -697,7 +701,9 @@ export class RuntimeStore {
         graph: {
           stats: graph.stats || {},
           generatorSample: (graph.generators || []).slice(0, 32)
-        }
+        },
+        overlay,
+        ingest
       });
       await this._insertArtifact(client, workflowId, 'grid.storage.graph', 1, {
         storageKey,
@@ -716,6 +722,14 @@ export class RuntimeStore {
         contentType,
         visual
       });
+      await this._insertArtifact(client, workflowId, 'grid.storage.overlay', 1, {
+        storageKey,
+        stateHash,
+        fileName,
+        contentType,
+        overlay,
+        ingest
+      });
       await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
         workflowId,
         artifactType: 'grid.storage.manifest',
@@ -729,6 +743,11 @@ export class RuntimeStore {
       await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
         workflowId,
         artifactType: 'grid.storage.visual',
+        version: 1
+      });
+      await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
+        workflowId,
+        artifactType: 'grid.storage.overlay',
         version: 1
       });
       await this._insertEvent(client, workflowId, EVENT_TYPES.HEAD_UPDATED, {

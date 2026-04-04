@@ -12,7 +12,7 @@
     .top, .panel, .hero { background:rgba(19,29,48,.95); border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 40px rgba(0,0,0,.25); }
     .top { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; padding:14px 16px; margin-bottom:18px; }
     .top a, button, select, input[type="file"]::file-selector-button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; font:inherit; }
-    button { cursor:pointer; }
+    button { cursor:pointer; position:relative; z-index:2; }
     input, select, textarea { width:100%; border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--ink); padding:12px 14px; font:inherit; }
     textarea { min-height:140px; resize:vertical; }
     .hero, .panel { padding:22px; }
@@ -53,6 +53,7 @@
       <div style="display:flex; gap:10px; flex-wrap:wrap;">
         <a href="/">Back to Hub</a>
         <a href="/storage-manager.html">Storage Manager</a>
+        <a href="/grid-research-ledger.html">Research Ledger</a>
         <a href="/universal-substrate.html">Universal Substrate</a>
         <a href="/grid-collapse-expansion.html">Grid Collapse Demo</a>
       </div>
@@ -389,6 +390,10 @@
               <strong>Raw blob</strong>
               <pre id="blobCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/blob</pre>
             </div>
+            <div class="card">
+              <strong>Overlay</strong>
+              <pre id="overlayCommand" class="mono">curl http://localhost:3000/api/grid/storage/&lt;storage-key&gt;/overlay</pre>
+            </div>
           </div>
         </section>
       </div>
@@ -469,6 +474,7 @@
       const diff = result.diff || {};
       const analysis = result.analysis || {};
       const summary = analysis.summary || {};
+      const overlayDiff = analysis.overlays?.diff || {};
       document.getElementById('compareSummary').textContent = [
         `family: ${analysis.family || '-'}`,
         `same content: ${diff.sameContent ? 'yes' : 'no'}`,
@@ -481,12 +487,21 @@
         summary.kind === 'text' ? `token similarity: ${formatRatio(summary.tokenSimilarity || 0)}` : null,
         summary.kind === 'json' ? `changed top-level keys: ${(summary.changedTopLevelKeys || []).join(', ') || '-'}` : null,
         summary.kind && ['video', 'audio', 'image', 'pdf', 'binary'].includes(summary.kind) ? `shared prefix bytes: ${formatBytes(summary.sharedPrefixBytes || 0)}` : null,
-        summary.kind && ['video', 'audio', 'image', 'pdf', 'binary'].includes(summary.kind) ? `shared suffix bytes: ${formatBytes(summary.sharedSuffixBytes || 0)}` : null
+        summary.kind && ['video', 'audio', 'image', 'pdf', 'binary'].includes(summary.kind) ? `shared suffix bytes: ${formatBytes(summary.sharedSuffixBytes || 0)}` : null,
+        analysis.overlays ? '' : null,
+        analysis.overlays ? `overlay family: ${overlayDiff.family || analysis.overlays.left?.family || '-'}` : null,
+        overlayDiff.lineDelta != null ? `overlay line delta: ${overlayDiff.lineDelta}` : null,
+        overlayDiff.pathCountDelta != null ? `overlay path delta: ${overlayDiff.pathCountDelta}` : null,
+        overlayDiff.widthDelta != null ? `overlay dimension delta: ${overlayDiff.widthDelta} x ${overlayDiff.heightDelta}` : null,
+        overlayDiff.pageDelta != null ? `overlay page delta: ${overlayDiff.pageDelta}` : null
       ].filter(Boolean).join('\n');
     }
 
     function renderStateCards(result, replay = null) {
       const representation = result.representation || {};
+      const overlay = result.overlay || {};
+      const ingest = result.ingest || {};
+      const integrity = result.integrity || {};
       const cards = [
         {
           title: 'Envelope',
@@ -513,6 +528,14 @@
         {
           title: 'Relative Mapping',
           body: `sampled bytes: ${formatBytes(result.graph?.stats?.sampledByteLength || 0)}\nfull bytes: ${formatBytes(result.graph?.stats?.byteLength || result.byteLength || 0)}\nrelative coverage: ${result.graph?.stats?.sampledByteLength && result.graph?.stats?.byteLength ? `${((result.graph.stats.sampledByteLength / result.graph.stats.byteLength) * 100).toFixed(2)}%` : '0%'}\nindex bytes: ${formatBytes(representation.sampledRepresentationByteLength || 0)}`
+        },
+        {
+          title: 'Overlay',
+          body: `family: ${overlay.family || '-'}\nmode: ${ingest.mode || 'buffered'}\ntransport: ${ingest.transport || 'json'}\nsummary: ${overlay.pathCount != null ? `${overlay.pathCount} json paths` : overlay.lineCount != null ? `${overlay.lineCount} lines / ${overlay.paragraphCount || 0} paragraphs` : overlay.width != null ? `${overlay.width} x ${overlay.height}` : overlay.pageCountEstimate != null ? `${overlay.pageCountEstimate} pages` : overlay.atomCount != null ? `${overlay.atomCount} media atoms` : overlay.localEntryCountEstimate != null ? `${overlay.localEntryCountEstimate} archive entries` : 'binary summary'}`
+        },
+        {
+          title: 'Integrity',
+          body: `status: ${integrity.degraded ? 'degraded' : 'healthy'}\nreplayable: ${integrity.canReplay === false ? 'no' : 'yes'}\nstrategy: ${integrity.repairStrategy || '-'}\nreason: ${integrity.reason || 'stored-runtime-artifacts-present'}`
         }
       ];
       document.getElementById('stateCards').innerHTML = cards.map((card) => `
@@ -539,7 +562,8 @@
         `unique chunk count: ${result.graph?.stats?.uniqueChunkCount || 0}`,
         `new unique bytes written: ${formatMaybeBytes(representation.newUniqueChunkByteLength)}`,
         `reused unique bytes: ${formatMaybeBytes(representation.reusedUniqueChunkByteLength)}`,
-        `new bytes this upload: ${formatMaybeBytes(representation.newBytesWrittenThisUpload)}`
+        `new bytes this upload: ${formatMaybeBytes(representation.newBytesWrittenThisUpload)}`,
+        `ingest mode: ${ingest.mode || 'buffered-envelope-generation'}`
       ].join('\n');
       document.getElementById('mappingSummaryCard').textContent = [
         `sampled bytes: ${formatBytes(result.graph?.stats?.sampledByteLength || 0)}`,
@@ -555,7 +579,8 @@
         `manifest bytes: ${formatBytes(representation.manifestByteLength || 0)}`,
         `raw cache bytes: ${formatBytes(representation.rawCacheByteLength || 0)}`,
         replay ? `replay matches: ${replay.replay?.matchesManifestHash}` : 'replay matches: not checked yet',
-        `blob preview: ${(result.contentType || '').startsWith('video/') ? 'video' : (result.contentType || 'generic file')}`
+        `blob preview: ${(result.contentType || '').startsWith('video/') ? 'video' : (result.contentType || 'generic file')}`,
+        `overlay route: /api/grid/storage/${result.storageKey}/overlay`
       ].join('\n');
     }
 
@@ -574,6 +599,7 @@
       const type = String(contentType || 'application/octet-stream').toLowerCase();
       document.getElementById('blobOpenLink').href = blobUrl;
       document.getElementById('blobCommand').textContent = `curl "${blobUrl}"`;
+      document.getElementById('overlayCommand').textContent = `curl "${API}/api/grid/storage/${storageKey}/overlay${query}"`;
       document.getElementById('blobCaption').textContent = `Raw blob for ${fileName}\n${blobUrl}`;
 
       if (type.startsWith('video/')) {
@@ -622,7 +648,7 @@
       const data = await fetchJson(`${API}/api/grid/storage`);
       const items = data.items || [];
       document.getElementById('recentItems').innerHTML = items.length
-        ? `<table><thead><tr><th>Storage key</th><th>Name</th><th>Original</th><th>Canonical Replay</th><th>Relative Index</th><th>Total Stored</th><th>Access</th></tr></thead><tbody>${items.map(item => `
+        ? `<table><thead><tr><th>Storage key</th><th>Name</th><th>Original</th><th>Canonical Replay</th><th>Relative Index</th><th>Total Stored</th><th>Access</th><th>Integrity</th></tr></thead><tbody>${items.map(item => `
             <tr>
               <td class="mono">${item.storageKey}</td>
               <td>${item.fileName}<div class="subtle">${item.contentType || 'application/octet-stream'}</div></td>
@@ -631,6 +657,7 @@
               <td>${formatBytes(item.representation?.sampledRepresentationByteLength || 0)}<div class="subtle">${formatRatio(item.representation?.sampledRepresentationRatio || 0)}</div></td>
               <td>${formatBytes(item.representation?.totalStoredByteLength || 0)}<div class="subtle">${item.representation?.estimated ? 'derived' : 'stored'}${item.representation?.newBytesWrittenThisUpload != null ? ` | new ${formatBytes(item.representation.newBytesWrittenThisUpload)}` : ''}</div></td>
               <td>${item.access?.mode || 'public'}${item.access?.allowedRole ? `:${item.access.allowedRole}` : ''}<div class="subtle">${item.representation?.source || 'stored'} representation</div></td>
+              <td>${item.integrity?.degraded ? 'degraded' : 'healthy'}<div class="subtle">${item.integrity?.repairStrategy || '-'}${item.integrity?.canReplay ? ' | replayable' : ' | metadata only'}</div></td>
             </tr>`).join('')}</tbody></table>`
         : 'No grid storage items loaded yet.';
     }
@@ -707,6 +734,8 @@
           preview: result.preview
         });
         renderStateCards(result);
+        document.getElementById('replayBtn').disabled = false;
+        document.getElementById('contentBtn').disabled = false;
         document.getElementById('retrieveKey').value = result.storageKey;
         document.getElementById('bindingStorageKey').value = result.storageKey;
         if (!document.getElementById('compareLeftKey').value.trim()) {
@@ -741,8 +770,22 @@
         renderJson('manifestBox', result);
         if (result.accessGranted) {
           document.getElementById('bindingStorageKey').value = key;
-          renderVisualArtifact(key, query);
-          renderBlobPreview(key, result.manifest?.contentType, result.manifest?.fileName, query);
+          const integrity = result.manifest?.integrity || {};
+          if (integrity.canRenderVisual === false) {
+            document.getElementById('visualArtifact').removeAttribute('src');
+            document.getElementById('visualCaption').textContent = `Visual artifact is unavailable for this historical storage key.\n${integrity.guidance || 'Re-upload the same bytes to restore it.'}`;
+            document.getElementById('visualCommand').textContent = '# visual artifact unavailable for degraded historical item';
+            document.getElementById('visualOpenLink').removeAttribute('href');
+          } else {
+            renderVisualArtifact(key, query);
+          }
+          document.getElementById('replayBtn').disabled = integrity.canReplay === false;
+          document.getElementById('contentBtn').disabled = integrity.canReadContent === false;
+          if (integrity.canStreamBlob === false) {
+            document.getElementById('blobPreview').textContent = `Canonical blob bytes are unavailable for this historical storage key.\n${integrity.guidance || 'Re-upload the same bytes to restore the canonical object.'}`;
+          } else {
+            renderBlobPreview(key, result.manifest?.contentType, result.manifest?.fileName, query);
+          }
         }
         setStatus(`Loaded manifest for ${key.slice(0, 12)}...`, true);
       } catch (error) {

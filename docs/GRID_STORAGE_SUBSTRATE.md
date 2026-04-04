@@ -47,6 +47,7 @@ This feature demonstrates that the runtime can:
 | `GET /api/grid/storage/:storageKey/replay` | rebuild content from the ordered chunk manifest |
 | `GET /api/grid/storage/:storageKey/content` | retrieve stored raw content when access is granted |
 | `GET /api/grid/storage/:storageKey/blob` | stream the original stored file bytes back with the original content type |
+| `GET /api/grid/storage/:storageKey/overlay` | retrieve the derived family-aware overlay for the same canonical bytes |
 | `GET /api/grid/storage/:storageKey/graph.ndjson` | download the ordered NDJSON replay manifest |
 | `GET /api/grid/storage/:storageKey/visual.svg` | retrieve the derived SVG visual artifact for the same stored state |
 | `GET /api/grid/storage/bindings/:bindingKey/*` | read the same canonical content through a separate binding-specific access layer |
@@ -64,6 +65,8 @@ Each stored object gets:
 - a rendered SVG visual artifact written under `runtime-data/grid-storage/<storageKey>.svg`
 - content-addressed chunk files under `runtime-data/grid-storage/chunks/<chunkHash>.bin`
 
+In the Docker local stack, `runtime-data` is now mounted as a persistent named volume for the API and worker so canonical grid artifacts survive container rebuilds instead of disappearing while Postgres metadata remains.
+
 The `storageKey` is the SHA-256 hash of the raw bytes.
 
 Because the key is content-addressed, the same bytes map back to the same canonical stored object. In the current model:
@@ -73,6 +76,13 @@ Because the key is content-addressed, the same bytes map back to the same canoni
 - later callers get the existing object back instead of mutating its identity in place
 
 That keeps dedupe honest and avoids "same content, different access policy" drift on the same key.
+
+The dual-ingest path now shares one streamed envelope builder:
+
+- raw upload requests can feed the chunk/topology builder directly
+- multipart uploads are staged to disk and then replayed through the same streamed builder
+
+That keeps the two transports on one canonical storage path instead of maintaining separate storage logic per transport.
 
 ## Binding Model
 
@@ -257,6 +267,15 @@ The compare output also now reports:
 
 Those ratios make it easier to see how much of each object is still covered by shared unique chunks.
 
+The compare output also now includes family-aware overlays where available:
+
+- text line/paragraph/token summaries
+- JSON top-level and path-aware summaries
+- archive entry estimates
+- image dimension summaries
+- media atom/track-style summaries
+- PDF page/object estimates
+
 ## Artifact Recovery
 
 The storage runtime now stores enough canonical chunk topology in the workflow artifact layer to repair some missing convenience files.
@@ -266,6 +285,19 @@ That means:
 - if the NDJSON manifest file is missing, the API can rebuild it from persisted chunk topology or raw cache when available
 - if the visual SVG artifact is missing, the API can regenerate it from the same persisted storage envelope
 - replay and content retrieval still remain anchored on the canonical content hash and chunk spine
+
+If an older historical row still has metadata but no longer has recoverable canonical runtime artifacts, the API now reports an explicit degraded integrity state instead of surfacing an opaque manifest error. In that case the object is metadata-visible but not replayable until the same bytes are uploaded again under the same content hash.
+
+## Research And Validation
+
+The storage substrate now participates in a formal cross-domain research program:
+
+- registry: `GET /api/grid/research/registry`
+- results: `GET /api/grid/research/results`
+- summary: `GET /api/grid/research/summary`
+- local sweep script: `npm run research:grid`
+
+That program is documented in [GRID_RESEARCH_AND_VALIDATION.md](GRID_RESEARCH_AND_VALIDATION.md).
 
 This is intentionally limited:
 

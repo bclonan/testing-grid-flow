@@ -1,0 +1,1070 @@
+{
+  "generatedAt": "2026-04-04T01:55:36.000Z",
+  "resultVersion": 1,
+  "registryVersion": 1,
+  "primaryGoal": "production_substrate_quality",
+  "corpora": [
+    {
+      "corpusId": "plain-text",
+      "family": "text",
+      "contentType": "text/plain",
+      "fileName": "notes.txt",
+      "holdout": false
+    },
+    {
+      "corpusId": "structured-json",
+      "family": "json",
+      "contentType": "application/json",
+      "fileName": "payload.json",
+      "holdout": false
+    },
+    {
+      "corpusId": "source-bundle",
+      "family": "source",
+      "contentType": "text/javascript",
+      "fileName": "app.js",
+      "holdout": false
+    },
+    {
+      "corpusId": "pdf-like",
+      "family": "pdf",
+      "contentType": "application/pdf",
+      "fileName": "report.pdf",
+      "holdout": true
+    },
+    {
+      "corpusId": "archive-like",
+      "family": "archive",
+      "contentType": "application/zip",
+      "fileName": "bundle.zip",
+      "holdout": true
+    },
+    {
+      "corpusId": "image-fixture",
+      "family": "image",
+      "contentType": "image/png",
+      "fileName": "sprite.png",
+      "holdout": false
+    },
+    {
+      "corpusId": "audio-fixture",
+      "family": "audio",
+      "contentType": "audio/wav",
+      "fileName": "tone.wav",
+      "holdout": true
+    },
+    {
+      "corpusId": "video-fixture",
+      "family": "video",
+      "contentType": "video/mp4",
+      "fileName": "clip.mp4",
+      "holdout": false
+    },
+    {
+      "corpusId": "mixed-snapshot",
+      "family": "mixed",
+      "contentType": "application/json",
+      "fileName": "snapshot.json",
+      "holdout": false
+    },
+    {
+      "corpusId": "pathological-random",
+      "family": "pathological",
+      "contentType": "application/octet-stream",
+      "fileName": "random.bin",
+      "holdout": true
+    },
+    {
+      "corpusId": "tiny-file",
+      "family": "pathological",
+      "contentType": "application/octet-stream",
+      "fileName": "tiny.bin",
+      "holdout": false
+    },
+    {
+      "corpusId": "repeated-bytes",
+      "family": "pathological",
+      "contentType": "application/octet-stream",
+      "fileName": "repeat.bin",
+      "holdout": false
+    }
+  ],
+  "experiments": [
+    {
+      "experimentId": "fixed_chunking_baseline_v1",
+      "version": 1,
+      "domainFamily": "chunking_dedupe",
+      "lane": "production_lane",
+      "status": "accepted",
+      "hypothesis": "Fixed-size chunking remains the canonical comparison baseline for storage, replay, and diff economics.",
+      "targetTask": "baseline_storage_economics",
+      "corpusFamilies": [
+        "text",
+        "json",
+        "source",
+        "pdf",
+        "archive",
+        "image",
+        "audio",
+        "video",
+        "mixed",
+        "pathological"
+      ],
+      "canonicalBaseline": "raw_bytes_plus_fixed_chunking",
+      "candidateMethod": "fixed_chunking",
+      "metrics": [
+        "chunkCount",
+        "uniqueChunkCount",
+        "sharedUniqueByteRatio",
+        "sampledRepresentationRatio",
+        "replayExact"
+      ],
+      "passRule": "Baseline reference only",
+      "pass": null,
+      "results": null
+    },
+    {
+      "experimentId": "content_defined_chunking_v2",
+      "version": 2,
+      "domainFamily": "chunking_dedupe",
+      "lane": "production_lane",
+      "status": "running",
+      "hypothesis": "Content-defined chunking improves cross-version chunk reuse and reduces rewrite pressure on small edits to large assets.",
+      "targetTask": "reuse_and_delta_economics",
+      "corpusFamilies": [
+        "text",
+        "json",
+        "source",
+        "archive",
+        "video",
+        "mixed",
+        "pathological"
+      ],
+      "canonicalBaseline": "fixed_chunking_baseline_v1",
+      "candidateMethod": "content_defined_chunking",
+      "metrics": [
+        "sharedUniqueByteRatio",
+        "reusedUniqueChunkBytes",
+        "chunkCountDelta",
+        "replayExact"
+      ],
+      "passRule": "Improves pairwise shared-byte ratio on at least 3 corpus pairs with exact replay",
+      "pass": false,
+      "results": {
+        "baselineExperimentId": "fixed_chunking_baseline_v1",
+        "corpusResults": [
+          {
+            "corpusId": "plain-text",
+            "family": "text",
+            "holdout": false,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "structured-json",
+            "family": "json",
+            "holdout": false,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "source-bundle",
+            "family": "source",
+            "holdout": false,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "pdf-like",
+            "family": "pdf",
+            "holdout": true,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "archive-like",
+            "family": "archive",
+            "holdout": true,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "image-fixture",
+            "family": "image",
+            "holdout": false,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "audio-fixture",
+            "family": "audio",
+            "holdout": true,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "video-fixture",
+            "family": "video",
+            "holdout": false,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "mixed-snapshot",
+            "family": "mixed",
+            "holdout": false,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "pathological-random",
+            "family": "pathological",
+            "holdout": true,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "tiny-file",
+            "family": "pathological",
+            "holdout": false,
+            "baseline": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "candidate": {
+              "leftChunkCount": 1,
+              "rightChunkCount": 1,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 1,
+              "sharedUniqueByteLength": 0,
+              "sharedUniqueByteRatioLeft": 0,
+              "sharedUniqueByteRatioRight": 0
+            },
+            "reuseGain": 0,
+            "replayExact": true,
+            "passed": false
+          },
+          {
+            "corpusId": "repeated-bytes",
+            "family": "pathological",
+            "holdout": false,
+            "baseline": {
+              "leftChunkCount": 2,
+              "rightChunkCount": 2,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 2,
+              "sharedUniqueByteLength": 4096,
+              "sharedUniqueByteRatioLeft": 0.5,
+              "sharedUniqueByteRatioRight": 0.5
+            },
+            "candidate": {
+              "leftChunkCount": 4,
+              "rightChunkCount": 4,
+              "leftUniqueChunkCount": 1,
+              "rightUniqueChunkCount": 3,
+              "sharedUniqueByteLength": 2048,
+              "sharedUniqueByteRatioLeft": 0.25,
+              "sharedUniqueByteRatioRight": 0.25
+            },
+            "reuseGain": -0.25,
+            "replayExact": true,
+            "passed": false
+          }
+        ],
+        "summary": {
+          "passCount": 0,
+          "holdoutPassCount": 0,
+          "coveredFamilies": []
+        }
+      }
+    },
+    {
+      "experimentId": "streamed_zero_copy_envelope_v1",
+      "version": 1,
+      "domainFamily": "workload_economics",
+      "lane": "production_lane",
+      "status": "accepted",
+      "hypothesis": "Raw and multipart uploads should converge on the same canonical chunk graph without buffering the entire payload in memory.",
+      "targetTask": "dual_ingest_equivalence",
+      "corpusFamilies": [
+        "text",
+        "json",
+        "image",
+        "video",
+        "archive",
+        "pathological"
+      ],
+      "canonicalBaseline": "buffered_envelope_generation",
+      "candidateMethod": "streamed_envelope_generation",
+      "metrics": [
+        "stateHashStable",
+        "chunkPlanStable",
+        "sampleWindowBytes",
+        "replayExact"
+      ],
+      "passRule": "Streamed path matches buffered path for all tested corpora",
+      "pass": true,
+      "results": {
+        "baselineExperimentId": "fixed_chunking_baseline_v1",
+        "corpusResults": [
+          {
+            "corpusId": "plain-text",
+            "family": "text",
+            "holdout": false,
+            "bufferedHash": "599a540d93465144d6777ef792e740bcf370a55ce8550b3f79c566e2f67b4d45",
+            "streamedHash": "599a540d93465144d6777ef792e740bcf370a55ce8550b3f79c566e2f67b4d45",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 3113,
+            "passed": true
+          },
+          {
+            "corpusId": "structured-json",
+            "family": "json",
+            "holdout": false,
+            "bufferedHash": "38be44a3a0962b98d6511b752a45e22b24292ca99e8072390e3cb21347db7846",
+            "streamedHash": "38be44a3a0962b98d6511b752a45e22b24292ca99e8072390e3cb21347db7846",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 75,
+            "passed": true
+          },
+          {
+            "corpusId": "source-bundle",
+            "family": "source",
+            "holdout": false,
+            "bufferedHash": "dbb55ef6365af5d0603c9ccd1a8c7de54b24c6291a8a8184d2f6ec84ea1e3dc3",
+            "streamedHash": "dbb55ef6365af5d0603c9ccd1a8c7de54b24c6291a8a8184d2f6ec84ea1e3dc3",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 550,
+            "passed": true
+          },
+          {
+            "corpusId": "pdf-like",
+            "family": "pdf",
+            "holdout": true,
+            "bufferedHash": "a31514b8f60e1d027d1cd2c5eb1699118767d3c629cc02ea7f25364b011d5354",
+            "streamedHash": "a31514b8f60e1d027d1cd2c5eb1699118767d3c629cc02ea7f25364b011d5354",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 154,
+            "passed": true
+          },
+          {
+            "corpusId": "archive-like",
+            "family": "archive",
+            "holdout": true,
+            "bufferedHash": "4160b03ea4b46a6005c6664fd1e1eff535cc404c97e7f92f55f310535e490e23",
+            "streamedHash": "4160b03ea4b46a6005c6664fd1e1eff535cc404c97e7f92f55f310535e490e23",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 72,
+            "passed": true
+          },
+          {
+            "corpusId": "image-fixture",
+            "family": "image",
+            "holdout": false,
+            "bufferedHash": "582d8082577baf65c13a15a5b6905e54414915bf11adb4b8ef795c775f4065e8",
+            "streamedHash": "582d8082577baf65c13a15a5b6905e54414915bf11adb4b8ef795c775f4065e8",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 33,
+            "passed": true
+          },
+          {
+            "corpusId": "audio-fixture",
+            "family": "audio",
+            "holdout": true,
+            "bufferedHash": "8acb9597a32453ea41ca18314bc6da5a3fd06f5969b01ce882e7954c6687ca08",
+            "streamedHash": "8acb9597a32453ea41ca18314bc6da5a3fd06f5969b01ce882e7954c6687ca08",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 140,
+            "passed": true
+          },
+          {
+            "corpusId": "video-fixture",
+            "family": "video",
+            "holdout": false,
+            "bufferedHash": "2aed5d6dbc3bba23928debed8a90fa194736157938c47c0851661c8a8809fde1",
+            "streamedHash": "2aed5d6dbc3bba23928debed8a90fa194736157938c47c0851661c8a8809fde1",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 58,
+            "passed": true
+          },
+          {
+            "corpusId": "mixed-snapshot",
+            "family": "mixed",
+            "holdout": false,
+            "bufferedHash": "6c98f30ff4bea7df029206f865a161084c037844c7ecbc3a5676bf6bc924cad3",
+            "streamedHash": "6c98f30ff4bea7df029206f865a161084c037844c7ecbc3a5676bf6bc924cad3",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 209,
+            "passed": true
+          },
+          {
+            "corpusId": "pathological-random",
+            "family": "pathological",
+            "holdout": true,
+            "bufferedHash": "a3185f3fb35202a6184f573d2aef75363ca00aaa1039ae351169e6d850fc64e8",
+            "streamedHash": "a3185f3fb35202a6184f573d2aef75363ca00aaa1039ae351169e6d850fc64e8",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 2048,
+            "passed": true
+          },
+          {
+            "corpusId": "tiny-file",
+            "family": "pathological",
+            "holdout": false,
+            "bufferedHash": "ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879",
+            "streamedHash": "ca358758f6d27e6cf45272937977a748fd88391db679ceda7dc7bf1f005ee879",
+            "bufferedChunkCount": 1,
+            "streamedChunkCount": 1,
+            "sampleWindowBytes": 1,
+            "passed": true
+          },
+          {
+            "corpusId": "repeated-bytes",
+            "family": "pathological",
+            "holdout": false,
+            "bufferedHash": "1ae62b3110141bf43af6a7a14875442afaea8460122b814e36466febf39ca654",
+            "streamedHash": "1ae62b3110141bf43af6a7a14875442afaea8460122b814e36466febf39ca654",
+            "bufferedChunkCount": 4,
+            "streamedChunkCount": 4,
+            "sampleWindowBytes": 8192,
+            "passed": true
+          }
+        ],
+        "summary": {
+          "passCount": 12,
+          "holdoutPassCount": 4,
+          "maxSampleWindowBytes": 8192
+        }
+      }
+    },
+    {
+      "experimentId": "relative_rgbd_overlay_v1",
+      "version": 1,
+      "domainFamily": "graph_topology",
+      "lane": "research_lane",
+      "status": "visualization-only",
+      "hypothesis": "Relative RGBD lattice overlays are useful as reversible sampled state inspection layers even when they are not canonical compression truth.",
+      "targetTask": "state_visualization_and_indexing",
+      "corpusFamilies": [
+        "text",
+        "json",
+        "image",
+        "video",
+        "pathological"
+      ],
+      "canonicalBaseline": "absolute_sampled_points",
+      "candidateMethod": "relative_rgbd_lattice",
+      "metrics": [
+        "sampledRepresentationRatio",
+        "relativeDeltaCount",
+        "rebuildSampleExact"
+      ],
+      "passRule": "Rebuilds sampled points exactly and reduces sampled description size",
+      "pass": true,
+      "results": {
+        "baselineExperimentId": "fixed_chunking_baseline_v1",
+        "corpusResults": [
+          {
+            "corpusId": "plain-text",
+            "family": "text",
+            "holdout": false,
+            "sampledRepresentationRatio": 3.2412,
+            "relativeDeltaCount": 70,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "structured-json",
+            "family": "json",
+            "holdout": false,
+            "sampledRepresentationRatio": 156.8933,
+            "relativeDeltaCount": 74,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "source-bundle",
+            "family": "source",
+            "holdout": false,
+            "sampledRepresentationRatio": 12.2455,
+            "relativeDeltaCount": 43,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "pdf-like",
+            "family": "pdf",
+            "holdout": true,
+            "sampledRepresentationRatio": 152.5,
+            "relativeDeltaCount": 153,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "archive-like",
+            "family": "archive",
+            "holdout": true,
+            "sampledRepresentationRatio": 153.0972,
+            "relativeDeltaCount": 71,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "image-fixture",
+            "family": "image",
+            "holdout": false,
+            "sampledRepresentationRatio": 109.6667,
+            "relativeDeltaCount": 23,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "audio-fixture",
+            "family": "audio",
+            "holdout": true,
+            "sampledRepresentationRatio": 112.3571,
+            "relativeDeltaCount": 53,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "video-fixture",
+            "family": "video",
+            "holdout": false,
+            "sampledRepresentationRatio": 143.4655,
+            "relativeDeltaCount": 53,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "mixed-snapshot",
+            "family": "mixed",
+            "holdout": false,
+            "sampledRepresentationRatio": 155.8038,
+            "relativeDeltaCount": 207,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "pathological-random",
+            "family": "pathological",
+            "holdout": true,
+            "sampledRepresentationRatio": 156.5352,
+            "relativeDeltaCount": 1983,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "tiny-file",
+            "family": "pathological",
+            "holdout": false,
+            "sampledRepresentationRatio": 452,
+            "relativeDeltaCount": 0,
+            "rebuildSampleExact": true,
+            "passed": true
+          },
+          {
+            "corpusId": "repeated-bytes",
+            "family": "pathological",
+            "holdout": false,
+            "sampledRepresentationRatio": 0.9885,
+            "relativeDeltaCount": 63,
+            "rebuildSampleExact": true,
+            "passed": true
+          }
+        ],
+        "summary": {
+          "passCount": 12,
+          "holdoutPassCount": 4,
+          "meanSampledRepresentationRatio": 134.0662
+        }
+      }
+    },
+    {
+      "experimentId": "format_overlay_pack_v1",
+      "version": 1,
+      "domainFamily": "media_document",
+      "lane": "production_lane",
+      "status": "accepted",
+      "hypothesis": "Family-aware overlays improve diff clarity and operator understanding without altering canonical bytes.",
+      "targetTask": "overlay_visibility",
+      "corpusFamilies": [
+        "text",
+        "json",
+        "pdf",
+        "archive",
+        "image",
+        "audio",
+        "video"
+      ],
+      "canonicalBaseline": "binary_only_summary",
+      "candidateMethod": "family_aware_overlay_pack",
+      "metrics": [
+        "overlayCoverage",
+        "overlayFamilyCount",
+        "replayExact"
+      ],
+      "passRule": "Provides non-empty family-aware overlays for at least 6 corpus families with no replay regression",
+      "pass": true,
+      "results": {
+        "baselineExperimentId": "fixed_chunking_baseline_v1",
+        "corpusResults": [
+          {
+            "corpusId": "plain-text",
+            "family": "text",
+            "holdout": false,
+            "overlay": {
+              "family": "text",
+              "byteLength": 3113,
+              "lineCount": 3,
+              "paragraphCount": 1,
+              "tokenCount": 8,
+              "uniqueTokenCount": 7,
+              "longestLineLength": 3072,
+              "sampleTokens": [
+                "runtime",
+                "grid",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "intent",
+                "-",
+                "observe",
+                "replay"
+              ]
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "structured-json",
+            "family": "json",
+            "holdout": false,
+            "overlay": {
+              "family": "json",
+              "valid": true,
+              "byteLength": 75,
+              "topLevelKeys": 3,
+              "pathCount": 5,
+              "samplePaths": [
+                "$.ok",
+                "$.items",
+                "$.nested",
+                "$.nested.mode",
+                "$.nested.chunking"
+              ]
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "source-bundle",
+            "family": "source",
+            "holdout": false,
+            "overlay": {
+              "family": "text",
+              "byteLength": 550,
+              "lineCount": 4,
+              "paragraphCount": 1,
+              "tokenCount": 5,
+              "uniqueTokenCount": 5,
+              "longestLineLength": 524,
+              "sampleTokens": [
+                "export",
+                "function",
+                "run",
+                "return",
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              ]
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "pdf-like",
+            "family": "pdf",
+            "holdout": true,
+            "overlay": {
+              "family": "pdf",
+              "byteLength": 154,
+              "format": "pdf",
+              "pageCountEstimate": 2,
+              "objectCountEstimate": 3,
+              "hasEmbeddedStreams": true
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "archive-like",
+            "family": "archive",
+            "holdout": true,
+            "overlay": {
+              "family": "archive",
+              "byteLength": 72,
+              "format": "zip",
+              "localEntryCountEstimate": 3,
+              "centralDirectoryEntryCountEstimate": 1
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "image-fixture",
+            "family": "image",
+            "holdout": false,
+            "overlay": {
+              "family": "image",
+              "byteLength": 33,
+              "format": "png",
+              "width": 320,
+              "height": 180
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "audio-fixture",
+            "family": "audio",
+            "holdout": true,
+            "overlay": {
+              "family": "media",
+              "byteLength": 140,
+              "format": "wav",
+              "channels": 2,
+              "sampleRate": 44100,
+              "bitsPerSample": 16
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "video-fixture",
+            "family": "video",
+            "holdout": false,
+            "overlay": {
+              "family": "media",
+              "byteLength": 58,
+              "format": "mp4",
+              "atoms": [
+                "ftyp",
+                "moov",
+                "trak",
+                "mdia"
+              ],
+              "atomCount": 4
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "mixed-snapshot",
+            "family": "mixed",
+            "holdout": false,
+            "overlay": {
+              "family": "json",
+              "valid": true,
+              "byteLength": 209,
+              "topLevelKeys": 2,
+              "pathCount": 11,
+              "samplePaths": [
+                "$.snapshot",
+                "$.files",
+                "$.files[0].path",
+                "$.files[0].hash",
+                "$.files[0].bytes",
+                "$.files[1].path",
+                "$.files[1].hash",
+                "$.files[1].bytes",
+                "$.files[2].path",
+                "$.files[2].hash",
+                "$.files[2].bytes"
+              ]
+            },
+            "passed": true
+          },
+          {
+            "corpusId": "pathological-random",
+            "family": "pathological",
+            "holdout": true,
+            "overlay": {
+              "family": "binary",
+              "byteLength": 2048,
+              "hexHead": "004992db2972bb09529be4327bc4125ba4ed3b84cd1b64adf6448dd6246db604"
+            },
+            "passed": false
+          },
+          {
+            "corpusId": "tiny-file",
+            "family": "pathological",
+            "holdout": false,
+            "overlay": {
+              "family": "binary",
+              "byteLength": 1,
+              "hexHead": "07"
+            },
+            "passed": false
+          },
+          {
+            "corpusId": "repeated-bytes",
+            "family": "pathological",
+            "holdout": false,
+            "overlay": {
+              "family": "binary",
+              "byteLength": 8192,
+              "hexHead": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a"
+            },
+            "passed": false
+          }
+        ],
+        "summary": {
+          "passCount": 9,
+          "holdoutPassCount": 3,
+          "coveredFamilies": [
+            "text",
+            "json",
+            "source",
+            "pdf",
+            "archive",
+            "image",
+            "audio",
+            "video",
+            "mixed"
+          ],
+          "overlayFamilyCount": 7
+        }
+      }
+    },
+    {
+      "experimentId": "torus_boundary_overlay_v1",
+      "version": 1,
+      "domainFamily": "arithmetic_torus_state",
+      "lane": "research_lane",
+      "status": "visualization-only",
+      "hypothesis": "Torus/boundary fields may remain useful as inspection overlays even when they do not replace arithmetic or canonical chunk truth.",
+      "targetTask": "boundary_explanation",
+      "corpusFamilies": [
+        "sampled_state"
+      ],
+      "canonicalBaseline": "relative_rgbd_overlay_v1",
+      "candidateMethod": "torus_boundary_overlay",
+      "metrics": [
+        "operatorVisibility",
+        "boundaryClusterCount"
+      ],
+      "passRule": "Research-only until it improves production or formal research gates",
+      "pass": null,
+      "results": null
+    }
+  ],
+  "summary": {
+    "acceptedProductionExperiments": [
+      "fixed_chunking_baseline_v1",
+      "streamed_zero_copy_envelope_v1",
+      "format_overlay_pack_v1"
+    ],
+    "visualizationOnlyExperiments": [
+      "relative_rgbd_overlay_v1",
+      "torus_boundary_overlay_v1"
+    ],
+    "runningExperiments": [
+      "content_defined_chunking_v2"
+    ],
+    "rejectedExperiments": []
+  }
+}

@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Research Ledger</title>
+  <style>
+    :root { --bg:#0b1220; --panel:#111a2b; --panel2:#0d1524; --line:#31445d; --ink:#edf3fb; --muted:#a7b8cf; --accent:#38bdf8; --ok:#22c55e; --warm:#f59e0b; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; color:var(--ink); background:radial-gradient(circle at top, #10203d 0%, var(--bg) 58%); }
+    .page { max-width:1480px; margin:0 auto; padding:24px; }
+    .top, .hero, .panel { background:rgba(17,26,43,.96); border:1px solid var(--line); border-radius:24px; box-shadow:0 18px 42px rgba(0,0,0,.24); }
+    .top, .hero, .panel { padding:18px 20px; }
+    .top { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:18px; }
+    .top a, button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; font:inherit; cursor:pointer; }
+    .hero { margin-bottom:18px; }
+    .hero h1 { margin:0 0 12px; font-size:2.5rem; }
+    .hint { color:var(--muted); line-height:1.65; }
+    .grid2, .grid3, .grid4, .cards { display:grid; gap:16px; }
+    .grid2 { grid-template-columns:1.3fr .7fr; }
+    .grid3 { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    .grid4, .cards { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+    .mono { font-family:Consolas, "Courier New", monospace; white-space:pre-wrap; word-break:break-word; font-size:.84rem; line-height:1.45; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; }
+    .badge { display:inline-flex; border-radius:999px; border:1px solid var(--line); background:#0a1220; padding:7px 10px; font-size:.82rem; }
+    .badge.ok { background:#123622; border-color:#20573a; color:#dcfce7; }
+    .badge.warn { background:#3b2a0d; border-color:#7c5413; color:#fef3c7; }
+    .card { background:var(--panel2); border:1px solid var(--line); border-radius:18px; padding:14px; }
+    .card strong { display:block; margin-bottom:8px; }
+    table { width:100%; border-collapse:collapse; }
+    th, td { padding:10px 8px; text-align:left; border-bottom:1px solid var(--line); vertical-align:top; }
+    th { color:var(--muted); text-transform:uppercase; font-size:.74rem; letter-spacing:.06em; }
+    @media (max-width: 1120px) { .grid2, .grid3 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/">Back to Hub</a>
+        <a href="/grid-storage-substrate.html">Grid Storage Demo</a>
+        <a href="/grid-frontier.html">Grid Frontier</a>
+        <a href="/runtime-metrics.html">Runtime Metrics</a>
+      </div>
+      <div class="badge-row">
+        <span class="badge">Production substrate first</span>
+        <span class="badge">Cross-domain sweep</span>
+        <span class="badge">Research + production lanes</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <h1>Grid Research Ledger</h1>
+      <p class="hint">This page is the operator-facing scorecard for the cross-domain grid program. The canonical storage spine remains raw bytes, content-addressed chunks, ordered topology, and deterministic replay. The research layer only promotes new overlays or methods when they improve a production target or survive a formal research gate without weakening the live system.</p>
+      <div class="badge-row" id="statusRow">
+        <span class="badge">Loading registry and results...</span>
+      </div>
+    </section>
+
+    <div class="grid4" id="summaryCards">
+      <div class="card"><strong>Accepted production</strong><div class="mono">Loading...</div></div>
+      <div class="card"><strong>Visualization only</strong><div class="mono">Loading...</div></div>
+      <div class="card"><strong>Running experiments</strong><div class="mono">Loading...</div></div>
+      <div class="card"><strong>Corpus coverage</strong><div class="mono">Loading...</div></div>
+    </div>
+
+    <div class="grid2" style="margin-top:18px;">
+      <section class="panel">
+        <h2>Research Summary</h2>
+        <div class="card">
+          <pre id="summaryBox" class="mono">Loading...</pre>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Commands</h2>
+        <div class="cards">
+          <div class="card"><strong>Registry</strong><pre id="registryCmd" class="mono">curl http://127.0.0.1:3000/api/grid/research/registry</pre></div>
+          <div class="card"><strong>Results</strong><pre id="resultsCmd" class="mono">curl http://127.0.0.1:3000/api/grid/research/results</pre></div>
+          <div class="card"><strong>Refresh results</strong><pre id="refreshCmd" class="mono">curl "http://127.0.0.1:3000/api/grid/research/results?refresh=1"</pre></div>
+          <div class="card"><strong>Script entrypoint</strong><pre class="mono">npm run research:grid</pre></div>
+        </div>
+        <div style="margin-top:12px;">
+          <button id="refreshBtn" type="button">Refresh Research Results</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel" style="margin-top:18px;">
+      <h2>Domain Taxonomy</h2>
+      <div id="domainCards" class="cards">
+        <div class="card"><strong>Loading...</strong><div class="mono">Loading registry...</div></div>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top:18px;">
+      <h2>Experiments</h2>
+      <div id="experimentTable" class="card">Loading experiments...</div>
+    </section>
+
+    <section class="panel" style="margin-top:18px;">
+      <h2>Corpus Families</h2>
+      <div id="corpusTable" class="card">Loading corpora...</div>
+    </section>
+
+    <section class="panel" style="margin-top:18px;">
+      <h2>Production Boundary</h2>
+      <div class="cards">
+        <div class="card">
+          <strong>Canonical truth</strong>
+          <div class="mono">raw bytes
+content-addressed chunks
+ordered NDJSON topology
+deterministic replay</div>
+        </div>
+        <div class="card">
+          <strong>Derived overlays</strong>
+          <div class="mono">relative RGBD lattice
+format-aware summaries
+compare overlays
+torus/boundary research views</div>
+        </div>
+        <div class="card">
+          <strong>Promotion rule</strong>
+          <div class="mono">No candidate alters canonical runtime behavior unless it passes production-lane gates. Research-only overlays can stay visible, but not authoritative.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const API_HOST = window.location.hostname === 'localhost' ? '127.0.0.1' : window.location.hostname;
+    const API = `${window.location.protocol}//${API_HOST}:3000`;
+
+    function setStatus(message, kind = '') {
+      document.getElementById('statusRow').innerHTML = `<span class="badge ${kind}">${message}</span>`;
+    }
+
+    async function fetchJson(url) {
+      const response = await fetch(url);
+      const text = await response.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch { throw new Error(text || `Request failed with ${response.status}`); }
+      if (!response.ok) throw new Error(data.error || `Request failed with ${response.status}`);
+      return data;
+    }
+
+    function renderSummaryCards(results) {
+      const cards = [
+        { title: 'Accepted production', body: (results.summary.acceptedProductionExperiments || []).join('\n') || 'None yet' },
+        { title: 'Visualization only', body: (results.summary.visualizationOnlyExperiments || []).join('\n') || 'None yet' },
+        { title: 'Running experiments', body: (results.summary.runningExperiments || []).join('\n') || 'None yet' },
+        { title: 'Corpus coverage', body: `${results.corpora.length} corpus entries\n${[...new Set(results.corpora.map((entry) => entry.family))].join(', ')}` }
+      ];
+      document.getElementById('summaryCards').innerHTML = cards.map((card) => `
+        <div class="card">
+          <strong>${card.title}</strong>
+          <div class="mono">${card.body}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderDomains(registry) {
+      document.getElementById('domainCards').innerHTML = (registry.domainFamilies || []).map((domain) => `
+        <div class="card">
+          <strong>${domain.label}</strong>
+          <div class="mono">key: ${domain.key}\nlane: ${domain.lane}</div>
+        </div>
+      `).join('');
+    }
+
+    function renderExperiments(results) {
+      const rows = (results.experiments || []).map((experiment) => `
+        <tr>
+          <td class="mono">${experiment.experimentId}</td>
+          <td>${experiment.domainFamily}</td>
+          <td>${experiment.lane}</td>
+          <td><span class="badge ${experiment.status === 'accepted' ? 'ok' : experiment.status === 'running' ? 'warn' : ''}">${experiment.status}</span></td>
+          <td>${experiment.pass == null ? '-' : experiment.pass ? 'pass' : 'not yet'}</td>
+          <td class="mono">${Object.entries(experiment.results?.summary || {}).map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : value}`).join('\n') || '-'}</td>
+        </tr>
+      `).join('');
+      document.getElementById('experimentTable').innerHTML = `<table><thead><tr><th>Experiment</th><th>Domain</th><th>Lane</th><th>Status</th><th>Gate</th><th>Summary</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderCorpora(results) {
+      const rows = (results.corpora || []).map((corpus) => `
+        <tr>
+          <td>${corpus.corpusId}</td>
+          <td>${corpus.family}</td>
+          <td>${corpus.contentType}</td>
+          <td>${corpus.fileName}</td>
+          <td>${corpus.holdout ? 'yes' : 'no'}</td>
+        </tr>
+      `).join('');
+      document.getElementById('corpusTable').innerHTML = `<table><thead><tr><th>Corpus</th><th>Family</th><th>Content type</th><th>File</th><th>Holdout</th></tr></thead><tbody>${rows}</tbody></table>`;
+    }
+
+    function renderSummaryBox(registry, results) {
+      document.getElementById('summaryBox').textContent = [
+        `primary goal: ${registry.primaryGoal}`,
+        `registry version: ${registry.version}`,
+        `result version: ${results.resultVersion}`,
+        `generated at: ${results.generatedAt}`,
+        '',
+        'accepted production experiments:',
+        ...((results.summary.acceptedProductionExperiments || []).map((entry) => `- ${entry}`)),
+        '',
+        'visualization-only experiments:',
+        ...((results.summary.visualizationOnlyExperiments || []).map((entry) => `- ${entry}`)),
+        '',
+        'running experiments:',
+        ...((results.summary.runningExperiments || []).map((entry) => `- ${entry}`))
+      ].join('\n');
+    }
+
+    async function load(refresh = false) {
+      try {
+        setStatus(refresh ? 'Refreshing research results...' : 'Loading research ledger...', 'warn');
+        const [registry, results] = await Promise.all([
+          fetchJson(`${API}/api/grid/research/registry`),
+          fetchJson(`${API}/api/grid/research/results${refresh ? '?refresh=1' : ''}`)
+        ]);
+        renderSummaryCards(results);
+        renderSummaryBox(registry, results);
+        renderDomains(registry);
+        renderExperiments(results);
+        renderCorpora(results);
+        setStatus(`Loaded ${results.experiments.length} experiments across ${results.corpora.length} corpora.`, 'ok');
+      } catch (error) {
+        setStatus(error.message, '');
+      }
+    }
+
+    document.getElementById('refreshBtn').addEventListener('click', () => load(true));
+    load(false);
+  </script>
+</body>
+</html>

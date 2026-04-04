@@ -2,6 +2,35 @@
 
 ## 2026-04-03
 
+### Grid storage integrity and persistence hardening
+
+- Added explicit grid-storage integrity status so historical metadata-only rows are reported as degraded instead of failing with opaque manifest errors
+- Added degraded NDJSON and SVG fallbacks for storage keys whose canonical runtime files are no longer recoverable
+- Updated the grid storage demo to surface integrity state in recent items and disable replay/content actions when a historical key is metadata-only
+- Added a persistent `runtime_data` Docker volume for the API and worker so canonical grid artifacts survive container rebuilds
+- Updated the storage substrate documentation to explain persistent runtime storage and degraded historical object behavior
+
+### Grid research ledger and streamed overlay hardening
+
+- Added a machine-readable grid research registry in `packages/grid-engine/src/grid-research-registry.json`
+- Added a reusable research sweep module in `packages/grid-engine/src/research.js`
+- Added `npm run research:grid` and the generated runtime cache at `runtime-data/grid-research/latest-results.json`
+- Added additive API routes:
+  - `/api/grid/research/registry`
+  - `/api/grid/research/results`
+  - `/api/grid/research/summary`
+- Added the new docs/operator page:
+  - `apps/docs-site/public/grid-research-ledger.html`
+- Extended runtime metrics with research summary and grid-storage totals/chunking breakdowns
+- Upgraded storage uploads so raw stream and multipart now both land on the same streamed storage-envelope builder
+- Added family-aware storage overlays and a dedicated overlay route:
+  - `/api/grid/storage/:storageKey/overlay`
+- Expanded compare output with overlay-aware diff summaries for text, JSON, image, media, archive, and PDF-like content
+- Persisted overlay and ingest metadata into `grid_storage` workflow context and artifacts
+- Updated the grid storage demo and landing page to surface the research ledger and overlay-aware storage model
+- Added the new engineering guide:
+  - `docs/GRID_RESEARCH_AND_VALIDATION.md`
+
 ### Grid storage artifact recovery hardening
 
 - Persisted full chunk topology and unique-chunk metadata into the `grid.storage.graph` artifact so the runtime retains enough canonical structure to reconstruct convenience artifacts

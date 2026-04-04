@@ -174,6 +174,23 @@ The current storage path now supports both:
 
 Both ingest modes land in the same canonical chunked substrate, so transport choice does not change stored identity.
 
+## Grid Research Ledger
+
+The storage/grid layer now has a formal validation program rather than ad hoc theory additions.
+
+That program introduces:
+
+- a machine-readable experiment registry
+- explicit `production_lane` and `research_lane` separation
+- bounded cross-domain corpus sweeps
+- pass/fail promotion gates before a candidate can influence canonical behavior
+
+This keeps the project honest:
+
+- canonical truth remains raw bytes, content-addressed chunks, ordered topology, and deterministic replay
+- overlays such as relative RGBD lattices, torus/boundary views, and family-aware diffs are derived layers
+- research-only ideas may remain visible, but they do not become authoritative runtime behavior unless they also pass production gates
+
 ## Load And Integrity Model
 
 The current repo now supports three meaningful integrity layers:

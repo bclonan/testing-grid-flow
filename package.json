@@ -27,7 +27,8 @@
     "test:e2e:firefox": "playwright test --project=firefox",
     "test:e2e:webkit": "playwright test --project=webkit",
     "load:test": "node scripts/load-test.js --count 50 --timeout-ms 120000 --poll-ms 1000",
-    "load:test:heavy": "node scripts/load-test.js --count 150 --timeout-ms 240000 --poll-ms 1500"
+    "load:test:heavy": "node scripts/load-test.js --count 150 --timeout-ms 240000 --poll-ms 1500",
+    "research:grid": "node scripts/grid-research-sweep.js"
   },
   "dependencies": {
     "busboy": "^1.6.0",

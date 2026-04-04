@@ -65,6 +65,7 @@ Full local verification:
 
 ```powershell
 npm run test:verify
+npm run research:grid
 ```
 
 ## Core URLs
@@ -85,6 +86,7 @@ npm run test:verify
 - [Session kernel runtime, observer-relative projections, intent surfaces, and replay checkpoints](docs/SESSION_KERNEL_ARCHITECTURE.md)
 - [Prompt splitting, variable extraction, and deterministic intent composition](docs/PROMPT_INTENT_COMPOSITION.md)
 - [Grid storage substrate, dual ingest, indexed bindings, replay, and access modes](docs/GRID_STORAGE_SUBSTRATE.md)
+- [Grid research ledger, cross-domain validation program, production vs research lanes, and experiment scorecards](docs/GRID_RESEARCH_AND_VALIDATION.md)
 - [Grid frontier, remaining limits, zero-copy chunking, and format-aware diff roadmap](docs/GRID_FRONTIER_AND_LIMITS.md)
 - [Local setup and operations](docs/LOCAL_SETUP_AND_EXTENSION.md)
 - [Builder transforms and chain step types](docs/BUILDER_TRANSFORMS.md)

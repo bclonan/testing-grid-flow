@@ -91,6 +91,7 @@ async function main() {
     if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
     if (!docsHtml.includes('Grid Storage Demo')) throw new Error('docs homepage grid storage demo link missing');
+    if (!docsHtml.includes('Research Ledger')) throw new Error('docs homepage research ledger link missing');
     if (!docsHtml.includes('Runtime Metrics')) throw new Error('docs homepage runtime metrics link missing');
     if (!docsHtml.includes('Universal Substrate')) throw new Error('docs homepage universal substrate link missing');
     if (!docsHtml.includes('Grid Collapse Demo')) throw new Error('docs homepage grid collapse demo link missing');
@@ -140,6 +141,12 @@ async function main() {
     if (!gridStorageHtml.includes('Replay Or Retrieve By Storage Key')) throw new Error('grid storage substrate retrieve flow missing');
     if (!gridStorageHtml.includes('Visual Artifact')) throw new Error('grid storage substrate visual artifact section missing');
 
+    console.log('0k. grid research ledger page copy');
+    const researchHtml = await fetch(`${DOCS}/grid-research-ledger.html`).then((r) => r.text());
+    if (!researchHtml.includes('Grid Research Ledger')) throw new Error('grid research ledger page missing');
+    if (!researchHtml.includes('Domain Taxonomy')) throw new Error('grid research domain taxonomy section missing');
+    if (!researchHtml.includes('Experiments')) throw new Error('grid research experiments section missing');
+
     console.log('1. health');
     const health = await fetch(`${API}/health`).then((r) => r.json());
     console.log('health', health);
@@ -148,6 +155,7 @@ async function main() {
     const runtimeMetrics = await fetch(`${API}/api/runtime/metrics`).then((r) => r.json());
     if (!runtimeMetrics.grid) throw new Error('runtime metrics grid missing');
     if (!runtimeMetrics.streams) throw new Error('runtime metrics streams missing');
+    if (!runtimeMetrics.research?.summary) throw new Error('runtime metrics research summary missing');
     if (!runtimeMetrics.database?.tableCounts?.workflows && runtimeMetrics.database?.tableCounts?.workflows !== 0) throw new Error('runtime metrics workflow counts missing');
     if (!Array.isArray(runtimeMetrics.database?.relationSizes)) throw new Error('runtime metrics relation sizes missing');
 
@@ -185,6 +193,7 @@ async function main() {
     if (!gridStored.links?.visual) throw new Error('grid storage visual link missing');
     if (!gridStored.representation?.canonicalReplayByteLength) throw new Error('grid storage canonical replay bytes missing');
     if (!gridStored.representation?.sampledRepresentationByteLength && gridStored.representation?.sampledRepresentationByteLength !== 0) throw new Error('grid storage sampled representation bytes missing');
+    if (gridStored.integrity?.canReplay !== true) throw new Error('grid storage should report replayable integrity for fresh objects');
     const gridManifestBlocked = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}`).then((r) => r.json());
     if (gridManifestBlocked.accessGranted !== false) throw new Error('grid storage should redact manifest for incorrect observer');
     const gridManifestAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}?role=ops`).then((r) => r.json());
@@ -219,9 +228,20 @@ async function main() {
     const gridList = await fetch(`${API}/api/grid/storage`).then((r) => r.json());
     const storedListItem = (gridList.items || []).find((item) => item.storageKey === gridStored.storageKey);
     if (!storedListItem?.representation?.canonicalReplayByteLength) throw new Error('grid storage list representation missing');
+    if (!storedListItem?.integrity || storedListItem.integrity.canReplay !== true) throw new Error('grid storage list integrity missing');
     const gridCompare = await fetch(`${API}/api/grid/storage/compare?left=${gridStored.storageKey}&right=${gridStored.storageKey}`).then((r) => r.json());
     if (!gridCompare.diff?.sameContent) throw new Error('grid compare should mark identical keys as same content');
     if (!gridCompare.analysis?.summary) throw new Error('grid compare should include analysis summary');
+    if (!gridCompare.analysis?.overlays?.left) throw new Error('grid compare should include overlay summaries');
+    const gridOverlay = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/overlay?role=ops`).then((r) => r.json());
+    if (!gridOverlay.overlay?.family) throw new Error('grid overlay route failed');
+
+    console.log('3bb. grid research registry and results');
+    const researchRegistry = await fetch(`${API}/api/grid/research/registry`).then((r) => r.json());
+    if (!Array.isArray(researchRegistry.domainFamilies) || !researchRegistry.domainFamilies.length) throw new Error('grid research registry missing domain families');
+    const researchResults = await fetch(`${API}/api/grid/research/results`).then((r) => r.json());
+    if (!Array.isArray(researchResults.experiments) || !researchResults.experiments.length) throw new Error('grid research results missing experiments');
+    if (!researchResults.summary?.acceptedProductionExperiments) throw new Error('grid research results missing summary');
 
     console.log('3ba. grid storage multipart upload');
     const multipartForm = new FormData();

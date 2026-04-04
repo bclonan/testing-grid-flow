@@ -61,6 +61,145 @@ function safeUtf8Preview(buffer, maxLength = 2000) {
   }
 }
 
+function maybeJsonParse(buffer) {
+  try {
+    return JSON.parse(buffer.toString('utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function collectJsonPaths(value, prefix = '$') {
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => collectJsonPaths(item, `${prefix}[${index}]`));
+  }
+  if (value && typeof value === 'object') {
+    return Object.entries(value).flatMap(([key, nested]) => {
+      const nextPrefix = `${prefix}.${key}`;
+      return [nextPrefix, ...collectJsonPaths(nested, nextPrefix)];
+    });
+  }
+  return [];
+}
+
+function countParagraphs(text) {
+  return text.split(/\r?\n\s*\r?\n/).filter((entry) => entry.trim()).length;
+}
+
+function tokenizeText(text) {
+  return (text.match(/[A-Za-z0-9_./:-]+/g) || []).map((token) => token.toLowerCase());
+}
+
+function sniffPngDimensions(buffer) {
+  if (buffer.length < 24) return null;
+  if (buffer.subarray(0, 8).toString('hex') !== '89504e470d0a1a0a') return null;
+  return {
+    format: 'png',
+    width: buffer.readUInt32BE(16),
+    height: buffer.readUInt32BE(20)
+  };
+}
+
+function sniffGifDimensions(buffer) {
+  if (buffer.length < 10) return null;
+  const header = buffer.subarray(0, 6).toString('ascii');
+  if (header !== 'GIF87a' && header !== 'GIF89a') return null;
+  return {
+    format: 'gif',
+    width: buffer.readUInt16LE(6),
+    height: buffer.readUInt16LE(8)
+  };
+}
+
+function sniffJpegDimensions(buffer) {
+  if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 9 < buffer.length) {
+    if (buffer[offset] !== 0xff) {
+      offset += 1;
+      continue;
+    }
+    const marker = buffer[offset + 1];
+    const length = buffer.readUInt16BE(offset + 2);
+    if (length < 2) break;
+    const isStartOfFrame = [0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].includes(marker);
+    if (isStartOfFrame && offset + 8 < buffer.length) {
+      return {
+        format: 'jpeg',
+        height: buffer.readUInt16BE(offset + 5),
+        width: buffer.readUInt16BE(offset + 7)
+      };
+    }
+    offset += 2 + length;
+  }
+  return null;
+}
+
+function sniffImageSummary(buffer) {
+  return sniffPngDimensions(buffer) || sniffGifDimensions(buffer) || sniffJpegDimensions(buffer);
+}
+
+function sniffPdfSummary(buffer) {
+  const text = safeUtf8Preview(buffer, 200000);
+  if (!text.includes('%PDF-')) return null;
+  const pageMatches = text.match(/\/Type\s*\/Page\b/g) || [];
+  const objectMatches = text.match(/\b\d+\s+\d+\s+obj\b/g) || [];
+  return {
+    format: 'pdf',
+    pageCountEstimate: pageMatches.length,
+    objectCountEstimate: objectMatches.length,
+    hasEmbeddedStreams: /stream[\r\n]/.test(text)
+  };
+}
+
+function sniffZipSummary(buffer) {
+  if (buffer.length < 4 || buffer.subarray(0, 2).toString('ascii') !== 'PK') return null;
+  const localEntryMatches = buffer.toString('binary').match(/PK\x03\x04/g) || [];
+  const centralDirMatches = buffer.toString('binary').match(/PK\x01\x02/g) || [];
+  return {
+    format: 'zip',
+    localEntryCountEstimate: localEntryMatches.length,
+    centralDirectoryEntryCountEstimate: centralDirMatches.length
+  };
+}
+
+function sniffMediaSummary(buffer, contentType = '') {
+  const normalizedType = String(contentType || '').toLowerCase();
+  if (normalizedType.startsWith('video/mp4') || normalizedType.startsWith('audio/mp4')) {
+    const binary = buffer.toString('binary');
+    const atomMatches = binary.match(/[A-Za-z0-9]{4}/g) || [];
+    const commonAtoms = ['ftyp', 'moov', 'mdat', 'trak', 'mvhd', 'tkhd', 'mdia', 'minf', 'stbl'];
+    const atoms = [...new Set(atomMatches.filter((atom) => commonAtoms.includes(atom)))];
+    return {
+      format: 'mp4',
+      atoms,
+      atomCount: atoms.length
+    };
+  }
+  if (normalizedType.startsWith('audio/wav')) {
+    if (buffer.length < 44) return { format: 'wav' };
+    return {
+      format: 'wav',
+      channels: buffer.readUInt16LE(22),
+      sampleRate: buffer.readUInt32LE(24),
+      bitsPerSample: buffer.readUInt16LE(34)
+    };
+  }
+  return null;
+}
+
+function detectOverlayFamily(contentType = '', fileName = '') {
+  const type = String(contentType || '').toLowerCase();
+  const lowerName = String(fileName || '').toLowerCase();
+  if (type.startsWith('image/') || /\.(png|gif|jpe?g|webp|bmp|svg)$/.test(lowerName)) return 'image';
+  if (type.startsWith('video/') || type.startsWith('audio/') || /\.(mp4|mov|m4a|mp3|wav|ogg)$/.test(lowerName)) return 'media';
+  if (type.includes('pdf') || /\.pdf$/.test(lowerName)) return 'pdf';
+  if (type.includes('zip') || type.includes('tar') || /\.(zip|jar|war|tar|tgz|gz)$/.test(lowerName)) return 'archive';
+  if (type.includes('json') || /\.json$/.test(lowerName)) return 'json';
+  if (type.startsWith('text/') || type.includes('xml') || type.includes('javascript') || type.includes('yaml') || type.includes('csv') || /\.(txt|md|html?|css|js|ts|tsx|jsx|xml|yaml|yml|csv)$/.test(lowerName)) return 'text';
+  return 'binary';
+}
+
 function nextPowerOfTwo(value) {
   let power = 1;
   while (power < value) power <<= 1;
@@ -386,6 +525,88 @@ export class GridEngine {
     };
   }
 
+  buildFormatOverlay(input, { contentType = 'application/octet-stream', fileName = '' } = {}) {
+    const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
+    const family = detectOverlayFamily(contentType, fileName);
+    const preview = safeUtf8Preview(buffer, 24000);
+
+    if (family === 'json') {
+      const parsed = maybeJsonParse(buffer);
+      if (!parsed) {
+        return { family: 'json', valid: false, byteLength: buffer.length };
+      }
+      const paths = [...new Set(collectJsonPaths(parsed))];
+      return {
+        family: 'json',
+        valid: true,
+        byteLength: buffer.length,
+        topLevelKeys: Object.keys(parsed && typeof parsed === 'object' ? parsed : {}).length,
+        pathCount: paths.length,
+        samplePaths: paths.slice(0, 24)
+      };
+    }
+
+    if (family === 'text') {
+      const text = preview || buffer.toString('utf8');
+      const lines = text.split(/\r?\n/);
+      const paragraphs = countParagraphs(text);
+      const tokens = tokenizeText(text);
+      const uniqueTokens = new Set(tokens);
+      return {
+        family: 'text',
+        byteLength: buffer.length,
+        lineCount: lines.length,
+        paragraphCount: paragraphs,
+        tokenCount: tokens.length,
+        uniqueTokenCount: uniqueTokens.size,
+        longestLineLength: lines.reduce((max, line) => Math.max(max, line.length), 0),
+        sampleTokens: [...uniqueTokens].slice(0, 24)
+      };
+    }
+
+    if (family === 'image') {
+      const image = sniffImageSummary(buffer);
+      return {
+        family: 'image',
+        byteLength: buffer.length,
+        ...(image || { format: 'image', width: null, height: null })
+      };
+    }
+
+    if (family === 'pdf') {
+      const pdf = sniffPdfSummary(buffer);
+      return {
+        family: 'pdf',
+        byteLength: buffer.length,
+        ...(pdf || { format: 'pdf', pageCountEstimate: 0, objectCountEstimate: 0, hasEmbeddedStreams: false })
+      };
+    }
+
+    if (family === 'archive') {
+      const zip = sniffZipSummary(buffer);
+      return {
+        family: 'archive',
+        byteLength: buffer.length,
+        ...(zip || { format: 'archive', localEntryCountEstimate: 0, centralDirectoryEntryCountEstimate: 0 })
+      };
+    }
+
+    if (family === 'media') {
+      const media = sniffMediaSummary(buffer, contentType);
+      return {
+        family: 'media',
+        byteLength: buffer.length,
+        ...(media || { format: 'media' })
+      };
+    }
+
+    return {
+      family: 'binary',
+      byteLength: buffer.length,
+      hexHead: buffer.subarray(0, 32).toString('hex')
+    };
+  }
+
   chunkBufferFixed(input, { chunkSize = 65536 } = {}) {
     const buffer = Buffer.isBuffer(input) ? input : Buffer.from(input || []);
     const chunks = [];
@@ -578,6 +799,173 @@ export class GridEngine {
           chunkCount: chunkPlan.stats.chunkCount,
           uniqueChunkCount: chunkPlan.stats.uniqueChunkCount,
           dedupeRatio: chunkPlan.stats.dedupeRatio
+        }
+      }
+    };
+  }
+
+  async buildStorageEnvelopeFromStream(stream, {
+    chunkSize = 65536,
+    chunkingAlgorithm = 'content-defined',
+    minChunkSize,
+    maxChunkSize,
+    sampleBytes = 8192,
+    onChunk = null,
+    onData = null
+  } = {}) {
+    const normalizedChunkSize = Math.max(1024, Number(chunkSize || 65536));
+    const algorithm = chunkingAlgorithm === 'fixed' ? 'fixed' : 'content-defined';
+    const avgChunkSize = nextPowerOfTwo(normalizedChunkSize);
+    const normalizedMinChunkSize = algorithm === 'fixed'
+      ? normalizedChunkSize
+      : Math.max(2048, Number(minChunkSize || Math.floor(avgChunkSize / 4)));
+    const normalizedMaxChunkSize = algorithm === 'fixed'
+      ? normalizedChunkSize
+      : Math.max(Number(maxChunkSize || avgChunkSize * 2), normalizedMinChunkSize + 1);
+    const mask = avgChunkSize - 1;
+    const fileHash = crypto.createHash('sha256');
+    const chunkEntries = [];
+    const uniqueChunks = new Map();
+    const sampleSlices = [];
+    let sampledBytes = 0;
+    let byteLength = 0;
+    let pendingParts = [];
+    let pendingLength = 0;
+    let rolling = 0;
+    let start = 0;
+
+    const finalizePendingChunk = async () => {
+      if (!pendingLength) return;
+      const chunkBuffer = Buffer.concat(pendingParts, pendingLength);
+      const chunkHash = this.hashBuffer(chunkBuffer);
+      const chunkIndex = chunkEntries.length;
+      const isNewUniqueChunk = !uniqueChunks.has(chunkHash);
+      const entry = {
+        index: chunkIndex,
+        start,
+        length: chunkBuffer.length,
+        hash: chunkHash,
+        bucket: chunkIndex
+      };
+      chunkEntries.push(entry);
+      if (isNewUniqueChunk) {
+        uniqueChunks.set(chunkHash, {
+          hash: chunkHash,
+          byteLength: chunkBuffer.length,
+          sampleHex: chunkBuffer.subarray(0, 24).toString('hex')
+        });
+      }
+      if (typeof onChunk === 'function') {
+        await onChunk({ entry, buffer: chunkBuffer, isNewUniqueChunk });
+      }
+      start += chunkBuffer.length;
+      pendingParts = [];
+      pendingLength = 0;
+      rolling = 0;
+    };
+
+    for await (const piece of stream) {
+      const chunk = Buffer.isBuffer(piece) ? piece : Buffer.from(piece);
+      if (!chunk.length) continue;
+      fileHash.update(chunk);
+      byteLength += chunk.length;
+      if (typeof onData === 'function') {
+        await onData(chunk);
+      }
+      if (sampledBytes < sampleBytes) {
+        const sampleSlice = chunk.subarray(0, Math.min(chunk.length, sampleBytes - sampledBytes));
+        sampleSlices.push(sampleSlice);
+        sampledBytes += sampleSlice.length;
+      }
+
+      let segmentStart = 0;
+      for (let index = 0; index < chunk.length; index += 1) {
+        const value = chunk[index];
+        pendingLength += 1;
+        if (algorithm === 'fixed') {
+          if (pendingLength < normalizedChunkSize) continue;
+        } else {
+          rolling = (((rolling << 5) - rolling) + value) >>> 0;
+          const atBoundary =
+            pendingLength >= normalizedMinChunkSize &&
+            (((rolling & mask) === 0) || pendingLength >= normalizedMaxChunkSize);
+          if (!atBoundary) continue;
+        }
+
+        pendingParts.push(chunk.subarray(segmentStart, index + 1));
+        segmentStart = index + 1;
+        await finalizePendingChunk();
+      }
+
+      if (segmentStart < chunk.length) {
+        pendingParts.push(chunk.subarray(segmentStart));
+      }
+    }
+
+    await finalizePendingChunk();
+
+    const sampledBuffer = Buffer.concat(sampleSlices, sampledBytes);
+    const sampledProjection = this.encodeBuffer(sampledBuffer, { chunkSize: Math.min(256, normalizedChunkSize) });
+    const relativeLattice = this.buildRelativeRgbdLattice(sampledProjection.points);
+    const generatorPreview = chunkEntries.map((chunk) => ({
+      generatorId: `chunk:${chunk.index}`,
+      algorithm: `content-addressed-${algorithm}`,
+      chunkIndex: chunk.index,
+      hash: chunk.hash,
+      start: chunk.start,
+      length: chunk.length,
+      bucket: chunk.bucket
+    }));
+    const sampledCompressedPointBytes = Buffer.byteLength(JSON.stringify(sampledProjection.compressedPoints), 'utf8');
+    const sampledRelativeLatticeBytes = Buffer.byteLength(JSON.stringify(relativeLattice), 'utf8');
+    const generatorBytes = Buffer.byteLength(JSON.stringify(generatorPreview), 'utf8');
+    const stateHash = fileHash.digest('hex');
+
+    return {
+      stateHash,
+      byteLength,
+      preview: {
+        utf8: safeUtf8Preview(sampledBuffer),
+        hexHead: sampledBuffer.subarray(0, 48).toString('hex'),
+        isTextLike: Boolean(safeUtf8Preview(sampledBuffer))
+      },
+      chunkPlan: {
+        chunks: chunkEntries,
+        uniqueChunks: Array.from(uniqueChunks.values()),
+        stats: {
+          algorithm,
+          chunkSize: algorithm === 'fixed' ? normalizedChunkSize : avgChunkSize,
+          avgChunkSize: algorithm === 'fixed' ? normalizedChunkSize : avgChunkSize,
+          minChunkSize: normalizedMinChunkSize,
+          maxChunkSize: normalizedMaxChunkSize,
+          chunkCount: chunkEntries.length,
+          uniqueChunkCount: uniqueChunks.size,
+          dedupeRatio: chunkEntries.length ? Number((uniqueChunks.size / chunkEntries.length).toFixed(4)) : 0
+        }
+      },
+      graph: {
+        model: 'content-addressed-chunk-graph',
+        compressedPoints: sampledProjection.compressedPoints,
+        relativeLattice,
+        generators: generatorPreview,
+        stats: {
+          byteLength,
+          sampledByteLength: sampledBuffer.length,
+          sampledPointCount: sampledProjection.points.length,
+          sampledCompressedPointCount: sampledProjection.compressedPoints.length,
+          sampledRelativeDeltaCount: relativeLattice.stats.deltaCount,
+          sampledRelativeDeltaSignatureCount: relativeLattice.stats.uniqueDeltaCount,
+          sampledCompressedPointBytes,
+          sampledRelativeLatticeBytes,
+          sampledGeneratorBytes: generatorBytes,
+          sampledRepresentationByteLength: sampledCompressedPointBytes + sampledRelativeLatticeBytes + generatorBytes,
+          chunkingAlgorithm: algorithm,
+          chunkSize: algorithm === 'fixed' ? normalizedChunkSize : avgChunkSize,
+          minChunkSize: normalizedMinChunkSize,
+          maxChunkSize: normalizedMaxChunkSize,
+          chunkCount: chunkEntries.length,
+          uniqueChunkCount: uniqueChunks.size,
+          dedupeRatio: chunkEntries.length ? Number((uniqueChunks.size / chunkEntries.length).toFixed(4)) : 0
         }
       }
     };

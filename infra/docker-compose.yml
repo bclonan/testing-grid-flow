@@ -27,6 +27,8 @@ services:
       - .env
     ports:
       - "3000:3000"
+    volumes:
+      - runtime_data:/app/runtime-data
     depends_on:
       db:
         condition: service_healthy
@@ -39,6 +41,8 @@ services:
     command: node apps/worker/src/index.js
     env_file:
       - .env
+    volumes:
+      - runtime_data:/app/runtime-data
     depends_on:
       db:
         condition: service_healthy
@@ -101,3 +105,4 @@ services:
 
 volumes:
   postgres_data:
+  runtime_data:
