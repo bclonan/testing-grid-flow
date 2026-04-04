@@ -38,14 +38,18 @@ This feature demonstrates that the runtime can:
 | Route | Purpose |
 |---|---|
 | `GET /api/grid/storage` | list recent stored grid objects |
+| `GET /api/grid/storage/bindings` | list explicit access bindings layered over canonical content |
+| `GET /api/grid/storage/compare?left=...&right=...` | compare two stored versions by chunk reuse and changed regions |
 | `POST /api/grid/storage/store` | store text or base64 content |
-| `POST /api/grid/storage/upload` | raw binary upload path for arbitrary file types |
+| `POST /api/grid/storage/upload` | streamed binary upload path for arbitrary file types |
+| `POST /api/grid/storage/:storageKey/bind` | create an additional access binding for an existing canonical storage object |
 | `GET /api/grid/storage/:storageKey` | load manifest with redacted or full observer-relative response |
 | `GET /api/grid/storage/:storageKey/replay` | rebuild content from the ordered chunk manifest |
 | `GET /api/grid/storage/:storageKey/content` | retrieve stored raw content when access is granted |
 | `GET /api/grid/storage/:storageKey/blob` | stream the original stored file bytes back with the original content type |
 | `GET /api/grid/storage/:storageKey/graph.ndjson` | download the ordered NDJSON replay manifest |
 | `GET /api/grid/storage/:storageKey/visual.svg` | retrieve the derived SVG visual artifact for the same stored state |
+| `GET /api/grid/storage/bindings/:bindingKey/*` | read the same canonical content through a separate binding-specific access layer |
 
 ## Storage Model
 
@@ -61,6 +65,34 @@ Each stored object gets:
 - content-addressed chunk files under `runtime-data/grid-storage/chunks/<chunkHash>.bin`
 
 The `storageKey` is the SHA-256 hash of the raw bytes.
+
+Because the key is content-addressed, the same bytes map back to the same canonical stored object. In the current model:
+
+- re-uploading the same bytes reuses the same canonical storage object
+- the originally stored metadata/access policy stays authoritative for that storage key
+- later callers get the existing object back instead of mutating its identity in place
+
+That keeps dedupe honest and avoids "same content, different access policy" drift on the same key.
+
+## Binding Model
+
+Bindings solve the next problem cleanly:
+
+- one content hash should stay one canonical stored object
+- different consumers may still need different access handles
+
+The binding layer now allows:
+
+- one canonical `storageKey`
+- many explicit `bindingKey` objects
+- each binding with its own access policy and name
+- canonical replay/content bytes still coming from the same underlying storage object
+
+That means:
+
+- the storage key remains the content identity
+- the binding key becomes the access/share identity
+- bindings do not mutate canonical content metadata in place
 
 The canonical lossless guarantee comes from:
 
@@ -203,6 +235,19 @@ Replay can happen in two ways:
 
 The replay endpoint returns whether the replayed bytes match the stored manifest hash.
 
+If the canonical manifest or chunk files are missing, the runtime now returns a clear missing-artifact response instead of a generic filesystem crash.
+
+## Version Compare
+
+The compare route and demo panel now show:
+
+- whether two storage keys are identical
+- how many unique chunks are shared
+- how many bytes are shared through chunk reuse
+- which chunk regions changed by ordinal position
+
+This is the practical view of "small changes over large files" in the current system.
+
 ## Demo Page
 
 Open:
@@ -224,6 +269,8 @@ Use it to:
 11. fetch the NDJSON replay manifest
 12. test retrieval with or without the right role/share key
 13. compare original size, canonical replay size, relative index size, total stored bytes, and dedupe/write costs in the representation cards and recent-items table
+14. create a second binding over the same storage key without changing canonical content identity
+15. compare two versions to inspect shared chunks and changed regions
 
 ## Code Surfaces
 

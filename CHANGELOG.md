@@ -16,6 +16,11 @@
 - Normalized interactive docs-site API access to prefer `127.0.0.1` when the page is opened on `localhost`, which fixes browser-side hangs on this Windows host for:
   - the scoped multi-subscriber channel demo
   - the grid storage substrate demo
+- Hardened content-addressed reuse so re-uploading the same bytes no longer returns misleading new metadata/access for an already-stored object; the canonical stored manifest stays authoritative for that key
+- Added a binding layer for grid storage so one canonical content hash can now expose multiple explicit access handles without mutating the underlying stored object
+- Added a compare route and demo path for inspecting shared chunks and changed chunk regions between two stored versions
+- Switched the main binary upload route to streamed ingress on the API side so large uploads no longer depend on Express raw-body buffering semantics
+- Added clearer missing-artifact handling so missing manifests, chunks, or visuals return explicit storage errors instead of opaque filesystem crashes
 - Expanded the hub and storage docs copy so the representation economics are visible from the main landing path and the storage guide
 - Revalidated with:
   - `npm test`

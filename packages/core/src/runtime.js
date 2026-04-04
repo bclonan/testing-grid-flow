@@ -516,6 +516,34 @@ export class RuntimeStore {
     return rows;
   }
 
+  async findGridStorageBinding(bindingKey) {
+    const { rows } = await getPool().query(
+      `SELECT *
+         FROM workflows
+        WHERE type = $1
+          AND context_json->>'kind' = 'grid_storage_binding'
+          AND context_json->>'bindingKey' = $2
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [WORKFLOW_TYPES.KV_BINDING, bindingKey]
+    );
+    return rows[0] || null;
+  }
+
+  async listGridStorageBindings(limit = 20) {
+    const safeLimit = Math.max(1, Math.min(Number(limit || 20), 100));
+    const { rows } = await getPool().query(
+      `SELECT id, type, status, context_json, created_at, updated_at
+         FROM workflows
+        WHERE type = $1
+          AND context_json->>'kind' = 'grid_storage_binding'
+        ORDER BY created_at DESC
+        LIMIT $2`,
+      [WORKFLOW_TYPES.KV_BINDING, safeLimit]
+    );
+    return rows;
+  }
+
   async createGridStorageWorkflow({
     senderId = 'grid-storage',
     storageKey,
@@ -601,6 +629,7 @@ export class RuntimeStore {
         stateHash,
         compressedPoints: graph.compressedPoints || [],
         generators: (graph.generators || []).slice(0, 64),
+        relativeLattice: graph.relativeLattice || null,
         stats: graph.stats || {}
       });
       await this._insertArtifact(client, workflowId, 'grid.storage.visual', 1, {
@@ -632,6 +661,83 @@ export class RuntimeStore {
         storageKey
       });
       return { workflowId, headId, storageKey, reused: false };
+    });
+  }
+
+  async createGridStorageBinding({
+    senderId = 'grid-storage-binding',
+    bindingKey,
+    storageKey,
+    name = '',
+    access = {},
+    metadata = {}
+  }) {
+    return withTransaction(async (client) => {
+      const existing = (await client.query(
+        `SELECT id, current_head_id
+           FROM workflows
+          WHERE type = $1
+            AND context_json->>'kind' = 'grid_storage_binding'
+            AND context_json->>'bindingKey' = $2
+          ORDER BY created_at DESC
+          LIMIT 1`,
+        [WORKFLOW_TYPES.KV_BINDING, bindingKey]
+      )).rows[0];
+      if (existing) {
+        return { workflowId: existing.id, headId: existing.current_head_id, bindingKey, storageKey, reused: true };
+      }
+
+      const workflowId = uuid();
+      const patchId = uuid();
+      const headId = uuid();
+      const context = {
+        kind: 'grid_storage_binding',
+        bindingKey,
+        storageKey,
+        name,
+        access,
+        metadata,
+        createdBy: senderId,
+        createdAt: new Date().toISOString()
+      };
+
+      await client.query(
+        `INSERT INTO workflows (id, type, status, account_id, context_json, current_head_id)
+         VALUES ($1, $2, $3, NULL, $4, $5)`,
+        [workflowId, WORKFLOW_TYPES.KV_BINDING, WORKFLOW_STATUS.COMPLETED, JSON.stringify(context), headId]
+      );
+      await client.query(
+        `INSERT INTO patch_bundles (id, workflow_id, actor_id, parent_head_id, changes_json, state_hash)
+         VALUES ($1, $2, $3, NULL, $4, $5)`,
+        [patchId, workflowId, senderId, JSON.stringify([{ path: 'gridStorageBinding', op: 'set', value: context }]), hashJson(context)]
+      );
+      await client.query(
+        `INSERT INTO heads (id, workflow_id, parent_id, committed_by, status, summary, state_hash)
+         VALUES ($1, $2, NULL, $3, $4, $5, $6)`,
+        [headId, workflowId, senderId, WORKFLOW_STATUS.COMPLETED, `Bound ${storageKey} as ${bindingKey}`, hashJson(context)]
+      );
+
+      await this._insertArtifact(client, workflowId, 'grid.storage.binding', 1, {
+        workflowId,
+        bindingKey,
+        storageKey,
+        name,
+        access,
+        metadata
+      });
+      await this._insertEvent(client, workflowId, EVENT_TYPES.ARTIFACT_UPDATED, {
+        workflowId,
+        artifactType: 'grid.storage.binding',
+        version: 1
+      });
+      await this._insertEvent(client, workflowId, EVENT_TYPES.HEAD_UPDATED, {
+        workflowId,
+        headId,
+        summary: `Grid storage binding created for ${storageKey}`,
+        bindingKey,
+        storageKey
+      });
+      return { workflowId, headId, bindingKey, storageKey, reused: false };
     });
   }
 

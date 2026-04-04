@@ -108,11 +108,12 @@ async function main() {
     if (dec.text !== text) throw new Error('grid decode mismatch');
 
     console.log('3b. grid storage substrate store and replay');
+    const gridStorageSmokePayload = `grid storage smoke payload ${Date.now()} ${Math.random()}`;
     const gridStored = await fetch(`${API}/api/grid/storage/store`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            text: 'grid storage smoke payload',
+            text: gridStorageSmokePayload,
             fileName: 'smoke-grid.txt',
             contentType: 'text/plain',
             visibility: 'role',
@@ -134,7 +135,7 @@ async function main() {
     const gridReplayAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/replay?role=ops`).then((r) => r.json());
     if (!gridReplayAllowed.replay?.matchesManifestHash) throw new Error('grid replay hash mismatch');
     const gridContentAllowed = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/content?role=ops`).then((r) => r.json());
-    if (gridContentAllowed.utf8 !== 'grid storage smoke payload') throw new Error('grid stored content retrieval failed');
+    if (gridContentAllowed.utf8 !== gridStorageSmokePayload) throw new Error('grid stored content retrieval failed');
     const gridNdjson = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/graph.ndjson?role=ops`).then((r) => r.text());
     if (!gridNdjson.includes('"type":"manifest"') || !gridNdjson.includes('"type":"chunk"')) throw new Error('grid NDJSON manifest export failed');
     const gridVisual = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/visual.svg?role=ops`).then((r) => r.text());
@@ -142,11 +143,31 @@ async function main() {
     const gridBlob = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/blob?role=ops`);
     if (!gridBlob.ok) throw new Error('grid blob route failed');
     if (!String(gridBlob.headers.get('content-type') || '').includes('text/plain')) throw new Error('grid blob content type mismatch');
+    const gridBinding = await fetch(`${API}/api/grid/storage/${gridStored.storageKey}/bind`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            name: 'smoke-public-binding',
+            visibility: 'public',
+            senderId: 'smoke-grid-demo'
+        })
+    }).then((r) => r.json());
+    if (!gridBinding.bindingKey) throw new Error('grid binding creation failed');
+    const gridBindingManifest = await fetch(`${API}/api/grid/storage/bindings/${gridBinding.bindingKey}`).then((r) => r.json());
+    if (gridBindingManifest.binding?.storageKey !== gridStored.storageKey) throw new Error('grid binding manifest storage key mismatch');
+    const gridBindingReplay = await fetch(`${API}/api/grid/storage/bindings/${gridBinding.bindingKey}/replay`).then((r) => r.json());
+    if (!gridBindingReplay.replay?.matchesManifestHash) throw new Error('grid binding replay failed');
     const gridList = await fetch(`${API}/api/grid/storage`).then((r) => r.json());
     const storedListItem = (gridList.items || []).find((item) => item.storageKey === gridStored.storageKey);
     if (!storedListItem?.representation?.canonicalReplayByteLength) throw new Error('grid storage list representation missing');
+    const gridCompare = await fetch(`${API}/api/grid/storage/compare?left=${gridStored.storageKey}&right=${gridStored.storageKey}`).then((r) => r.json());
+    if (!gridCompare.diff?.sameContent) throw new Error('grid compare should mark identical keys as same content');
 
     console.log('3c. grid storage raw upload');
+    const rawUploadBody = Buffer.concat([
+        Buffer.from([0, 1, 2, 3, 250, 251, 252, 253, 254, 255]),
+        Buffer.from(`${Date.now()}-${Math.random()}`, 'utf8')
+    ]);
     const rawUpload = await fetch(`${API}/api/grid/storage/upload`, {
         method: 'POST',
         headers: {
@@ -156,13 +177,46 @@ async function main() {
             'x-share-key': 'raw-share',
             'x-sender-id': 'smoke-raw'
         },
-        body: Buffer.from([0, 1, 2, 3, 250, 251, 252, 253, 254, 255])
+        body: rawUploadBody
     }).then((r) => r.json());
     if (!rawUpload.storageKey) throw new Error('raw upload failed');
     const rawReplayBlocked = await fetch(`${API}/api/grid/storage/${rawUpload.storageKey}/replay`).then((r) => r.json());
     if (rawReplayBlocked.accessGranted !== false) throw new Error('raw upload should require access');
     const rawReplayAllowed = await fetch(`${API}/api/grid/storage/${rawUpload.storageKey}/replay?shareKey=raw-share`).then((r) => r.json());
     if (!rawReplayAllowed.replay?.matchesManifestHash) throw new Error('raw upload replay failed');
+
+    console.log('3d. grid storage reuse keeps canonical metadata and access');
+    const dedupeText = `grid-dedupe-${Date.now()}-${Math.random()}`;
+    const firstStore = await fetch(`${API}/api/grid/storage/store`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            text: dedupeText,
+            fileName: 'first.txt',
+            contentType: 'text/plain',
+            visibility: 'role',
+            allowedRole: 'ops',
+            shareKey: 'first-share',
+            senderId: 'dedupe-a'
+        })
+    }).then((r) => r.json());
+    const secondStore = await fetch(`${API}/api/grid/storage/store`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            text: dedupeText,
+            fileName: 'second.txt',
+            contentType: 'application/json',
+            visibility: 'public',
+            senderId: 'dedupe-b'
+        })
+    }).then((r) => r.json());
+    if (secondStore.reused !== true) throw new Error('dedupe store should reuse canonical storage object');
+    if (secondStore.fileName !== 'first.txt') throw new Error('dedupe store should preserve canonical stored file name');
+    if (secondStore.access?.mode !== 'role' || secondStore.access?.allowedRole !== 'ops') throw new Error('dedupe store should preserve canonical access policy');
+    const dedupeManifest = await fetch(`${API}/api/grid/storage/${firstStore.storageKey}?role=ops`).then((r) => r.json());
+    if (dedupeManifest.manifest?.fileName !== 'first.txt') throw new Error('dedupe manifest file name drifted');
+    if (dedupeManifest.manifest?.access?.mode !== 'role') throw new Error('dedupe manifest access drifted');
 
     console.log('4. benchmarks');
     const benchStart = await fetch(`${API}/api/benchmarks/transaction`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 1, scenarios: ['normal'], timeoutMs: 60000, pollMs: 250 }) }).then(r => r.json());

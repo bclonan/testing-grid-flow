@@ -218,6 +218,68 @@
             </div>
           </div>
         </section>
+
+        <section class="panel">
+          <h2>Create Access Binding</h2>
+          <p class="hint">Bindings let the same canonical content hash be exposed through multiple explicit access handles without mutating the underlying stored object. The content identity stays fixed at the storage key; bindings only add alternate access surfaces.</p>
+          <div class="controls">
+            <div>
+              <label for="bindingStorageKey">Storage key</label>
+              <input id="bindingStorageKey" placeholder="Use a stored or loaded storage key" />
+            </div>
+            <div>
+              <label for="bindingName">Binding name</label>
+              <input id="bindingName" value="ops-share" />
+            </div>
+          </div>
+          <div class="controls" style="margin-top:12px;">
+            <div>
+              <label for="bindingVisibility">Visibility</label>
+              <select id="bindingVisibility">
+                <option value="public">public</option>
+                <option value="role" selected>role</option>
+                <option value="private">private</option>
+              </select>
+            </div>
+            <div>
+              <label for="bindingAllowedRole">Allowed role</label>
+              <input id="bindingAllowedRole" value="ops" />
+            </div>
+          </div>
+          <div class="controls" style="margin-top:12px;">
+            <div>
+              <label for="bindingShareKey">Share key</label>
+              <input id="bindingShareKey" value="grid-share-binding" />
+            </div>
+            <div>
+              <label for="bindingSenderId">Sender id</label>
+              <input id="bindingSenderId" value="docs-grid-demo" />
+            </div>
+          </div>
+          <div class="grid2" style="margin-top:16px;">
+            <button id="bindingCreateBtn" type="button">Create Binding</button>
+            <pre id="bindingResult" class="mono card">No binding created yet.</pre>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Compare Two Stored Versions</h2>
+          <p class="hint">Compare two storage keys to see whether they are identical, how many unique chunks they share, and which chunk regions changed. This is the simplest view of small-change-to-large-file behavior in the current grid model.</p>
+          <div class="controls">
+            <div>
+              <label for="compareLeftKey">Left storage key</label>
+              <input id="compareLeftKey" placeholder="First storage key" />
+            </div>
+            <div>
+              <label for="compareRightKey">Right storage key</label>
+              <input id="compareRightKey" placeholder="Second storage key" />
+            </div>
+          </div>
+          <div class="grid2" style="margin-top:16px;">
+            <button id="compareBtn" type="button">Compare Versions</button>
+            <pre id="compareResult" class="mono card">No comparison loaded yet.</pre>
+          </div>
+        </section>
       </div>
 
       <div class="stack">
@@ -585,8 +647,14 @@
         });
         renderStateCards(result);
         document.getElementById('retrieveKey').value = result.storageKey;
+        document.getElementById('bindingStorageKey').value = result.storageKey;
+        if (!document.getElementById('compareLeftKey').value.trim()) {
+          document.getElementById('compareLeftKey').value = result.storageKey;
+        } else if (!document.getElementById('compareRightKey').value.trim()) {
+          document.getElementById('compareRightKey').value = result.storageKey;
+        }
         document.getElementById('storeCommand').textContent = filePayload
-          ? `curl -X POST ${API}/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}" -H "x-chunking-algorithm: ${chunkingAlgorithm}" -H "x-chunk-size: ${chunkSize}"`
+          ? `curl -X POST ${API}/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}" -H "x-chunking-algorithm: ${chunkingAlgorithm}" -H "x-chunk-size: ${chunkSize}" # streamed ingress`
           : `curl -X POST ${API}/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${visibility}\\",\\"chunkingAlgorithm\\":\\"${chunkingAlgorithm}\\",\\"chunkSize\\":${chunkSize}}"`;
         document.getElementById('manifestCommand').textContent = `curl "${API}/api/grid/storage/${result.storageKey}"`;
         document.getElementById('replayCommand').textContent = `curl "${API}/api/grid/storage/${result.storageKey}/replay"`;
@@ -609,6 +677,7 @@
         const result = await fetchJson(`${API}/api/grid/storage/${key}${query}`);
         renderJson('manifestBox', result);
         if (result.accessGranted) {
+          document.getElementById('bindingStorageKey').value = key;
           renderVisualArtifact(key, query);
           renderBlobPreview(key, result.manifest?.contentType, result.manifest?.fileName, query);
         }
@@ -646,6 +715,41 @@
       }
     }
 
+    async function createBinding() {
+      try {
+        const storageKey = document.getElementById('bindingStorageKey').value.trim();
+        if (!storageKey) throw new Error('Storage key required for binding');
+        const result = await fetchJson(`${API}/api/grid/storage/${storageKey}/bind`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('bindingName').value.trim(),
+            visibility: document.getElementById('bindingVisibility').value,
+            allowedRole: document.getElementById('bindingAllowedRole').value.trim(),
+            shareKey: document.getElementById('bindingShareKey').value.trim(),
+            senderId: document.getElementById('bindingSenderId').value.trim()
+          })
+        });
+        renderJson('bindingResult', result);
+        setStatus(`Created binding ${result.bindingKey}`, true);
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+    }
+
+    async function compareVersions() {
+      try {
+        const left = document.getElementById('compareLeftKey').value.trim();
+        const right = document.getElementById('compareRightKey').value.trim();
+        if (!left || !right) throw new Error('Both compare keys are required');
+        const result = await fetchJson(`${API}/api/grid/storage/compare?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}`);
+        renderJson('compareResult', result);
+        setStatus(`Compared ${left.slice(0, 10)}... vs ${right.slice(0, 10)}...`, true);
+      } catch (error) {
+        setStatus(error.message, false);
+      }
+    }
+
     document.getElementById('fileInput').addEventListener('change', (event) => {
       const file = event.target.files[0];
       updateSelectedFileMeta(file);
@@ -654,6 +758,8 @@
     document.getElementById('manifestBtn').addEventListener('click', loadManifest);
     document.getElementById('replayBtn').addEventListener('click', loadReplay);
     document.getElementById('contentBtn').addEventListener('click', loadContent);
+    document.getElementById('bindingCreateBtn').addEventListener('click', createBinding);
+    document.getElementById('compareBtn').addEventListener('click', compareVersions);
     loadRecentItems().catch((error) => setStatus(error.message, false));
   </script>
 </body>

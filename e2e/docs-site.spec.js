@@ -191,19 +191,31 @@ test.describe('Docs Site', () => {
         await expect(page.locator('#contentBox')).toContainText(payload, { timeout: 15000 });
         await expect(page.locator('#visualArtifact')).toHaveAttribute('src', /visual\.svg/, { timeout: 15000 });
         await expect(page.locator('#representationSummary')).toContainText('canonical replay bytes', { timeout: 15000 });
+        await page.locator('#bindingName').fill(`binding-${testInfo.project.name}`);
+        await page.getByRole('button', { name: 'Create Binding' }).click();
+        await expect(page.locator('#bindingResult')).toContainText('bindingKey', { timeout: 15000 });
+        const storageKey = await page.locator('#retrieveKey').inputValue();
+        await page.locator('#compareLeftKey').fill(storageKey);
+        await page.locator('#compareRightKey').fill(storageKey);
+        await page.getByRole('button', { name: 'Compare Versions' }).click();
+        await expect(page.locator('#compareResult')).toContainText('"sameContent": true', { timeout: 15000 });
     });
 
     test('should auto-fill file metadata and upload binary media through the docs demo', async ({ page }, testInfo) => {
         await page.goto('/grid-storage-substrate.html', { waitUntil: 'domcontentloaded' });
 
         const fileName = `playwright-${testInfo.project.name}.mp4`;
+        const uniqueTail = Buffer.from(`${testInfo.project.name}-${Date.now()}`, 'utf8');
         await page.locator('#fileInput').setInputFiles({
             name: fileName,
             mimeType: 'video/mp4',
-            buffer: Buffer.from([
+            buffer: Buffer.concat([
+                Buffer.from([
                 0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70,
                 0x6d, 0x70, 0x34, 0x32, 0x00, 0x00, 0x00, 0x00,
                 0x6d, 0x70, 0x34, 0x32, 0x69, 0x73, 0x6f, 0x6d
+                ]),
+                uniqueTail
             ])
         });
 
