@@ -144,6 +144,56 @@ function buildGridManifestResponse(manifest, accessResult) {
   };
 }
 
+const MAX_INLINE_GRID_JSON_BYTES = 256 * 1024;
+
+function isTruthyQuery(value) {
+  return value === '1' || value === 'true' || value === 'yes';
+}
+
+function buildInlineGridPayload(buffer, {
+  manifest = {},
+  req = null,
+  route = 'content',
+  storageKey = '',
+  bindingKey = ''
+} = {}) {
+  const includeFullData = isTruthyQuery(String(req?.query?.full || req?.query?.includeData || ''));
+  const isTextLike = Boolean(manifest.preview?.isTextLike);
+  const byteLength = Number(buffer?.length || 0);
+  const shouldInline = includeFullData || (isTextLike && byteLength <= MAX_INLINE_GRID_JSON_BYTES);
+  const scopePath = bindingKey
+    ? `/api/grid/storage/bindings/${bindingKey}`
+    : `/api/grid/storage/${storageKey}`;
+
+  const payload = {
+    dataIncluded: shouldInline,
+    inlineLimitBytes: MAX_INLINE_GRID_JSON_BYTES,
+    retrievalHint: shouldInline
+      ? 'inline-data-included'
+      : 'Use the blob route for raw bytes or pass ?full=1 to include inline base64 for debugging.',
+    blobRoute: `${scopePath}/blob`,
+    recommendedRoute: `${scopePath}/blob`
+  };
+
+  if (route === 'replay') {
+    payload.replayRoute = `${scopePath}/replay`;
+  } else {
+    payload.contentRoute = `${scopePath}/content`;
+  }
+
+  if (shouldInline) {
+    payload.utf8 = isTextLike ? buffer.toString('utf8') : '';
+    payload.base64 = buffer.toString('base64');
+    return payload;
+  }
+
+  payload.utf8 = '';
+  payload.base64 = '';
+  payload.base64Head = buffer.subarray(0, Math.min(buffer.length, 96)).toString('base64');
+  payload.base64Tail = buffer.subarray(Math.max(0, buffer.length - 96)).toString('base64');
+  return payload;
+}
+
 async function assessGridStorageIntegrity(manifest = {}, graphPayload = {}) {
   const storageKey = manifest.storageKey || manifest.stateHash || 'unknown';
   const manifestRelativePath = manifest.storage?.manifestRelativePath || `grid-storage/${storageKey}.ndjson`;
@@ -2576,9 +2626,14 @@ app.get('/api/grid/storage/bindings/:bindingKey/replay', asyncHandler(async (req
     replay: {
       stateHash: replayHash,
       byteLength: replay.buffer.length,
-      utf8: loaded.manifest.preview?.isTextLike ? replay.buffer.toString('utf8') : '',
-      base64: replay.buffer.toString('base64'),
-      matchesManifestHash: replayHash === loaded.manifest.stateHash
+      matchesManifestHash: replayHash === loaded.manifest.stateHash,
+      ...buildInlineGridPayload(replay.buffer, {
+        manifest: loaded.manifest,
+        req,
+        route: 'replay',
+        storageKey: loaded.binding.storageKey,
+        bindingKey: req.params.bindingKey
+      })
     },
     representation: loaded.manifest.representation
   });
@@ -2604,10 +2659,15 @@ app.get('/api/grid/storage/bindings/:bindingKey/content', asyncHandler(async (re
     fileName: loaded.manifest.fileName,
     contentType: loaded.manifest.contentType,
     byteLength: buffer.length,
-    base64: buffer.toString('base64'),
-    utf8: loaded.manifest.preview?.isTextLike ? buffer.toString('utf8') : '',
     stateHash: grid.hashBuffer(buffer),
-    representation: loaded.manifest.representation
+    representation: loaded.manifest.representation,
+    ...buildInlineGridPayload(buffer, {
+      manifest: loaded.manifest,
+      req,
+      route: 'content',
+      storageKey: loaded.binding.storageKey,
+      bindingKey: req.params.bindingKey
+    })
   });
 }));
 
@@ -2749,9 +2809,13 @@ app.get('/api/grid/storage/:storageKey/replay', asyncHandler(async (req, res) =>
     replay: {
       stateHash: replayHash,
       byteLength: replayBuffer.length,
-      utf8: manifest.preview?.isTextLike ? replayBuffer.toString('utf8') : '',
-      base64: replayBuffer.toString('base64'),
-      matchesManifestHash: replayHash === manifest.stateHash
+      matchesManifestHash: replayHash === manifest.stateHash,
+      ...buildInlineGridPayload(replayBuffer, {
+        manifest,
+        req,
+        route: 'replay',
+        storageKey: req.params.storageKey
+      })
     },
     graph: {
       stats: graphPayload?.stats || manifest.graph?.stats || {},
@@ -2795,10 +2859,14 @@ app.get('/api/grid/storage/:storageKey/content', asyncHandler(async (req, res) =
     fileName: manifest.fileName,
     contentType: manifest.contentType,
     byteLength: buffer.length,
-    base64: buffer.toString('base64'),
-    utf8: manifest.preview?.isTextLike ? buffer.toString('utf8') : '',
     stateHash: grid.hashBuffer(buffer),
-    representation: manifest.representation || manifest.storage?.representation || null
+    representation: manifest.representation || manifest.storage?.representation || null,
+    ...buildInlineGridPayload(buffer, {
+      manifest,
+      req,
+      route: 'content',
+      storageKey: req.params.storageKey
+    })
   });
 }));
 

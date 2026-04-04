@@ -13,9 +13,10 @@
     .top { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; padding:14px 16px; margin-bottom:18px; }
     .top a, button, select, input[type="file"]::file-selector-button { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; font:inherit; }
     button { cursor:pointer; position:relative; z-index:2; }
-    input, select, textarea { width:100%; border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--ink); padding:12px 14px; font:inherit; }
+    input, select, textarea { width:100%; min-width:0; border:1px solid var(--line); border-radius:12px; background:var(--panel2); color:var(--ink); padding:12px 14px; font:inherit; }
+    input[type="file"] { max-width:100%; min-width:0; overflow:hidden; }
     textarea { min-height:140px; resize:vertical; }
-    .hero, .panel { padding:22px; }
+    .hero, .panel { padding:22px; overflow-x:hidden; }
     .hero { margin-bottom:18px; }
     .hero h1 { margin:0 0 10px; font-size:2.5rem; }
     .hint, .subtle { color:var(--muted); line-height:1.6; }
@@ -26,6 +27,7 @@
     .grid4 { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:16px; }
     .command-grid { grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); }
     .stack { display:grid; gap:18px; }
+    .layout > *, .grid2 > *, .grid3 > *, .grid4 > *, .controls > *, .stack > * { min-width:0; }
     .card { background:var(--panel2); border:1px solid var(--line); border-radius:18px; padding:14px; }
     .mini-cards { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
     .mini-card { background:#0a1424; border:1px solid var(--line); border-radius:16px; padding:12px; }
