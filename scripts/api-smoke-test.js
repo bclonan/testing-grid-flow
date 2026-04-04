@@ -1,6 +1,14 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
 const API = process.env.API_URL || 'http://127.0.0.1:3000';
 const DOCS = process.env.DOCS_URL || 'http://127.0.0.1:3003';
 const BUILDER = process.env.BUILDER_URL || 'http://127.0.0.1:3004';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const runtimeGridStorageDir = path.resolve(__dirname, '../runtime-data/grid-storage');
+const infraDir = path.resolve(__dirname, '../infra');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -11,6 +19,55 @@ async function waitFor(predicate, { attempts = 30, delayMs = 1000, label = 'cond
         await sleep(delayMs);
     }
     throw new Error(`Timed out waiting for ${label}`);
+}
+
+async function removeGridStorageArtifactFiles(storageKey) {
+    const hostManifestPath = path.join(runtimeGridStorageDir, `${storageKey}.ndjson`);
+    const hostVisualPath = path.join(runtimeGridStorageDir, `${storageKey}.svg`);
+    const hostManifestExists = await fs.stat(hostManifestPath).then(() => true).catch(() => false);
+    const hostVisualExists = await fs.stat(hostVisualPath).then(() => true).catch(() => false);
+
+    if (hostManifestExists || hostVisualExists) {
+        await fs.unlink(hostManifestPath).catch(() => {});
+        await fs.unlink(hostVisualPath).catch(() => {});
+        return {
+            manifestPath: hostManifestPath,
+            visualPath: hostVisualPath,
+            existenceCheck: async () => ({
+                manifest: await fs.stat(hostManifestPath).then(() => true).catch(() => false),
+                visual: await fs.stat(hostVisualPath).then(() => true).catch(() => false)
+            })
+        };
+    }
+
+    const containerManifestPath = `/app/runtime-data/grid-storage/${storageKey}.ndjson`;
+    const containerVisualPath = `/app/runtime-data/grid-storage/${storageKey}.svg`;
+    const removal = spawnSync('docker', ['compose', 'exec', '-T', 'api', 'sh', '-lc', `rm -f '${containerManifestPath}' '${containerVisualPath}'`], {
+        cwd: infraDir,
+        stdio: 'pipe',
+        encoding: 'utf8'
+    });
+    if (removal.status !== 0) {
+        throw new Error(`Failed to remove container grid artifacts: ${removal.stderr || removal.stdout || 'unknown error'}`);
+    }
+    return {
+        manifestPath: containerManifestPath,
+        visualPath: containerVisualPath,
+        existenceCheck: async () => {
+            const probe = spawnSync('docker', ['compose', 'exec', '-T', 'api', 'sh', '-lc', `test -f '${containerManifestPath}' && echo manifest=1 || echo manifest=0; test -f '${containerVisualPath}' && echo visual=1 || echo visual=0`], {
+                cwd: infraDir,
+                stdio: 'pipe',
+                encoding: 'utf8'
+            });
+            if (probe.status !== 0) {
+                throw new Error(`Failed to verify repaired container artifacts: ${probe.stderr || probe.stdout || 'unknown error'}`);
+            }
+            return {
+                manifest: probe.stdout.includes('manifest=1'),
+                visual: probe.stdout.includes('visual=1')
+            };
+        }
+    };
 }
 
 async function main() {
@@ -153,6 +210,8 @@ async function main() {
         })
     }).then((r) => r.json());
     if (!gridBinding.bindingKey) throw new Error('grid binding creation failed');
+    const bindingList = await fetch(`${API}/api/grid/storage/bindings`).then((r) => r.json());
+    if (!(bindingList.items || []).some((item) => item.bindingKey === gridBinding.bindingKey && item.bindingId)) throw new Error('grid binding list should use indexed bindings');
     const gridBindingManifest = await fetch(`${API}/api/grid/storage/bindings/${gridBinding.bindingKey}`).then((r) => r.json());
     if (gridBindingManifest.binding?.storageKey !== gridStored.storageKey) throw new Error('grid binding manifest storage key mismatch');
     const gridBindingReplay = await fetch(`${API}/api/grid/storage/bindings/${gridBinding.bindingKey}/replay`).then((r) => r.json());
@@ -162,6 +221,21 @@ async function main() {
     if (!storedListItem?.representation?.canonicalReplayByteLength) throw new Error('grid storage list representation missing');
     const gridCompare = await fetch(`${API}/api/grid/storage/compare?left=${gridStored.storageKey}&right=${gridStored.storageKey}`).then((r) => r.json());
     if (!gridCompare.diff?.sameContent) throw new Error('grid compare should mark identical keys as same content');
+    if (!gridCompare.analysis?.summary) throw new Error('grid compare should include analysis summary');
+
+    console.log('3ba. grid storage multipart upload');
+    const multipartForm = new FormData();
+    multipartForm.append('file', new Blob([Buffer.from(`multipart-grid-${Date.now()}`, 'utf8')], { type: 'text/plain' }), 'multipart-grid.txt');
+    multipartForm.append('visibility', 'public');
+    multipartForm.append('chunkingAlgorithm', 'content-defined');
+    multipartForm.append('chunkSize', '8192');
+    multipartForm.append('senderId', 'multipart-smoke');
+    const multipartUpload = await fetch(`${API}/api/grid/storage/upload`, {
+        method: 'POST',
+        body: multipartForm
+    }).then((r) => r.json());
+    if (!multipartUpload.storageKey) throw new Error('multipart upload failed');
+    if (multipartUpload.contentType !== 'text/plain') throw new Error('multipart upload content type mismatch');
 
     console.log('3c. grid storage raw upload');
     const rawUploadBody = Buffer.concat([
@@ -217,6 +291,31 @@ async function main() {
     const dedupeManifest = await fetch(`${API}/api/grid/storage/${firstStore.storageKey}?role=ops`).then((r) => r.json());
     if (dedupeManifest.manifest?.fileName !== 'first.txt') throw new Error('dedupe manifest file name drifted');
     if (dedupeManifest.manifest?.access?.mode !== 'role') throw new Error('dedupe manifest access drifted');
+
+    console.log('3e. grid storage repairs missing manifest and visual artifacts');
+    const repairPayload = `grid-repair-${Date.now()}-${Math.random()}`;
+    const repairStore = await fetch(`${API}/api/grid/storage/store`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            text: repairPayload,
+            fileName: 'repair.txt',
+            contentType: 'text/plain',
+            visibility: 'public',
+            senderId: 'repair-test'
+        })
+    }).then((r) => r.json());
+    const repairArtifacts = await removeGridStorageArtifactFiles(repairStore.storageKey);
+    const repairedNdjson = await fetch(`${API}/api/grid/storage/${repairStore.storageKey}/graph.ndjson`).then((r) => r.text());
+    if (!repairedNdjson.includes('"type":"manifest"')) throw new Error('grid storage manifest repair failed');
+    const repairedVisual = await fetch(`${API}/api/grid/storage/${repairStore.storageKey}/visual.svg`).then((r) => r.text());
+    if (!repairedVisual.includes('<svg')) throw new Error('grid storage visual repair failed');
+    const repairedReplay = await fetch(`${API}/api/grid/storage/${repairStore.storageKey}/replay`).then((r) => r.json());
+    if (!repairedReplay.replay?.matchesManifestHash) throw new Error('grid storage replay should still succeed after artifact repair');
+    const repairedArtifacts = await repairArtifacts.existenceCheck();
+    if (!repairedArtifacts.manifest || !repairedArtifacts.visual) throw new Error('grid storage repair should recreate missing artifact files');
+    const repairedCompare = await fetch(`${API}/api/grid/storage/compare?left=${repairStore.storageKey}&right=${gridStored.storageKey}`).then((r) => r.json());
+    if (!repairedCompare.analysis?.binary && !repairedCompare.analysis?.text && !repairedCompare.analysis?.json) throw new Error('grid compare analysis should expose family-specific details');
 
     console.log('4. benchmarks');
     const benchStart = await fetch(`${API}/api/benchmarks/transaction`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ count: 1, scenarios: ['normal'], timeoutMs: 60000, pollMs: 250 }) }).then(r => r.json());

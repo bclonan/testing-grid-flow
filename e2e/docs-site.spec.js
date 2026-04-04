@@ -76,6 +76,13 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('heading', { name: 'Collapsed DB Core' })).toBeVisible();
     });
 
+    test('should load grid frontier page', async ({ page }) => {
+        await page.goto('/grid-frontier.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'Grid Frontier And Remaining Gaps' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Zero-Copy Streamed Chunking' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Format-Aware Diffs' })).toBeVisible();
+    });
+
     test('should render scoped channel demo outputs for all panes', async ({ page }, testInfo) => {
         await page.goto('/', { waitUntil: 'domcontentloaded' });
 
@@ -199,6 +206,7 @@ test.describe('Docs Site', () => {
         await page.locator('#compareRightKey').fill(storageKey);
         await page.getByRole('button', { name: 'Compare Versions' }).click();
         await expect(page.locator('#compareResult')).toContainText('"sameContent": true', { timeout: 15000 });
+        await expect(page.locator('#compareSummary')).toContainText('same content: yes', { timeout: 15000 });
     });
 
     test('should auto-fill file metadata and upload binary media through the docs demo', async ({ page }, testInfo) => {
@@ -221,7 +229,7 @@ test.describe('Docs Site', () => {
 
         await expect(page.locator('#fileName')).toHaveValue(fileName);
         await expect(page.locator('#contentType')).toHaveValue('video/mp4');
-        await expect(page.locator('#fileSelectionMeta')).toContainText('raw binary upload');
+        await expect(page.locator('#fileSelectionMeta')).toContainText('transport: multipart');
 
         await page.locator('#visibility').selectOption('public');
         await page.getByRole('button', { name: 'Store In Grid Substrate' }).click();

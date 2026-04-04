@@ -154,6 +154,26 @@ These can all land in one canonical envelope with:
 
 That makes the platform suitable for tax, compliance, casework, claims, and other mixed-document domains.
 
+## Grid Storage Substrate
+
+The storage substrate extends the same runtime model into arbitrary file and document persistence.
+
+It provides:
+
+- canonical content identity by hash
+- content-addressed chunk reuse
+- explicit indexed bindings over canonical content
+- replayable NDJSON manifests
+- observer-relative retrieval and access checks
+- sampled relative RGBD lattice and generator views for inspection
+
+The current storage path now supports both:
+
+- raw streamed uploads for larger machine-driven payloads
+- multipart form-data uploads for browser-driven file submission
+
+Both ingest modes land in the same canonical chunked substrate, so transport choice does not change stored identity.
+
 ## Load And Integrity Model
 
 The current repo now supports three meaningful integrity layers:
@@ -177,6 +197,7 @@ It also supports local load testing through the benchmark API and runtime metric
 - benchmark durability
 - operator metrics and storage inspection
 - replay-oriented session history
+- content-addressed storage with indexed bindings and repairable convenience artifacts
 
 ## What Is Not Yet Fully Production-Ready
 

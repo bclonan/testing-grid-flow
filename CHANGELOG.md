@@ -2,6 +2,26 @@
 
 ## 2026-04-03
 
+### Grid storage artifact recovery hardening
+
+- Persisted full chunk topology and unique-chunk metadata into the `grid.storage.graph` artifact so the runtime retains enough canonical structure to reconstruct convenience artifacts
+- Added automatic NDJSON manifest repair for storage-key and binding-key reads when the persisted manifest file is missing but the canonical storage spine is still recoverable
+- Added automatic SVG visual artifact repair for storage-key and binding-key reads when the visual file is missing
+- Hardened replay so missing chunk files can be rebuilt from the raw cache when that cache exists
+- Expanded storage compare output with left/right shared-byte ratios so reuse is easier to interpret
+- Added a destructive smoke regression that removes the manifest and visual files and verifies the runtime rebuilds them instead of surfacing raw `ENOENT` failures
+- Added dual upload transport support on the same storage route so uploads can arrive as raw streamed bytes or multipart form-data without changing canonical storage identity
+- Added a dedicated indexed `storage_bindings` table while keeping workflow-backed binding records for audit/history
+- Expanded compare output with family-aware summaries for text, JSON, and larger binary/media payloads
+- Updated the grid storage demo and landing copy so the transport mode, indexed bindings, richer compare summary, and self-healing artifact model are visible from the UI
+- Added the new frontier page and engineering note for the remaining honest gap analysis:
+  - `apps/docs-site/public/grid-frontier.html`
+  - `docs/GRID_FRONTIER_AND_LIMITS.md`
+- Revalidated with:
+  - `npm test`
+  - `npm run test:smoke`
+  - `npm run test:e2e`
+
 ### Grid storage economics and host-resolution hardening
 
 - Added storage representation economics to the grid-storage runtime and demo so each stored object can show:

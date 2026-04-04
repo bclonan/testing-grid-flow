@@ -3,7 +3,45 @@ import { EVENT_TYPES, INTENT_STATUS, INTENT_TYPES, WORKFLOW_STATUS, WORKFLOW_TYP
 import { getPool, withTransaction } from './db.js';
 import { hashJson } from './utils.js';
 
+const RUNTIME_AUX_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS storage_bindings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    binding_key TEXT NOT NULL UNIQUE,
+    storage_key TEXT NOT NULL,
+    storage_workflow_id UUID NULL REFERENCES workflows(id) ON DELETE CASCADE,
+    binding_workflow_id UUID NULL REFERENCES workflows(id) ON DELETE SET NULL,
+    name TEXT NOT NULL DEFAULT '',
+    access_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    metadata_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_by TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_storage_bindings_binding_key ON storage_bindings(binding_key)`,
+  `CREATE INDEX IF NOT EXISTS idx_storage_bindings_storage_key ON storage_bindings(storage_key, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_storage_bindings_storage_workflow_id ON storage_bindings(storage_workflow_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_storage_bindings_binding_workflow_id ON storage_bindings(binding_workflow_id)`
+];
+
 export class RuntimeStore {
+  async ensureSchema() {
+    const client = await getPool().connect();
+    try {
+      await client.query('SELECT pg_advisory_lock($1)', [42424244]);
+      for (const statement of RUNTIME_AUX_SCHEMA) {
+        await client.query(statement);
+      }
+    } finally {
+      try {
+        await client.query('SELECT pg_advisory_unlock($1)', [42424244]);
+      } catch {
+        // Best effort unlock; connection teardown also releases the advisory lock.
+      }
+      client.release();
+    }
+  }
+
   async listAccounts() {
     const { rows } = await getPool().query('SELECT * FROM accounts ORDER BY name');
     return rows;
@@ -517,7 +555,17 @@ export class RuntimeStore {
   }
 
   async findGridStorageBinding(bindingKey) {
-    const { rows } = await getPool().query(
+    await this.ensureSchema();
+    const indexed = (await getPool().query(
+      `SELECT *
+         FROM storage_bindings
+        WHERE binding_key = $1
+        ORDER BY created_at DESC
+        LIMIT 1`,
+      [bindingKey]
+    )).rows[0];
+    if (indexed) return indexed;
+    const legacy = (await getPool().query(
       `SELECT *
          FROM workflows
         WHERE type = $1
@@ -526,20 +574,47 @@ export class RuntimeStore {
         ORDER BY created_at DESC
         LIMIT 1`,
       [WORKFLOW_TYPES.KV_BINDING, bindingKey]
-    );
-    return rows[0] || null;
+    )).rows[0];
+    if (!legacy) return null;
+    const access = legacy.context_json?.access || {};
+    const metadata = legacy.context_json?.metadata || {};
+    const backfilled = (await getPool().query(
+      `INSERT INTO storage_bindings (
+         binding_key, storage_key, storage_workflow_id, binding_workflow_id, name, access_json, metadata_json, created_by, status
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')
+       ON CONFLICT (binding_key) DO UPDATE
+         SET storage_key = EXCLUDED.storage_key,
+             storage_workflow_id = EXCLUDED.storage_workflow_id,
+             binding_workflow_id = EXCLUDED.binding_workflow_id,
+             name = EXCLUDED.name,
+             access_json = EXCLUDED.access_json,
+             metadata_json = EXCLUDED.metadata_json,
+             created_by = EXCLUDED.created_by,
+             updated_at = NOW()
+       RETURNING *`,
+      [
+        bindingKey,
+        legacy.context_json?.storageKey,
+        (await this.findGridStorageWorkflow(legacy.context_json?.storageKey || ''))?.id || null,
+        legacy.id,
+        legacy.context_json?.name || '',
+        JSON.stringify(access),
+        JSON.stringify(metadata),
+        legacy.context_json?.createdBy || 'grid-storage-binding'
+      ]
+    )).rows[0];
+    return backfilled || null;
   }
 
   async listGridStorageBindings(limit = 20) {
+    await this.ensureSchema();
     const safeLimit = Math.max(1, Math.min(Number(limit || 20), 100));
     const { rows } = await getPool().query(
-      `SELECT id, type, status, context_json, created_at, updated_at
-         FROM workflows
-        WHERE type = $1
-          AND context_json->>'kind' = 'grid_storage_binding'
+      `SELECT *
+         FROM storage_bindings
         ORDER BY created_at DESC
-        LIMIT $2`,
-      [WORKFLOW_TYPES.KV_BINDING, safeLimit]
+        LIMIT $1`,
+      [safeLimit]
     );
     return rows;
   }
@@ -674,19 +749,37 @@ export class RuntimeStore {
     access = {},
     metadata = {}
   }) {
+    await this.ensureSchema();
     return withTransaction(async (client) => {
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [bindingKey]);
       const existing = (await client.query(
-        `SELECT id, current_head_id
-           FROM workflows
-          WHERE type = $1
-            AND context_json->>'kind' = 'grid_storage_binding'
-            AND context_json->>'bindingKey' = $2
+        `SELECT *
+           FROM storage_bindings
+          WHERE binding_key = $1
           ORDER BY created_at DESC
           LIMIT 1`,
-        [WORKFLOW_TYPES.KV_BINDING, bindingKey]
+        [bindingKey]
       )).rows[0];
       if (existing) {
-        return { workflowId: existing.id, headId: existing.current_head_id, bindingKey, storageKey, reused: true };
+        return {
+          workflowId: existing.binding_workflow_id,
+          headId: null,
+          bindingKey,
+          storageKey: existing.storage_key,
+          reused: true
+        };
+      }
+
+      const storageWorkflow = (await client.query(
+        `SELECT id
+           FROM workflows
+          WHERE type = $1 AND context_json->>'storageKey' = $2
+          ORDER BY created_at DESC
+          LIMIT 1`,
+        [WORKFLOW_TYPES.GRID_STORAGE, storageKey]
+      )).rows[0];
+      if (!storageWorkflow) {
+        throw new Error(`Grid storage workflow not found for storage key ${storageKey}`);
       }
 
       const workflowId = uuid();
@@ -739,6 +832,21 @@ export class RuntimeStore {
         bindingKey,
         storageKey
       });
+      await client.query(
+        `INSERT INTO storage_bindings (
+           binding_key, storage_key, storage_workflow_id, binding_workflow_id, name, access_json, metadata_json, created_by, status
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active')`,
+        [
+          bindingKey,
+          storageKey,
+          storageWorkflow.id,
+          workflowId,
+          name,
+          JSON.stringify(access || {}),
+          JSON.stringify(metadata || {}),
+          senderId
+        ]
+      );
       return { workflowId, headId, bindingKey, storageKey, reused: false };
     });
   }

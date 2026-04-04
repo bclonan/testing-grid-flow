@@ -87,7 +87,7 @@
                 <label for="fileInput">Optional file upload</label>
                 <input id="fileInput" type="file" />
               </div>
-              <div id="fileSelectionMeta" class="card mono">No file selected. If you upload a file, the page will automatically fill the file name and content type, suggest a larger chunk size when appropriate, and switch to raw binary upload mode.</div>
+              <div id="fileSelectionMeta" class="card mono">No file selected. If you upload a file, the page will automatically fill the file name and content type, suggest a larger chunk size when appropriate, and switch to an upload transport that fits the file size.</div>
               <div class="controls">
                 <div>
                   <label for="fileName">File name</label>
@@ -123,6 +123,20 @@
                 <div>
                   <label for="chunkSize">Target chunk size (bytes)</label>
                   <input id="chunkSize" value="65536" />
+                </div>
+              </div>
+              <div class="controls">
+                <div>
+                  <label for="uploadTransport">Upload transport</label>
+                  <select id="uploadTransport">
+                    <option value="auto">auto</option>
+                    <option value="raw-stream">raw stream</option>
+                    <option value="multipart">multipart form-data</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="compareModeHint">Transport note</label>
+                  <input id="compareModeHint" value="raw for larger files, multipart for browser form compatibility" readonly />
                 </div>
               </div>
               <div class="controls">
@@ -279,6 +293,10 @@
             <button id="compareBtn" type="button">Compare Versions</button>
             <pre id="compareResult" class="mono card">No comparison loaded yet.</pre>
           </div>
+          <div class="card" style="margin-top:16px;">
+            <strong>Compare Summary</strong>
+            <pre id="compareSummary" class="mono">No compare summary yet.</pre>
+          </div>
         </section>
       </div>
 
@@ -303,6 +321,7 @@
               <li>The ordered NDJSON manifest plus chunk hashes provide a streamable replay map.</li>
               <li>The sampled graph also exposes a relative RGBD basis and delta lattice for direct grid-style indexing.</li>
               <li>The graph points, deltas, and generators are the inspectable index layer, not the only copy of truth.</li>
+              <li>Manifest and SVG artifacts can now self-repair from the canonical storage spine when those convenience files go missing.</li>
               <li>Observers can see full, partial, or redacted responses depending on role or share key.</li>
             </ul>
           </div>
@@ -436,13 +455,34 @@
     function updateSelectedFileMeta(file) {
       const box = document.getElementById('fileSelectionMeta');
       if (!file) {
-        box.textContent = 'No file selected. If you upload a file, the page will automatically fill the file name and content type and switch to raw binary upload mode.';
+        box.textContent = 'No file selected. If you upload a file, the page will automatically fill the file name and content type and switch to a transport that fits the file size.';
         return;
       }
       document.getElementById('fileName').value = file.name || 'upload.bin';
       document.getElementById('contentType').value = file.type || 'application/octet-stream';
       document.getElementById('chunkSize').value = String(suggestChunkSize(file.size));
-      box.textContent = `Selected file\nname: ${file.name}\ntype: ${file.type || 'application/octet-stream'}\nsize: ${formatBytes(file.size)}\nmode: raw binary upload\nsuggested chunk size: ${formatBytes(suggestChunkSize(file.size))}`;
+      document.getElementById('uploadTransport').value = file.size > 8 * 1024 * 1024 ? 'raw-stream' : 'multipart';
+      box.textContent = `Selected file\nname: ${file.name}\ntype: ${file.type || 'application/octet-stream'}\nsize: ${formatBytes(file.size)}\ntransport: ${document.getElementById('uploadTransport').value}\nsuggested chunk size: ${formatBytes(suggestChunkSize(file.size))}`;
+    }
+
+    function renderCompareSummary(result) {
+      const diff = result.diff || {};
+      const analysis = result.analysis || {};
+      const summary = analysis.summary || {};
+      document.getElementById('compareSummary').textContent = [
+        `family: ${analysis.family || '-'}`,
+        `same content: ${diff.sameContent ? 'yes' : 'no'}`,
+        `shared unique chunks: ${diff.sharedUniqueChunkCount || 0}`,
+        `shared unique bytes: ${formatBytes(diff.sharedUniqueByteLength || 0)}`,
+        `shared ratio left: ${formatRatio(diff.sharedByteRatioLeft || 0)}`,
+        `shared ratio right: ${formatRatio(diff.sharedByteRatioRight || 0)}`,
+        `changed chunks: ${diff.changedChunkCount || 0}`,
+        summary.kind === 'text' ? `changed lines: ${summary.changedLineCount || 0}` : null,
+        summary.kind === 'text' ? `token similarity: ${formatRatio(summary.tokenSimilarity || 0)}` : null,
+        summary.kind === 'json' ? `changed top-level keys: ${(summary.changedTopLevelKeys || []).join(', ') || '-'}` : null,
+        summary.kind && ['video', 'audio', 'image', 'pdf', 'binary'].includes(summary.kind) ? `shared prefix bytes: ${formatBytes(summary.sharedPrefixBytes || 0)}` : null,
+        summary.kind && ['video', 'audio', 'image', 'pdf', 'binary'].includes(summary.kind) ? `shared suffix bytes: ${formatBytes(summary.sharedSuffixBytes || 0)}` : null
+      ].filter(Boolean).join('\n');
     }
 
     function renderStateCards(result, replay = null) {
@@ -605,23 +645,44 @@
         const chunkSize = Number(document.getElementById('chunkSize').value || 65536);
         const shareKey = document.getElementById('shareKey').value;
         const senderId = document.getElementById('senderId').value;
+        const uploadTransport = document.getElementById('uploadTransport').value;
         let result;
         if (filePayload) {
-          const rawBody = await filePayload.file.arrayBuffer();
-          result = await fetchJson(`${API}/api/grid/storage/upload`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': filePayload.contentType || 'application/octet-stream',
-              'x-file-name': filePayload.fileName,
-              'x-visibility': visibility,
-              'x-allowed-role': allowedRole,
-              'x-chunking-algorithm': chunkingAlgorithm,
-              'x-chunk-size': String(chunkSize),
-              'x-share-key': shareKey,
-              'x-sender-id': senderId
-            },
-            body: rawBody
-          });
+          const effectiveTransport = uploadTransport === 'auto'
+            ? (filePayload.byteLength > 8 * 1024 * 1024 ? 'raw-stream' : 'multipart')
+            : uploadTransport;
+          if (effectiveTransport === 'multipart') {
+            const form = new FormData();
+            form.append('file', filePayload.file, filePayload.fileName);
+            form.append('fileName', filePayload.fileName);
+            form.append('contentType', filePayload.contentType || 'application/octet-stream');
+            form.append('visibility', visibility);
+            form.append('allowedRole', allowedRole);
+            form.append('chunkingAlgorithm', chunkingAlgorithm);
+            form.append('chunkSize', String(chunkSize));
+            form.append('shareKey', shareKey);
+            form.append('senderId', senderId);
+            result = await fetchJson(`${API}/api/grid/storage/upload`, {
+              method: 'POST',
+              body: form
+            });
+          } else {
+            const rawBody = await filePayload.file.arrayBuffer();
+            result = await fetchJson(`${API}/api/grid/storage/upload`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': filePayload.contentType || 'application/octet-stream',
+                'x-file-name': filePayload.fileName,
+                'x-visibility': visibility,
+                'x-allowed-role': allowedRole,
+                'x-chunking-algorithm': chunkingAlgorithm,
+                'x-chunk-size': String(chunkSize),
+                'x-share-key': shareKey,
+                'x-sender-id': senderId
+              },
+              body: rawBody
+            });
+          }
         } else {
           const payload = {
             text: document.getElementById('storeText').value,
@@ -654,7 +715,9 @@
           document.getElementById('compareRightKey').value = result.storageKey;
         }
         document.getElementById('storeCommand').textContent = filePayload
-          ? `curl -X POST ${API}/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}" -H "x-chunking-algorithm: ${chunkingAlgorithm}" -H "x-chunk-size: ${chunkSize}" # streamed ingress`
+          ? ((uploadTransport === 'multipart' || (uploadTransport === 'auto' && filePayload.byteLength <= 8 * 1024 * 1024))
+            ? `curl -X POST ${API}/api/grid/storage/upload -F "file=@${filePayload.fileName}" -F "visibility=${visibility}" -F "chunkingAlgorithm=${chunkingAlgorithm}" -F "chunkSize=${chunkSize}" # multipart ingest`
+            : `curl -X POST ${API}/api/grid/storage/upload --data-binary @${filePayload.fileName} -H "x-file-name: ${filePayload.fileName}" -H "x-visibility: ${visibility}" -H "x-chunking-algorithm: ${chunkingAlgorithm}" -H "x-chunk-size: ${chunkSize}" # streamed ingress`)
           : `curl -X POST ${API}/api/grid/storage/store -H "Content-Type: application/json" -d "{\\"text\\":\\"${(document.getElementById('storeText').value || '').slice(0, 80).replace(/"/g, '\\"')}\\",\\"visibility\\":\\"${visibility}\\",\\"chunkingAlgorithm\\":\\"${chunkingAlgorithm}\\",\\"chunkSize\\":${chunkSize}}"`;
         document.getElementById('manifestCommand').textContent = `curl "${API}/api/grid/storage/${result.storageKey}"`;
         document.getElementById('replayCommand').textContent = `curl "${API}/api/grid/storage/${result.storageKey}/replay"`;
@@ -744,6 +807,7 @@
         if (!left || !right) throw new Error('Both compare keys are required');
         const result = await fetchJson(`${API}/api/grid/storage/compare?left=${encodeURIComponent(left)}&right=${encodeURIComponent(right)}`);
         renderJson('compareResult', result);
+        renderCompareSummary(result);
         setStatus(`Compared ${left.slice(0, 10)}... vs ${right.slice(0, 10)}...`, true);
       } catch (error) {
         setStatus(error.message, false);

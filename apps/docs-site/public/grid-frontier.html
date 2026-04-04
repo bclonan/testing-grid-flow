@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grid Frontier</title>
+  <style>
+    :root { --bg:#0f1624; --panel:#141f31; --panel2:#0e1727; --line:#314763; --ink:#edf3fb; --muted:#9eb0c6; --accent:#7dd3fc; --ok:#86efac; --warn:#fdba74; --err:#fca5a5; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:"Segoe UI", Arial, sans-serif; background:radial-gradient(circle at top, #16253d 0%, var(--bg) 58%); color:var(--ink); }
+    .page { max-width:1420px; margin:0 auto; padding:24px; }
+    .top, .hero, .panel { background:rgba(20,31,49,.96); border:1px solid var(--line); border-radius:24px; box-shadow:0 20px 48px rgba(0,0,0,.25); }
+    .top { display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; align-items:center; padding:14px 16px; margin-bottom:18px; }
+    .top a { color:inherit; text-decoration:none; border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 14px; }
+    .hero, .panel { padding:22px; }
+    .hero { margin-bottom:18px; }
+    h1, h2, h3 { margin-top:0; }
+    h1 { font-size:2.5rem; margin-bottom:10px; }
+    .hint, p, li { color:var(--muted); line-height:1.6; }
+    .layout, .grid2, .grid3, .cards { display:grid; gap:16px; }
+    .layout { grid-template-columns:1.25fr .75fr; }
+    .grid2 { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+    .grid3 { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+    .cards { grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); }
+    .card { background:var(--panel2); border:1px solid var(--line); border-radius:18px; padding:14px; }
+    .mono { font-family:Consolas, "Courier New", monospace; white-space:pre-wrap; word-break:break-word; font-size:.88rem; line-height:1.45; }
+    .badge-row { display:flex; gap:8px; flex-wrap:wrap; }
+    .badge { display:inline-flex; border-radius:999px; border:1px solid var(--line); background:#0a1220; padding:7px 10px; font-size:.82rem; }
+    .ok { color:var(--ok); }
+    .warn { color:var(--warn); }
+    .err { color:var(--err); }
+    ul { margin:0; padding-left:18px; }
+    @media (max-width: 1080px) { .layout, .grid2, .grid3 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="top">
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="/">Back to Hub</a>
+        <a href="/grid-storage-substrate.html">Grid Storage Demo</a>
+        <a href="/storage-manager.html">Storage Manager</a>
+        <a href="/runtime-metrics.html">Runtime Metrics</a>
+      </div>
+      <div class="badge-row">
+        <span class="badge">Frontier page</span>
+        <span class="badge">Zero-copy path</span>
+        <span class="badge">Format-aware diffs</span>
+        <span class="badge">No false claims</span>
+      </div>
+    </div>
+
+    <section class="hero">
+      <h1>Grid Frontier And Remaining Gaps</h1>
+      <p>This page is the honest continuation of the storage substrate work. It explains what the current runtime does well, what is still not literally solved, and what the real next frontier looks like if we keep the same core model: canonical hash identity, content-addressed chunk atoms, observer-relative access, and replayable artifacts.</p>
+    </section>
+
+    <div class="layout">
+      <div class="grid2">
+        <section class="panel">
+          <h2>What Exists Today</h2>
+          <div class="cards">
+            <div class="card">
+              <h3>Canonical Identity</h3>
+              <p>One `storageKey` per exact content payload, with chunk reuse and workflow-backed audit state.</p>
+            </div>
+            <div class="card">
+              <h3>Dual Ingest</h3>
+              <p>Raw streamed upload and multipart form-data now land in the same storage model instead of branching into separate systems.</p>
+            </div>
+            <div class="card">
+              <h3>Indexed Bindings</h3>
+              <p>Multiple access handles can now sit over one canonical content object through indexed bindings plus workflow history.</p>
+            </div>
+            <div class="card">
+              <h3>Artifact Repair</h3>
+              <p>NDJSON manifests and SVG artifacts can be regenerated from the canonical spine when those convenience files disappear.</p>
+            </div>
+            <div class="card">
+              <h3>Relative Grid Model</h3>
+              <p>Sampled state still has a relative RGBD basis and delta lattice for inspection, indexing, and visual artifacts.</p>
+            </div>
+            <div class="card">
+              <h3>Replay</h3>
+              <p>Chunk hashes and ordered topology reconstruct the original content when the canonical chunk spine is intact.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>What Cannot Be Claimed</h2>
+          <div class="card mono"><span class="err">not honest:</span> "globally optimal compression for all data"
+<span class="err">not honest:</span> "mathematically minimal representation for every file type"
+<span class="ok">honest:</span> deterministic, lossless, replayable, content-addressed storage
+<span class="ok">honest:</span> sampled relative-grid indexing over a canonical chunk spine
+<span class="ok">honest:</span> strong practical dedupe, repairability, and observer-relative access</div>
+          <p>The missing frontier is not "make one magic codec." The missing frontier is pushing the current substrate closer to a lower-overhead, higher-reuse, format-aware system without violating the current core architecture.</p>
+        </section>
+      </div>
+
+      <section class="panel">
+        <h2>Frontier Map</h2>
+        <div class="card mono">input stream
+-> chunk boundary detector
+-> content-addressed atom store
+-> ordered topology
+-> format-aware overlays
+-> relative RGBD/sample lattice
+-> visual artifact / manifest / compare views
+-> observer-relative retrieval and replay</div>
+        <ul>
+          <li><span class="ok">done:</span> canonical object identity, bindings, replay, repair, raw + multipart ingest</li>
+          <li><span class="warn">next:</span> zero-copy streamed chunk processing</li>
+          <li><span class="warn">next:</span> format-aware overlays for JSON, text, PDFs, archives, images, and media containers</li>
+          <li><span class="warn">next:</span> richer semantic compare and reusable delta artifacts</li>
+          <li><span class="err">not a claim:</span> universal optimal compression theorem implemented in code</li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="grid3" style="margin-top:18px;">
+      <section class="panel">
+        <h2>Zero-Copy Streamed Chunking</h2>
+        <p>The real next storage-engine step is to never assemble the full upload body in memory before chunk planning. Instead, the runtime should process bytes once, cut chunk boundaries while streaming, hash chunks immediately, and write atoms directly.</p>
+        <div class="card mono">stream source
+-> rolling boundary detector
+-> chunk hash finalized
+-> write chunk atom once
+-> append topology row
+-> continue without rebuilding whole file in RAM</div>
+        <ul>
+          <li>Reduces memory pressure on large uploads.</li>
+          <li>Makes chunk reuse cheaper at ingest time.</li>
+          <li>Keeps the same `storageKey`, manifest, and replay model.</li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <h2>Format-Aware Diffs</h2>
+        <p>The current compare path is chunk-aware and family-aware. The next step is overlaying semantic views on top of the same canonical bytes.</p>
+        <div class="card mono">text/json -> lines, tokens, keys
+pdf/doc -> pages, objects, text spans
+image -> dimensions, tiles, channels
+audio/video -> container atoms, tracks, frame groups
+zip/archive -> entry lists, nested object hashes</div>
+        <ul>
+          <li>The canonical bytes stay the source of truth.</li>
+          <li>Format-specific views become overlays, not separate truth stores.</li>
+          <li>Observer-relative projections can expose only the overlay each actor should see.</li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <h2>Professional End State</h2>
+        <p>The hardened end state is not one miraculous compression claim. It is a layered substrate where each layer has a precise job.</p>
+        <div class="card mono">canonical layer: content hash + chunk atoms + topology
+repair layer: rebuild manifest/svg and other convenience artifacts
+inspection layer: RGBD lattice + generators + visuals
+semantic layer: format-aware overlays and diffs
+access layer: observer-relative bindings and retrieval
+execution layer: workflows, intents, events, and replay</div>
+      </section>
+    </div>
+
+    <section class="panel" style="margin-top:18px;">
+      <h2>How This Stays True To The Core</h2>
+      <div class="grid2">
+        <div class="card">
+          <h3>Same Core Objects</h3>
+          <ul>
+            <li>`Workflow` remains the durable anchor.</li>
+            <li>`Artifact` remains the persisted output surface.</li>
+            <li>`Binding` remains an access handle, not content identity.</li>
+            <li>`Projection` remains derived, not primary truth.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3>Same Core Rules</h3>
+          <ul>
+            <li>No alternate authoritative content store appears beside the runtime.</li>
+            <li>Transport mode does not affect canonical content identity.</li>
+            <li>Format-aware comparisons are overlays over the same bytes.</li>
+            <li>Observer-relative access still controls what can be seen or replayed.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

@@ -41,7 +41,7 @@ This feature demonstrates that the runtime can:
 | `GET /api/grid/storage/bindings` | list explicit access bindings layered over canonical content |
 | `GET /api/grid/storage/compare?left=...&right=...` | compare two stored versions by chunk reuse and changed regions |
 | `POST /api/grid/storage/store` | store text or base64 content |
-| `POST /api/grid/storage/upload` | streamed binary upload path for arbitrary file types |
+| `POST /api/grid/storage/upload` | raw streamed binary or multipart form-data upload path for arbitrary file types |
 | `POST /api/grid/storage/:storageKey/bind` | create an additional access binding for an existing canonical storage object |
 | `GET /api/grid/storage/:storageKey` | load manifest with redacted or full observer-relative response |
 | `GET /api/grid/storage/:storageKey/replay` | rebuild content from the ordered chunk manifest |
@@ -87,6 +87,7 @@ The binding layer now allows:
 - many explicit `bindingKey` objects
 - each binding with its own access policy and name
 - canonical replay/content bytes still coming from the same underlying storage object
+- binding lookup and uniqueness now live in a dedicated indexed `storage_bindings` table
 
 That means:
 
@@ -245,8 +246,51 @@ The compare route and demo panel now show:
 - how many unique chunks are shared
 - how many bytes are shared through chunk reuse
 - which chunk regions changed by ordinal position
+- a family-aware summary for text, JSON, and larger binary/media payloads
 
 This is the practical view of "small changes over large files" in the current system.
+
+The compare output also now reports:
+
+- `sharedByteRatioLeft`
+- `sharedByteRatioRight`
+
+Those ratios make it easier to see how much of each object is still covered by shared unique chunks.
+
+## Artifact Recovery
+
+The storage runtime now stores enough canonical chunk topology in the workflow artifact layer to repair some missing convenience files.
+
+That means:
+
+- if the NDJSON manifest file is missing, the API can rebuild it from persisted chunk topology or raw cache when available
+- if the visual SVG artifact is missing, the API can regenerate it from the same persisted storage envelope
+- replay and content retrieval still remain anchored on the canonical content hash and chunk spine
+
+This is intentionally limited:
+
+- if both the ordered manifest and recoverable chunk topology are gone, exact replay order cannot be reconstructed
+- if canonical chunk files are missing and no raw cache exists, the runtime still fails closed
+
+So the practical durability model is:
+
+- canonical identity: `storageKey`
+- canonical replay spine: ordered chunk topology + content-addressed chunk bytes
+- convenience artifacts: NDJSON and SVG, both repairable when the stored spine is still present
+
+## Dual Ingest
+
+The storage API now accepts both of these transport styles through the same upload route:
+
+- raw streamed request bodies for larger machine or binary uploads
+- multipart form-data for browser-friendly file submission flows
+
+Both modes land in the same canonical storage model:
+
+- same content hash
+- same content-addressed chunk plan
+- same replay and access model
+- same graph and artifact outputs
 
 ## Demo Page
 
@@ -270,7 +314,8 @@ Use it to:
 12. test retrieval with or without the right role/share key
 13. compare original size, canonical replay size, relative index size, total stored bytes, and dedupe/write costs in the representation cards and recent-items table
 14. create a second binding over the same storage key without changing canonical content identity
-15. compare two versions to inspect shared chunks and changed regions
+15. compare two versions to inspect shared chunks, changed regions, and family-aware summaries
+16. switch between multipart and raw streamed ingest when uploading files
 
 ## Code Surfaces
 
@@ -284,7 +329,7 @@ Main implementation files:
 ## Important Limits
 
 - this is a real runtime-backed demo, but still optimized for local/internal use
-- the raw upload route now defaults to a higher configurable size cap for local/internal use via `GRID_STORAGE_UPLOAD_LIMIT`, but very large files should still move to true streaming or multipart ingestion in a future pass
+- the upload route now supports both raw streaming and multipart form-data, but very large files would still benefit from a deeper zero-copy or true multipart chunk-processing pass in a future version
 - access rules are useful and meaningful, but they are not a replacement for full production auth/RBAC
 - the current chunker supports both `content-defined` and `fixed`, but it is still a pragmatic deterministic chunker rather than a globally optimal compression codec
 - the relative RGBD lattice intentionally covers the sampled graph/index layer, not the full raw payload directly; the full payload remains lossless in chunk storage

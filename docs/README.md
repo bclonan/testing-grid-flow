@@ -23,6 +23,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Session kernel, tunnel memory, observer projections, and intent surfaces | [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md) |
 | Prompt decomposition and deterministic intent composition | [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md) |
 | Hash-addressed grid storage, compressed point graphs, replay, and public/role/private retrieval | [GRID_STORAGE_SUBSTRATE.md](GRID_STORAGE_SUBSTRATE.md) |
+| Honest frontier page for zero-copy chunking, format-aware diffs, and the limits of universal compression claims | [GRID_FRONTIER_AND_LIMITS.md](GRID_FRONTIER_AND_LIMITS.md) |
 | Local setup, Docker, DB, and extension notes | [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md) |
 | Testing scripts, where to add tests, and validation flow | [TESTING.md](TESTING.md) |
 | Load-test commands, benchmark path, metric deltas, and operator reading guide | [LOAD_TESTING.md](LOAD_TESTING.md) |
