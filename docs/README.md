@@ -17,6 +17,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | Need | File |
 |---|---|
 | Quick start and service map | [../README.md](../README.md) |
+| Canonical platform handbook covering the whole system, architecture, substrate model, demos, usage, and production boundary | [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md) |
 | One-file overall project view, implementation status, demos, architecture, and usage | [CORE_OVERVIEW.md](CORE_OVERVIEW.md) |
 | Deep audit of active code surfaces, readiness estimates, hardening boundaries, and thin/secondary areas | [PROJECT_AUDIT_AND_STATUS.md](PROJECT_AUDIT_AND_STATUS.md) |
 | Full architecture and design decisions | [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md) |
@@ -101,12 +102,13 @@ npm run test:verify
 ## Recommended Reading Order
 
 1. [../README.md](../README.md)
-2. [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md)
-3. [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md)
-4. [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md)
-5. [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md)
-6. [WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md](WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md)
-7. [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md)
-8. [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
+2. [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md)
+3. [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md)
+4. [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md)
+5. [PROMPT_INTENT_COMPOSITION.md](PROMPT_INTENT_COMPOSITION.md)
+6. [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md)
+7. [WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md](WORKFLOW_TEMPLATES_AND_OBSERVER_GUIDE.md)
+8. [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md)
+9. [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
 
-Last updated: April 3, 2026
+Last updated: April 4, 2026

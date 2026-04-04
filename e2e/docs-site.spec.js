@@ -11,10 +11,20 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('link', { name: /Session Kernel Demo/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Storage Manager/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Grid Storage Demo/i }).first()).toBeVisible();
+        await expect(page.getByRole('link', { name: /Platform Handbook/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Research Ledger/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Runtime Metrics/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Universal Substrate/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Grid Collapse Demo/i }).first()).toBeVisible();
+    });
+
+    test('should load platform handbook page', async ({ page }) => {
+        await page.goto('/platform-handbook.html', { waitUntil: 'domcontentloaded' });
+        await expect(page.getByRole('heading', { name: 'The complete view of Runtime Grid: platform summary, architecture, core objects, substrate model, demos, and usage.' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'What Runtime Grid Is' })).toBeVisible();
+        await expect(page.locator('#architecture > h2')).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Math, Grid, And Substrate Model' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Hardening And Production Boundary' })).toBeVisible();
     });
 
     test('should load session kernel demo page', async ({ page }) => {

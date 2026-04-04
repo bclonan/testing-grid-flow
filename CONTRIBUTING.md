@@ -600,44 +600,42 @@ When adding a new feature, create or update a doc file with:
 
 Brief description (1-2 sentences).
 
-## Use Cases
-- Use case 1
-- Use case 2
+## Purpose
+- what problem this feature solves
+- when to use it instead of adjacent features
 
-## API
+## Main Flows
+- request path
+- execution path
+- observer or output path
 
-### Endpoint Name
-```
-METHOD /api/path
-Content-Type: application/json
+## API Or Runtime Surface
 
+### Route Or Object Name
+
+Describe:
+- request shape or input contract
+- important response fields or output artifacts
+- access or policy requirements if any
+- replay, metrics, or operational notes if relevant
+
+## Example
+
+```json
 {
-  "param": "value"
-}
-
-Response: 200 OK
-{
-  "result": "value"
+  "example": "replace with a real request or object shape"
 }
 ```
 
-## Examples
+## Validation
 
-### Example 1: Basic Usage
-[Code example]
-
-### Example 2: Advanced Usage
-[Code example]
-
-## Troubleshooting
-
-### Problem
-Solution
+- unit, smoke, or browser tests that prove the feature
+- any manual verification path operators should know about
 
 ## Performance
 
-- Expected latency: XXms
-- Suggested limits: XXX operations/min
+- State the performance expectation only when you can back it with a measured result or benchmark artifact.
+- If you add a new surface, include practical load or throughput guidance in the relevant runtime or API doc instead of leaving placeholder targets.
 ```
 
 ---
@@ -684,9 +682,9 @@ Contributors maintain system health and documentation thoroughness. Ensure your 
 - Tests (minimum 2: unit + integration)
 - Documentation
 
-Thank you for contributing to Runtime Grid! 🚀
+Thank you for contributing to Runtime Grid.
 
 ---
 
-**Last Updated:** March 29, 2026
+**Last Updated:** April 4, 2026
 **Maintained By:** Runtime Grid Team

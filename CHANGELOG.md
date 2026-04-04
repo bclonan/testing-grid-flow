@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-04-04
+
+### Platform handbook and docs-site cleanup
+
+- Added a new canonical platform handbook in:
+  - `docs/PLATFORM_HANDBOOK.md`
+  - `apps/docs-site/public/platform-handbook.html`
+- Wired the new handbook into the repo root readme, docs index, docs-site homepage, smoke checks, and Playwright docs-site coverage
+- Expanded the docs-site homepage so the handbook is now a first-class route from both the demo launcher cards and the documentation card grid
+- Updated the docs index reading order so engineering readers now start from the new handbook before diving into narrower architecture and subsystem docs
+- Cleaned stale placeholder contribution guidance around unmeasured performance targets so the repo docs stay concise and less template-like
+
 ## 2026-04-03
 
 ### Grid storage integrity and persistence hardening

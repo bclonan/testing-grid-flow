@@ -80,6 +80,7 @@ npm run research:grid
 
 ## Authoritative Docs
 
+- [Platform handbook for the whole system: what it is, what is implemented, architecture, math/substrate model, demos, usage, and production boundary](docs/PLATFORM_HANDBOOK.md)
 - [Core overall view of the whole project, current implementation status, apps, demos, and how to use it](docs/CORE_OVERVIEW.md)
 - [Deep audit of the project, code surfaces, hardening status, production-readiness estimates, and active vs thin areas](docs/PROJECT_AUDIT_AND_STATUS.md)
 - [Full orchestration architecture, replay, observer security, and extension model](docs/ORCHESTRATION_ARCHITECTURE.md)

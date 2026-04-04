@@ -91,6 +91,7 @@ async function main() {
     if (!docsHtml.includes('Session Kernel Demo')) throw new Error('docs homepage session kernel link missing');
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
     if (!docsHtml.includes('Grid Storage Demo')) throw new Error('docs homepage grid storage demo link missing');
+    if (!docsHtml.includes('Platform Handbook')) throw new Error('docs homepage platform handbook link missing');
     if (!docsHtml.includes('Research Ledger')) throw new Error('docs homepage research ledger link missing');
     if (!docsHtml.includes('Runtime Metrics')) throw new Error('docs homepage runtime metrics link missing');
     if (!docsHtml.includes('Universal Substrate')) throw new Error('docs homepage universal substrate link missing');
@@ -108,6 +109,13 @@ async function main() {
     if (!storageManagerHtml.includes('Runtime Storage Manager')) throw new Error('storage manager page missing');
     if (!storageManagerHtml.includes('Workflow Storage')) throw new Error('storage manager workflow section missing');
     if (!storageManagerHtml.includes('Grid Encode / Decode Inspector')) throw new Error('storage manager grid encode/decode section missing');
+
+    console.log('0ea. platform handbook page copy');
+    const handbookHtml = await fetch(`${DOCS}/platform-handbook.html`).then((r) => r.text());
+    if (!handbookHtml.includes('The complete view of Runtime Grid: platform summary, architecture, core objects, substrate model, demos, and usage.')) throw new Error('platform handbook page missing');
+    if (!handbookHtml.includes('What Runtime Grid Is')) throw new Error('platform handbook summary section missing');
+    if (!handbookHtml.includes('Math, Grid, And Substrate Model')) throw new Error('platform handbook substrate section missing');
+    if (!handbookHtml.includes('Hardening And Production Boundary')) throw new Error('platform handbook hardening section missing');
 
     console.log('0f. machine runner page copy');
     const machineRunnerHtml = await fetch(`${DOCS}/machine-runner.html`).then((r) => r.text());
