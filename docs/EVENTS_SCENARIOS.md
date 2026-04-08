@@ -1,5 +1,7 @@
 # Events and Scenarios Guide
 
+> Status: Secondary reference. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md) and [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md) first. Use this guide for event-pattern detail and historical scenario examples.
+
 This guide documents event types, workflows through scenarios, and how events drive state changes in the Runtime Grid system.
 
 ## Table of Contents

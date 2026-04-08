@@ -1,5 +1,7 @@
 # Architecture Diagrams
 
+> Status: Secondary reference. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md) and [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md) first. Use this file for extra diagrams and historical visual context.
+
 Visual representations of the Runtime Grid system architecture, data flow, and state management patterns.
 
 ## System Architecture

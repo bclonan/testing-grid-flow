@@ -36,6 +36,7 @@ Use this index as the current source of truth for setup, extension, templates, a
 | API routes and request shapes | [API_REFERENCE.md](API_REFERENCE.md) |
 | Troubleshooting | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) |
 | Production gaps and hardening notes | [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) |
+| Secondary and legacy reference docs that still have useful detail but are no longer the best front door | [SECONDARY_REFERENCE_GUIDES.md](SECONDARY_REFERENCE_GUIDES.md) |
 | Change history | [../CHANGELOG.md](../CHANGELOG.md) |
 
 ## Builder And Orchestration
@@ -56,6 +57,20 @@ Use this index as the current source of truth for setup, extension, templates, a
 |---|---|
 | Frontend connector package, session-scoped store, relative `/:id/:id` helpers, and plugin extension points | [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md) |
 | Connector package readme | [../packages/connectors/README.md](../packages/connectors/README.md) |
+
+## Secondary And Historical References
+
+These docs are still useful, but they are no longer the best first stop for understanding the system:
+
+- [SECONDARY_REFERENCE_GUIDES.md](SECONDARY_REFERENCE_GUIDES.md)
+- [ARCHITECTURE_DIAGRAMS.md](ARCHITECTURE_DIAGRAMS.md)
+- [ARTIFACTS_GUIDE.md](ARTIFACTS_GUIDE.md)
+- [CREATING_ACTIONS.md](CREATING_ACTIONS.md)
+- [DATA_MODELS.md](DATA_MODELS.md)
+- [EVENTS_SCENARIOS.md](EVENTS_SCENARIOS.md)
+- [SCOPED_SESSIONS.md](SCOPED_SESSIONS.md)
+- [SUBSCRIPTIONS_GUIDE.md](SUBSCRIPTIONS_GUIDE.md)
+- [DEPRECATIONS.md](DEPRECATIONS.md)
 
 ## What Is In The Current Runtime
 
@@ -111,4 +126,4 @@ npm run test:verify
 8. [FRONTEND_CONNECTORS_AND_PLUGIN.md](FRONTEND_CONNECTORS_AND_PLUGIN.md)
 9. [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)
 
-Last updated: April 4, 2026
+Last updated: April 8, 2026

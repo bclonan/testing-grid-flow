@@ -92,6 +92,8 @@ async function main() {
     if (!docsHtml.includes('Storage Manager')) throw new Error('docs homepage storage manager link missing');
     if (!docsHtml.includes('Grid Storage Demo')) throw new Error('docs homepage grid storage demo link missing');
     if (!docsHtml.includes('Platform Handbook')) throw new Error('docs homepage platform handbook link missing');
+    if (!docsHtml.includes('Read the handbook')) throw new Error('docs homepage handbook-first guidance missing');
+    if (!docsHtml.includes('Secondary Reference Guides')) throw new Error('docs homepage secondary-reference docs guidance missing');
     if (!docsHtml.includes('Research Ledger')) throw new Error('docs homepage research ledger link missing');
     if (!docsHtml.includes('Runtime Metrics')) throw new Error('docs homepage runtime metrics link missing');
     if (!docsHtml.includes('Universal Substrate')) throw new Error('docs homepage universal substrate link missing');

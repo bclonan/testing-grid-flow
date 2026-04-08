@@ -1,5 +1,7 @@
 # Creating Custom Actions
 
+> Status: Secondary reference. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md), [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md), and [BUILDER_TRANSFORMS.md](BUILDER_TRANSFORMS.md) first. Use this guide for additional action-extension detail.
+
 This guide explains how to create custom workflow actions in the Runtime Grid system.
 
 ## Table of Contents

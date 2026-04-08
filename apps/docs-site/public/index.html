@@ -682,31 +682,37 @@
       <div class="workflow-grid">
         <article class="workflow-step">
           <div class="num">1</div>
+          <h3>Read the handbook</h3>
+          <p>If you need the whole system first, open the platform handbook. It is now the shortest complete explanation of the project, runtime, substrate, demos, and production boundary.</p>
+        </article>
+        <article class="workflow-step">
+          <div class="num">2</div>
           <h3>Pick a recipe</h3>
           <p>Open the builder and choose something like AI summary, dashboard feed, API sync, or web research. The page creates the starter chain for you.</p>
         </article>
         <article class="workflow-step">
-          <div class="num">2</div>
+          <div class="num">3</div>
           <h3>Fill plain-language fields</h3>
           <p>Describe what you want, where the data starts, what the output should look like, and who needs to see it.</p>
         </article>
         <article class="workflow-step">
-          <div class="num">3</div>
+          <div class="num">4</div>
           <h3>Submit the intent</h3>
           <p>The API creates the workflow and queues the background work. The worker observes, executes, and keeps state current.</p>
         </article>
         <article class="workflow-step">
-          <div class="num">4</div>
+          <div class="num">5</div>
           <h3>Copy the hookup code</h3>
           <p>The builder generates fetch, connector, DOM, and React examples so a frontend can subscribe to the workflow without hardcoding branching logic.</p>
         </article>
         <article class="workflow-step">
-          <div class="num">5</div>
+          <div class="num">6</div>
           <h3>Or use the machine side</h3>
           <p>If the caller is another service, cron, or worker, open Machine Runner and submit an idempotent run key instead of wiring low-level runtime calls yourself.</p>
         </article>
       </div>
       <div class="hero-actions" style="margin-top:18px;">
+        <a class="secondary" href="./platform-handbook.html">Open Platform Handbook</a>
         <a class="primary" href="http://localhost:3004" target="_blank">Open The Simple Builder</a>
         <a class="secondary" href="./machine-runner.html">Open Machine Runner</a>
       </div>
@@ -953,6 +959,11 @@ input + variables + references + sharedDocs
           <h3>Platform Handbook</h3>
           <p>The single complete handbook for what the platform is, what is implemented, how the runtime and substrate fit together, and how to use everything.</p>
           <p class="subtle" style="margin-top:10px;"><code>docs/PLATFORM_HANDBOOK.md</code></p>
+        </div>
+        <div class="doc-card">
+          <h3>Secondary Reference Guides</h3>
+          <p>Use this only after the handbook and core architecture docs when you need older, narrower, or more historical reference material.</p>
+          <p class="subtle" style="margin-top:10px;"><code>docs/SECONDARY_REFERENCE_GUIDES.md</code></p>
         </div>
         <div class="doc-card">
           <h3>README</h3>

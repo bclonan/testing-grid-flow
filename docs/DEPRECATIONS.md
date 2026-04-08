@@ -1,5 +1,7 @@
 # Deprecations and Areas to Update
 
+> Status: Maintenance ledger. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md) and [PROJECT_AUDIT_AND_STATUS.md](PROJECT_AUDIT_AND_STATUS.md) first. Use this file to track deprecated or discouraged patterns, not as the main architectural description of the system.
+
 This document tracks deprecated features, legacy patterns, and areas that need refactoring. Team members should reference this when implementing new features.
 
 ## Table of Contents

@@ -12,6 +12,24 @@
 - Updated the docs index reading order so engineering readers now start from the new handbook before diving into narrower architecture and subsystem docs
 - Cleaned stale placeholder contribution guidance around unmeasured performance targets so the repo docs stay concise and less template-like
 
+## 2026-04-08
+
+### Primary docs and secondary-reference consolidation
+
+- Added `docs/SECONDARY_REFERENCE_GUIDES.md` to separate the primary docs set from older narrower or more historical guides
+- Updated `docs/README.md` so the current docs flow now points readers first to the handbook and primary architecture/runtime docs, then to the secondary references only when needed
+- Added explicit status banners to older guides including:
+  - `docs/ARCHITECTURE_DIAGRAMS.md`
+  - `docs/ARTIFACTS_GUIDE.md`
+  - `docs/CREATING_ACTIONS.md`
+  - `docs/EVENTS_SCENARIOS.md`
+  - `docs/SCOPED_SESSIONS.md`
+  - `docs/SUBSCRIPTIONS_GUIDE.md`
+  - `docs/CONFIGURATION.md`
+  - `docs/VM_DEPLOYMENT.md`
+  - `docs/DEPRECATIONS.md`
+- Updated the docs-site homepage so the platform handbook is now part of the default “Start Here” path and the docs card grid explicitly distinguishes secondary references from the primary docs path
+
 ## 2026-04-03
 
 ### Grid storage integrity and persistence hardening

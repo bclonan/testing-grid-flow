@@ -1,5 +1,7 @@
 # VM Deployment & Configuration Guide
 
+> Status: Secondary reference. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md), [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md), and [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) first. Use this guide only when you need VM-specific deployment detail beyond the main local/runtime docs.
+
 Complete guide to deploying Runtime Grid to a production Virtual Machine.
 
 **Table of Contents:**

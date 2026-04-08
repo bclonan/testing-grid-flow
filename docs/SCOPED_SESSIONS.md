@@ -1,5 +1,7 @@
 # Scoped Sessions Guide
 
+> Status: Secondary reference. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md) and [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md) first. This guide reflects an older scoped-session framing that is now superseded by the fuller session-kernel documentation.
+
 This guide explains session management in the Runtime Grid system, including how sessions are scoped, user context isolation, and multi-user workflows.
 
 ## Table of Contents

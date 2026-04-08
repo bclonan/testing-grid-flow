@@ -1,5 +1,7 @@
 # Artifacts Guide
 
+> Status: Secondary reference. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md) and [ORCHESTRATION_ARCHITECTURE.md](ORCHESTRATION_ARCHITECTURE.md) first. Use this guide when you need deeper detail on artifact behavior specifically.
+
 This guide explains how artifacts work in the Runtime Grid system, how to create them, and how frontends consume them.
 
 ## Table of Contents

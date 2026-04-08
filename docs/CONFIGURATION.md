@@ -1,5 +1,7 @@
 # Configuration Management Guide
 
+> Status: Secondary reference. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md), [LOCAL_SETUP_AND_EXTENSION.md](LOCAL_SETUP_AND_EXTENSION.md), and [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) first. Use this guide for broader environment and configuration detail.
+
 Comprehensive guide to configuring Runtime Grid for different environments and use cases.
 
 **Table of Contents:**

@@ -1,5 +1,7 @@
 # Subscriptions Guide
 
+> Status: Secondary reference. Start with [PLATFORM_HANDBOOK.md](PLATFORM_HANDBOOK.md), [SESSION_KERNEL_ARCHITECTURE.md](SESSION_KERNEL_ARCHITECTURE.md), and [OBSERVABILITY_AND_METRICS.md](OBSERVABILITY_AND_METRICS.md) first. Use this file for lower-level subscription detail.
+
 This guide explains how to subscribe to workflow events and state changes in the Runtime Grid system.
 
 ## Table of Contents

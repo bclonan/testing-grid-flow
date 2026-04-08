@@ -444,7 +444,7 @@ Read in this order:
 This handbook intentionally draws a hard line:
 
 - the platform supports research overlays
-- the platform supports mathematical and structural inspection layers
+- the platform supports mathematical and structural inspection layers 
 - the platform does not currently claim universal optimal compression
 - the platform does not currently claim a replacement for classical arithmetic or a universal theorem
 
@@ -454,5 +454,5 @@ What it does claim, and does well, is:
 - one observer-relative orchestration model
 - one content-addressed storage substrate
 - one bounded research-and-validation program for improvements
-
+H
 That is the cleanest description of the project as it exists today.

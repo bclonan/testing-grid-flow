@@ -16,6 +16,8 @@ test.describe('Docs Site', () => {
         await expect(page.getByRole('link', { name: /Runtime Metrics/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Universal Substrate/i }).first()).toBeVisible();
         await expect(page.getByRole('link', { name: /Grid Collapse Demo/i }).first()).toBeVisible();
+        await expect(page.getByText('Read the handbook')).toBeVisible();
+        await expect(page.getByText('Secondary Reference Guides')).toBeVisible();
     });
 
     test('should load platform handbook page', async ({ page }) => {
