@@ -37,7 +37,7 @@
     "express": "^4.19.2",
     "joi": "^17.11.0",
     "pg": "^8.12.0",
-    "uuid": "^11.0.3"
+    "uuid": "^14.0.0"
   },
   "devDependencies": {
     "@playwright/cli": "^0.1.4",
